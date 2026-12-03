@@ -214,6 +214,16 @@ export class ConoHaStudentTaskRepository implements IStudentTaskRepository {
     return this.fallback.getTasksByUser(userId);
   }
 
+  async getAllTasks(): Promise<StudentTask[]> {
+    try {
+      const res = await fetch(`${API_BASE}/student-tasks`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {}
+    return this.fallback.getAllTasks();
+  }
+
   async getTaskById(id: string): Promise<StudentTask | null> {
     try {
       const res = await fetch(`${API_BASE}/student-tasks`);
@@ -339,7 +349,7 @@ export class ConoHaMaterialRepository implements IMaterialRepository {
       if (res.ok) {
         const created = await res.json();
         try {
-          await this.fallback.addMaterial(material);
+          await this.fallback.addMaterial(created);
         } catch {}
         return created;
       }

@@ -38,6 +38,9 @@ export const SystemPortalView: React.FC = () => {
   const [isSqlOpen, setIsSqlOpen] = useState<boolean>(true);
   const [copySuccess, setCopySuccess] = useState<boolean>(false);
   const [serverHealth, setServerHealth] = useState<any>(null);
+  const [confirmReset, setConfirmReset] = useState<boolean>(false);
+  const [isResetting, setIsResetting] = useState<boolean>(false);
+  const [resetMessage, setResetMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // useSupabaseRealtime カスタムフックによる study_records の購読状態監視
   const {
@@ -94,58 +97,58 @@ export const SystemPortalView: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto space-y-6 text-xs sm:text-sm">
       {/* ヘッダー */}
-      <div className="bg-gradient-to-r from-indigo-900 to-slate-900 text-white rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-slate-900 border border-slate-800 text-white rounded-xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-indigo-300">
-            <Shield className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-indigo-300 shrink-0">
+            <Shield className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">
-              System Administrator Portal
+            <div className="text-[11px] font-bold text-indigo-300">
+              システム管理ポータル
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white">
+            <h1 className="text-lg sm:text-xl font-extrabold text-white">
               システム管理・同期テスト
             </h1>
           </div>
         </div>
-        <div className="text-xs bg-white/10 px-3 py-1.5 rounded-xl border border-white/15 self-start sm:self-auto">
-          管理者: {currentUser?.name || 'システム管理者'} ({currentUser?.email})
+        <div className="text-xs bg-white/10 px-3 py-1.5 rounded-lg border border-white/15 self-start sm:self-auto">
+          管理者: {currentUser?.name || 'システム管理者'} ({currentUser?.email || '未設定'})
         </div>
       </div>
 
       {/* Supabase リアルタイム同期テスト欄 */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-3">
           <div className="flex items-center space-x-2.5">
-            <Radio className="w-5 h-5 text-emerald-500 animate-pulse" />
+            <Radio className="w-5 h-5 text-emerald-500 shrink-0" />
             <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
-              Supabase リアルタイム同期 & 接続テスト
+              Supabase リアルタイム同期・接続テスト
             </h2>
           </div>
           <span
-            className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
+            className={`text-xs font-bold ${
               supabaseStatus === 'connected' || isRealtimeHookConnected
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                ? 'text-emerald-700 dark:text-emerald-400'
                 : supabaseStatus === 'checking'
-                ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300'
+                ? 'text-zinc-600 dark:text-zinc-300'
                 : supabaseStatus === 'error'
-                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                ? 'text-rose-700 dark:text-rose-400'
+                : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            {(supabaseStatus === 'connected' || isRealtimeHookConnected) && '● 自動接続完了 (Realtime同期中)'}
+            {(supabaseStatus === 'connected' || isRealtimeHookConnected) && '自動接続完了 (リアルタイム同期中)'}
             {supabaseStatus === 'checking' && '接続テスト中...'}
             {supabaseStatus === 'error' && '接続エラー'}
-            {supabaseStatus === 'idle' && !isRealtimeHookConnected && '○ 未設定'}
+            {supabaseStatus === 'idle' && !isRealtimeHookConnected && '未設定'}
           </span>
         </div>
 
         {/* 自動リンク告知メッセージ */}
-        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 flex items-start space-x-2.5">
+        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 flex items-start space-x-2.5">
           <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="font-bold">
-              【URL入力不要】既定のSupabaseプロジェクトに自動リンクされています
+              URL入力不要で既定のSupabaseプロジェクトに自動リンクされています
             </p>
             <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 leading-relaxed">
               全端末で起動時に自動的に設定が読み込まれ、<code>useSupabaseRealtime</code> フックにより
@@ -156,18 +159,17 @@ export const SystemPortalView: React.FC = () => {
         </div>
 
         {/* useSupabaseRealtime リアルタイム受信モニター */}
-        <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl border border-zinc-200 dark:border-zinc-700/60 space-y-2">
+        <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700/60 space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-zinc-700 dark:text-zinc-300 flex items-center space-x-1.5">
-              <span className={`w-2 h-2 rounded-full ${isRealtimeHookConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-              <span>useSupabaseRealtime('study_records') 状態:</span>
+            <span className="font-bold text-zinc-700 dark:text-zinc-300">
+              useSupabaseRealtime('study_records') 状態
             </span>
-            <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200">
+            <span className="font-mono text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
               ステータス: {realtimeHookStatus}
             </span>
           </div>
           {realtimeLastEvent ? (
-            <div className="text-[11px] font-mono bg-zinc-900 text-emerald-400 p-2.5 rounded-xl overflow-x-auto">
+            <div className="text-[11px] font-mono tabular-nums bg-zinc-900 text-emerald-400 p-2.5 rounded-lg overflow-x-auto">
               [最新受信イベント] {realtimeLastEvent.eventType} on {realtimeLastEvent.table} ({new Date().toLocaleTimeString()})
             </div>
           ) : (
@@ -248,7 +250,7 @@ export const SystemPortalView: React.FC = () => {
       </div>
 
       {/* サーバー環境ステータス */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
         <div className="flex items-center space-x-2.5 border-b border-zinc-200 dark:border-zinc-800 pb-3">
           <Server className="w-5 h-5 text-indigo-500" />
           <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -263,8 +265,8 @@ export const SystemPortalView: React.FC = () => {
               <span className="font-bold text-zinc-900 dark:text-zinc-100">{serverHealth.server}</span>
             </div>
             <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700">
-              <span className="text-zinc-400 block mb-1 font-medium">稼働時間 (Uptime)</span>
-              <span className="font-bold text-zinc-900 dark:text-zinc-100">{Math.floor(serverHealth.uptimeSeconds / 60)} 分</span>
+              <span className="text-zinc-400 block mb-1 font-medium">稼働時間</span>
+              <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">{Math.floor(serverHealth.uptimeSeconds / 60)} 分</span>
             </div>
             <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700">
               <span className="text-zinc-400 block mb-1 font-medium">データ保存先</span>
@@ -281,7 +283,7 @@ export const SystemPortalView: React.FC = () => {
       </div>
 
       {/* データベース初期化・全データ削除 */}
-      <div className="bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/60 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/60 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
         <div className="flex items-center space-x-2.5 border-b border-rose-100 dark:border-rose-950 pb-3">
           <AlertCircle className="w-5 h-5 text-rose-500" />
           <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -293,28 +295,82 @@ export const SystemPortalView: React.FC = () => {
           現在登録されているすべてのアカウント情報、学習記録、計画データを完全に削除し、システムを初期状態に戻します。
         </p>
 
-        <button
-          type="button"
-          onClick={async () => {
-            if (!window.confirm('本当にすべての登録データ・アカウントを削除して初期化しますか？この操作は元に戻せません。')) return;
-            try {
-              const res = await fetch('/api/admin/reset-db', { method: 'POST' });
-              if (res.ok) {
-                localStorage.clear();
-                localStorage.setItem('tulips_logged_out', 'true');
-                alert('すべてのデータを完全に削除・初期化しました。ログイン画面に戻ります。');
-                window.location.reload();
-              } else {
-                alert('初期化に失敗しました。');
-              }
-            } catch (err) {
-              alert('通信エラーが発生しました。');
-            }
-          }}
-          className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer"
-        >
-          全データを削除して初期化する
-        </button>
+        {resetMessage && (
+          <div
+            className={`p-3 rounded-lg text-xs font-medium flex items-center space-x-2 ${
+              resetMessage.type === 'success'
+                ? 'bg-emerald-50 text-emerald-900 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-800'
+                : 'bg-rose-50 text-rose-900 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800'
+            }`}
+          >
+            {resetMessage.type === 'success' ? (
+              <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            )}
+            <span>{resetMessage.text}</span>
+          </div>
+        )}
+
+        {!confirmReset ? (
+          <button
+            type="button"
+            onClick={() => {
+              setResetMessage(null);
+              setConfirmReset(true);
+            }}
+            className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
+          >
+            全データを削除して初期化する
+          </button>
+        ) : (
+          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 space-y-3">
+            <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+              本当にすべての登録データ・アカウントを削除して初期化しますか？この操作は元に戻せません。
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={async () => {
+                  setIsResetting(true);
+                  setResetMessage(null);
+                  try {
+                    const res = await fetch('/api/admin/reset-db', { method: 'POST' });
+                    if (res.ok) {
+                      localStorage.clear();
+                      localStorage.setItem('tulips_logged_out', 'true');
+                      setResetMessage({
+                        type: 'success',
+                        text: 'すべてのデータを完全に削除・初期化しました。ログイン画面に戻ります。',
+                      });
+                      setTimeout(() => window.location.reload(), 800);
+                    } else {
+                      setResetMessage({ type: 'error', text: '初期化に失敗しました。' });
+                      setConfirmReset(false);
+                    }
+                  } catch {
+                    setResetMessage({ type: 'error', text: '通信エラーが発生しました。' });
+                    setConfirmReset(false);
+                  } finally {
+                    setIsResetting(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+              >
+                {isResetting ? '初期化中...' : '本当に削除して初期化'}
+              </button>
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={() => setConfirmReset(false)}
+                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold text-xs hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

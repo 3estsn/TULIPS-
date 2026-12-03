@@ -36,6 +36,7 @@ export const UserManagementView: React.FC = () => {
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState<boolean>(false);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
 
   // 新規追加用ステート
   const [newUserData, setNewUserData] = useState<Partial<User>>({
@@ -100,15 +101,14 @@ export const UserManagementView: React.FC = () => {
 
   const handleDeleteUser = async (userId: string, userName: string) => {
     if (userId === currentUser?.id) {
-      alert('現在ログイン中の管理者アカウントは削除できません。');
-      return;
-    }
-    if (!window.confirm(`「${userName}」のアカウントを削除しますか？`)) {
+      showNotification('error', '現在ログイン中の管理者アカウントは削除できません。');
+      setConfirmDeleteUserId(null);
       return;
     }
     try {
       await services.authRepository.deleteUser(userId);
       setUsers((prev) => prev.filter((u) => u.id !== userId));
+      setConfirmDeleteUserId(null);
       showNotification('success', `${userName} のアカウントを削除しました。`);
       await refreshData();
     } catch (err: any) {
@@ -161,16 +161,16 @@ export const UserManagementView: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto space-y-6 text-xs sm:text-sm">
       {/* ページタイトルヘッダー */}
-      <div className="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-slate-900 border border-slate-800 text-white rounded-xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-indigo-300">
-            <Users className="w-6 h-6" />
+          <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-indigo-300 shrink-0">
+            <Users className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-[11px] font-bold text-indigo-300 uppercase tracking-wider">
-              System Administration
+            <div className="text-[11px] font-bold text-indigo-300">
+              システム管理
             </div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-white">
+            <h1 className="text-lg sm:text-xl font-extrabold text-white">
               アカウント管理・他アカウント編集
             </h1>
           </div>
@@ -178,7 +178,8 @@ export const UserManagementView: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsAddModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-xs shadow-md flex items-center space-x-1.5 cursor-pointer self-start sm:self-auto transition-colors"
+          className="px-4 py-2.5 rounded-xl font-bold text-xs shadow-sm flex items-center space-x-1.5 cursor-pointer self-start sm:self-auto transition-opacity hover:opacity-95"
+          style={{ backgroundColor: accentColor, color: accentForeground }}
         >
           <Plus className="w-4 h-4" />
           <span>新規アカウント作成</span>
@@ -187,7 +188,7 @@ export const UserManagementView: React.FC = () => {
 
       {notification && (
         <div
-          className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center space-x-2.5 shadow-xs animate-in fade-in ${
+          className={`p-3.5 rounded-xl text-xs font-semibold flex items-center space-x-2.5 shadow-xs animate-in fade-in ${
             notification.type === 'success'
               ? 'bg-emerald-50 text-emerald-900 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-200 dark:border-emerald-800'
               : 'bg-rose-50 text-rose-900 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-200 dark:border-rose-800'
@@ -203,7 +204,7 @@ export const UserManagementView: React.FC = () => {
       )}
 
       {/* 検索・絞り込みバー */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -252,7 +253,7 @@ export const UserManagementView: React.FC = () => {
       </div>
 
       {/* ユーザー一覧テーブル */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -279,32 +280,32 @@ export const UserManagementView: React.FC = () => {
                       <td className="py-3 px-4 font-bold text-zinc-900 dark:text-zinc-100">
                         {u.name}
                         {u.id === currentUser?.id && (
-                          <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-normal">
-                            (現在ログイン中)
+                          <span className="ml-2 text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
+                            · ログイン中
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-4">
                         {u.role === 'student' && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                            <UserIcon className="w-3 h-3 mr-1" />
-                            生徒
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                            <UserIcon className="w-3.5 h-3.5" />
+                            <span>生徒</span>
                           </span>
                         )}
                         {u.role === 'teacher' && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                            <GraduationCap className="w-3 h-3 mr-1" />
-                            先生
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
+                            <GraduationCap className="w-3.5 h-3.5" />
+                            <span>先生</span>
                           </span>
                         )}
                         {u.role === 'system' && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300">
-                            <Shield className="w-3 h-3 mr-1" />
-                            システム
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 dark:text-indigo-400">
+                            <Shield className="w-3.5 h-3.5" />
+                            <span>システム</span>
                           </span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400">
+                      <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400 tabular-nums">
                         {u.role === 'student' ? (
                           <span>
                             {u.grade ? `${u.grade}年` : ''} {u.classRoom || '1組'} {u.studentNumber ? `${u.studentNumber}番` : ''}
@@ -317,8 +318,7 @@ export const UserManagementView: React.FC = () => {
                         {u.email || '未設定'}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="inline-flex items-center text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
+                        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                           有効
                         </span>
                       </td>
@@ -333,14 +333,33 @@ export const UserManagementView: React.FC = () => {
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           {u.id !== currentUser?.id && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteUser(u.id, u.name)}
-                              className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 cursor-pointer"
-                              title="アカウントを削除"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            confirmDeleteUserId === u.id ? (
+                              <div className="inline-flex items-center space-x-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(u.id, u.name)}
+                                  className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer"
+                                >
+                                  削除確定
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUserId(null)}
+                                  className="px-2 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 text-[11px] hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                                >
+                                  取消
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteUserId(u.id)}
+                                className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-600 cursor-pointer"
+                                title="アカウントを削除"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
                           )}
                         </div>
                       </td>
@@ -356,7 +375,7 @@ export const UserManagementView: React.FC = () => {
       {/* アカウント編集モーダル */}
       {editingUser && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
               <div className="flex items-center space-x-2.5">
                 <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
@@ -464,7 +483,7 @@ export const UserManagementView: React.FC = () => {
                       max="60"
                       value={editingUser.studentNumber || 1}
                       onChange={(e) => setEditingUser({ ...editingUser, studentNumber: Number(e.target.value) })}
-                      className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                      className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs tabular-nums focus:outline-hidden"
                     />
                   </div>
                 </div>
@@ -494,7 +513,8 @@ export const UserManagementView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl font-bold text-xs shadow-sm flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+                  style={{ backgroundColor: accentColor, color: accentForeground }}
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{isSaving ? '保存中...' : '変更を保存'}</span>
@@ -508,7 +528,7 @@ export const UserManagementView: React.FC = () => {
       {/* 新規アカウント作成モーダル */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95">
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
               <div className="flex items-center space-x-2.5">
                 <div className="w-8 h-8 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
@@ -617,7 +637,7 @@ export const UserManagementView: React.FC = () => {
                       max="60"
                       value={newUserData.studentNumber || 1}
                       onChange={(e) => setNewUserData({ ...newUserData, studentNumber: Number(e.target.value) })}
-                      className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                      className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs tabular-nums focus:outline-hidden"
                     />
                   </div>
                 </div>
@@ -647,7 +667,8 @@ export const UserManagementView: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-md flex items-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl font-bold text-xs shadow-sm flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+                  style={{ backgroundColor: accentColor, color: accentForeground }}
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{isSaving ? '登録中...' : 'アカウントを作成'}</span>

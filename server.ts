@@ -25,7 +25,7 @@ import {
   User,
 } from './src/domain/models/index.ts';
 
-import firebaseConfig from './firebase-applet-config.json';
+import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, doc, getDoc } from 'firebase/firestore';
 
@@ -38,7 +38,7 @@ const serverFirebaseApp = getApps().length === 0
 const serverDb = getFirestore(serverFirebaseApp, firebaseConfig.firestoreDatabaseId);
 
 const app = express();
-const PORT = Number(process.env.PORT) || 3001;
+const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.CONOHA_SERVER_HOST || process.env.HOST || '0.0.0.0';
 const DATA_DIR = process.env.DATA_DIR || path.join(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'conoha_tulips_db.json');
@@ -220,9 +220,19 @@ app.get('/api/materials', (req: Request, res: Response) => {
 });
 
 app.post('/api/materials', (req: Request, res: Response) => {
+  const matId =
+    req.body?.id ||
+    `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  const existingIdx = db.materials.findIndex((m) => m.id === matId);
+  if (existingIdx !== -1) {
+    db.materials[existingIdx] = { ...db.materials[existingIdx], ...req.body, id: matId };
+    saveDatabase(db);
+    res.status(200).json(db.materials[existingIdx]);
+    return;
+  }
   const newMaterial: Material = {
     ...req.body,
-    id: `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    id: matId,
   };
   db.materials.push(newMaterial);
   saveDatabase(db);
@@ -233,6 +243,13 @@ app.put('/api/materials/:id', (req: Request, res: Response) => {
   const { id } = req.params;
   const idx = db.materials.findIndex((m) => m.id === id);
   if (idx === -1) {
+    if (req.body && req.body.name && req.body.subjectId) {
+      const upserted: Material = { ...req.body, id };
+      db.materials.push(upserted);
+      saveDatabase(db);
+      res.json(upserted);
+      return;
+    }
     res.status(404).json({ error: 'Material not found' });
     return;
   }
@@ -645,38 +662,55 @@ app.post('/api/config', (req: Request, res: Response) => {
   });
 });
 
-// --- 本番環境静的ファイル配信 (Vite dist/) ---
-const distPath = path.join(process.cwd(), 'dist');
-if (fs.existsSync(distPath)) {
-  app.use(
-    express.static(distPath, {
-      setHeaders: (res, filePath) => {
-        if (
-          filePath.endsWith('index.html') ||
-          filePath.endsWith('sw.js') ||
-          filePath.endsWith('.webmanifest') ||
-          filePath.endsWith('.json')
-        ) {
-          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-          res.setHeader('Pragma', 'no-cache');
-          res.setHeader('Expires', '0');
-        }
-      },
-    })
-  );
-  app.get('*', (_req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.setHeader('Pragma', 'no-cache');
-    res.setHeader('Expires', '0');
-    res.sendFile(path.join(distPath, 'index.html'));
+async function startServer() {
+  if (process.env.NODE_ENV === 'production') {
+    // --- 本番環境静的ファイル配信 (Vite dist/) ---
+    const distPath = path.join(process.cwd(), 'dist');
+    if (fs.existsSync(distPath)) {
+      app.use(
+        express.static(distPath, {
+          setHeaders: (res, filePath) => {
+            if (
+              filePath.endsWith('index.html') ||
+              filePath.endsWith('sw.js') ||
+              filePath.endsWith('.webmanifest') ||
+              filePath.endsWith('.json')
+            ) {
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+              res.setHeader('Pragma', 'no-cache');
+              res.setHeader('Expires', '0');
+            }
+          },
+        })
+      );
+      app.get('*', (_req: Request, res: Response) => {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    }
+  } else {
+    // --- 開発環境 Vite ミドルウェア統合 ---
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  }
+
+  // サーバー起動
+  app.listen(PORT, HOST, () => {
+    console.log(`[ConoHa Server] Server running on http://${HOST}:${PORT}`);
+    console.log(`[ConoHa Server] Environment: ${process.env.NODE_ENV || 'development'}`);
+    console.log(`[ConoHa Server] Database storage: ${DB_FILE}`);
   });
 }
 
-// サーバー起動
-app.listen(PORT, HOST, () => {
-  console.log(`[ConoHa Server] Server running on http://${HOST}:${PORT}`);
-  console.log(`[ConoHa Server] Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`[ConoHa Server] Database storage: ${DB_FILE}`);
+startServer().catch((err) => {
+  console.error('[ConoHa Server] Failed to start server:', err);
+  process.exit(1);
 });
 
 export default app;

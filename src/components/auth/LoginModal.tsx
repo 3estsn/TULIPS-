@@ -52,7 +52,7 @@ export const LoginModal: React.FC = () => {
         borderSelected: 'border-emerald-500 ring-2 ring-emerald-500/20',
         bgSelected: 'bg-emerald-50/70 dark:bg-emerald-950/30',
         textSelected: 'text-emerald-950 dark:text-emerald-100',
-        badgeColor: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300',
+        badgeColor: 'text-emerald-700 dark:text-emerald-400',
         iconBg: 'bg-emerald-100 dark:bg-emerald-900/50',
         iconColor: 'text-emerald-600 dark:text-emerald-400',
       },
@@ -68,7 +68,7 @@ export const LoginModal: React.FC = () => {
         borderSelected: 'border-amber-500 ring-2 ring-amber-500/20',
         bgSelected: 'bg-amber-50/70 dark:bg-amber-950/30',
         textSelected: 'text-amber-950 dark:text-amber-100',
-        badgeColor: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300',
+        badgeColor: 'text-amber-700 dark:text-amber-400',
         iconBg: 'bg-amber-100 dark:bg-amber-900/50',
         iconColor: 'text-amber-600 dark:text-amber-400',
       },
@@ -84,7 +84,7 @@ export const LoginModal: React.FC = () => {
         borderSelected: 'border-indigo-500 ring-2 ring-indigo-500/20',
         bgSelected: 'bg-indigo-50/70 dark:bg-indigo-950/30',
         textSelected: 'text-indigo-950 dark:text-indigo-100',
-        badgeColor: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/60 dark:text-indigo-300',
+        badgeColor: 'text-indigo-700 dark:text-indigo-400',
         iconBg: 'bg-indigo-100 dark:bg-indigo-900/50',
         iconColor: 'text-indigo-600 dark:text-indigo-400',
       },
@@ -93,7 +93,7 @@ export const LoginModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-6 my-auto">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-6 my-auto">
         
         {/* 見出し */}
         <div className="text-center space-y-1.5">
@@ -118,7 +118,7 @@ export const LoginModal: React.FC = () => {
               <div
                 key={r.id}
                 onClick={() => setSelectedRole(r.id)}
-                className={`p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                className={`p-3.5 sm:p-4 rounded-xl border transition-all cursor-pointer flex items-start justify-between gap-3 ${
                   isSelected
                     ? `${r.colorClasses.borderSelected} ${r.colorClasses.bgSelected} shadow-xs`
                     : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30 hover:bg-zinc-100/70 dark:hover:bg-zinc-800/60'
@@ -131,12 +131,12 @@ export const LoginModal: React.FC = () => {
                     <Icon className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="flex items-center space-x-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                       <span className="font-bold text-sm text-zinc-900 dark:text-zinc-100">
                         {r.name}
                       </span>
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${r.colorClasses.badgeColor}`}>
-                        {r.badge}
+                      <span className={`text-[11px] font-semibold ${r.colorClasses.badgeColor}`}>
+                        · {r.badge}
                       </span>
                     </div>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
@@ -167,7 +167,7 @@ export const LoginModal: React.FC = () => {
             type="button"
             onClick={() => handleRoleLogin(selectedRole)}
             disabled={isLoading}
-            className="w-full py-3.5 px-5 rounded-2xl font-bold text-sm shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-50"
+            className="w-full py-3.5 px-5 rounded-xl font-bold text-sm shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center space-x-2 disabled:opacity-50"
             style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             {isLoading ? (

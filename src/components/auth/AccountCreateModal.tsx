@@ -16,7 +16,7 @@ interface AccountCreateModalProps {
 }
 
 export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({ isOpen, onClose, onCreated }) => {
-  const { switchUserRole, refreshData } = useApp();
+  const { switchUserRole, refreshData, accentColor, accentForeground } = useApp();
   const [selectedRole, setSelectedRole] = useState<UserRole>('student');
   const [accountName, setAccountName] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -65,7 +65,7 @@ export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({ isOpen, 
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
         
         <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
           <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -114,10 +114,10 @@ export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({ isOpen, 
                     key={opt.id}
                     type="button"
                     onClick={() => setSelectedRole(opt.id as UserRole)}
-                    className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center space-y-1.5 ${
+                    className={`p-3 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center space-y-1.5 ${
                       isSelected
                         ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900 shadow-md'
-                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                     }`}
                   >
                     <IconComponent className="w-5 h-5" />
@@ -134,7 +134,8 @@ export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({ isOpen, 
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-3 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-sm shadow-md hover:opacity-90 cursor-pointer flex items-center justify-center space-x-2 transition-all mt-4"
+            className="w-full py-3 rounded-xl font-bold text-sm shadow-md hover:opacity-95 cursor-pointer flex items-center justify-center space-x-2 transition-all mt-4 disabled:opacity-50"
+            style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             <span>新しいアカウントを作成してログイン</span>
           </button>

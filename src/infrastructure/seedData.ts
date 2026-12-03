@@ -22,7 +22,9 @@ export const INITIAL_MATERIALS: Material[] = [
     subjectId: 'math',
     name: '数学I・A 教科書',
     isDefault: true,
+    materialCategory: 'textbook',
     structure: {
+      materialCategory: 'textbook',
       itemTypeDefault: 'page',
       prefixDefault: 'p.',
       suffixDefault: '',
@@ -93,7 +95,9 @@ export const INITIAL_MATERIALS: Material[] = [
     subjectId: 'math',
     name: 'チャート式 基礎からの数学I+A（青チャート）',
     isDefault: true,
+    materialCategory: 'workbook',
     structure: {
+      materialCategory: 'workbook',
       itemTypeDefault: 'numbered',
       prefixDefault: '例題 ',
       suffixDefault: '',
@@ -163,18 +167,20 @@ export const INITIAL_MATERIALS: Material[] = [
       ],
     },
   },
-  { id: 'm-math-3', subjectId: 'math', name: 'Focus Gold 数学I+A', isDefault: true },
-  { id: 'm-math-4', subjectId: 'math', name: '4STEP 数学I+A 問題集', isDefault: true },
+  { id: 'm-math-3', subjectId: 'math', name: 'Focus Gold 数学I+A', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-math-4', subjectId: 'math', name: '4STEP 数学I+A 問題集', isDefault: true, materialCategory: 'workbook' },
   
   // 英語
-  { id: 'm-eng-1', subjectId: 'english', name: '英語コミュニケーションI 教科書', isDefault: true },
-  { id: 'm-eng-2', subjectId: 'english', name: 'ターゲット1900（英単語）', isDefault: true },
+  { id: 'm-eng-1', subjectId: 'english', name: '英語コミュニケーションI 教科書', isDefault: true, materialCategory: 'textbook' },
+  { id: 'm-eng-2', subjectId: 'english', name: 'ターゲット1900（英単語）', isDefault: true, materialCategory: 'workbook' },
   {
     id: 'm-eng-3',
     subjectId: 'english',
     name: 'Next Stage 英文法・語法問題',
     isDefault: true,
+    materialCategory: 'workbook',
     structure: {
+      materialCategory: 'workbook',
       itemTypeDefault: 'numbered',
       prefixDefault: 'No.',
       suffixDefault: '',
@@ -209,30 +215,30 @@ export const INITIAL_MATERIALS: Material[] = [
       ],
     },
   },
-  { id: 'm-eng-4', subjectId: 'english', name: '論理・表現I ワークノート', isDefault: true },
+  { id: 'm-eng-4', subjectId: 'english', name: '論理・表現I ワークノート', isDefault: true, materialCategory: 'workbook' },
 
   // 国語
-  { id: 'm-jp-1', subjectId: 'japanese', name: '現代の国語 教科書', isDefault: true },
-  { id: 'm-jp-2', subjectId: 'japanese', name: '新編 言語文化 教科書', isDefault: true },
-  { id: 'm-jp-3', subjectId: 'japanese', name: '古文単語315', isDefault: true },
-  { id: 'm-jp-4', subjectId: 'japanese', name: '漢文必携', isDefault: true },
+  { id: 'm-jp-1', subjectId: 'japanese', name: '現代の国語 教科書', isDefault: true, materialCategory: 'textbook' },
+  { id: 'm-jp-2', subjectId: 'japanese', name: '新編 言語文化 教科書', isDefault: true, materialCategory: 'textbook' },
+  { id: 'm-jp-3', subjectId: 'japanese', name: '古文単語315', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-jp-4', subjectId: 'japanese', name: '漢文必携', isDefault: true, materialCategory: 'workbook' },
 
   // 理科
-  { id: 'm-sci-1', subjectId: 'science', name: '物理基礎 教科書', isDefault: true },
-  { id: 'm-sci-2', subjectId: 'science', name: '化学基礎 教科書', isDefault: true },
-  { id: 'm-sci-3', subjectId: 'science', name: 'セミナー化学基礎＋化学', isDefault: true },
-  { id: 'm-sci-4', subjectId: 'science', name: 'リードα 物理基礎', isDefault: true },
+  { id: 'm-sci-1', subjectId: 'science', name: '物理基礎 教科書', isDefault: true, materialCategory: 'textbook' },
+  { id: 'm-sci-2', subjectId: 'science', name: '化学基礎 教科書', isDefault: true, materialCategory: 'textbook' },
+  { id: 'm-sci-3', subjectId: 'science', name: 'セミナー化学基礎＋化学', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-sci-4', subjectId: 'science', name: 'リードα 物理基礎', isDefault: true, materialCategory: 'workbook' },
 
   // 地歴公民
-  { id: 'm-soc-1', subjectId: 'social', name: '歴史総合 教科書＆用語集', isDefault: true },
-  { id: 'm-soc-2', subjectId: 'social', name: '公共 ワークブック', isDefault: true },
+  { id: 'm-soc-1', subjectId: 'social', name: '歴史総合 教科書＆用語集', isDefault: true, materialCategory: 'textbook' },
+  { id: 'm-soc-2', subjectId: 'social', name: '公共 ワークブック', isDefault: true, materialCategory: 'workbook' },
 
   // 情報
-  { id: 'm-inf-1', subjectId: 'info', name: '情報I 教科書＆実習プリント', isDefault: true },
+  { id: 'm-inf-1', subjectId: 'info', name: '情報I 教科書＆実習プリント', isDefault: true, materialCategory: 'workbook' },
 
   // その他
-  { id: 'm-oth-1', subjectId: 'other', name: '模試の解き直し・復習ノート', isDefault: true },
-  { id: 'm-oth-2', subjectId: 'other', name: '小テスト対策プリント', isDefault: true },
+  { id: 'm-oth-1', subjectId: 'other', name: '模試の解き直し・復習ノート', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-oth-2', subjectId: 'other', name: '小テスト対策プリント', isDefault: true, materialCategory: 'workbook' },
 ];
 
 export const INITIAL_USER: User = {
@@ -286,7 +292,18 @@ export const INITIAL_TASKS: RegularTestTask[] = [
     })(),
     notes: 'ワークノートに途中式を必ず残すこと。テスト直前の授業で提出。',
     createdAt: new Date().toISOString(),
-    materialIds: ['m-math-1', 'm-math-2'],
+    materialIds: ['m-math-2'],
+    targetScopes: [
+      {
+        materialId: 'm-math-2',
+        materialName: 'チャート式 基礎からの数学I+A（青チャート）',
+        chapterIds: ['ch-m2-2'],
+        sectionIds: ['sec-m2-2-1'],
+        rangeStart: 21,
+        rangeEnd: 35,
+        label: '第2章 2次関数（例題 21〜例題 35）',
+      },
+    ],
   },
 ];
 

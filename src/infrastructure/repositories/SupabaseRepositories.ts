@@ -414,6 +414,36 @@ export class SupabaseStudentTaskRepository implements IStudentTaskRepository {
     return this.fallback.getTasksByUser(userId);
   }
 
+  async getAllTasks(): Promise<StudentTask[]> {
+    const tasksMap = new Map<string, StudentTask>();
+    try {
+      const serverTasks = await this.fallback.getAllTasks();
+      for (const st of serverTasks) {
+        if (st && st.id) tasksMap.set(st.id, st);
+      }
+    } catch {}
+
+    const client = getSupabaseClient();
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('student_tasks')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (!error && data) {
+          for (const raw of data) {
+            const mapped = toStudentTask(raw);
+            tasksMap.set(mapped.id, mapped);
+          }
+        }
+      } catch (err) {
+        console.warn('[Supabase] getAllTasks error:', err);
+      }
+    }
+
+    return Array.from(tasksMap.values());
+  }
+
   async getTaskById(id: string): Promise<StudentTask | null> {
     const client = getSupabaseClient();
     if (!client) return this.fallback.getTaskById(id);
@@ -580,8 +610,14 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
   }
 
   async addMaterial(material: Omit<Material, 'id'>): Promise<Material> {
-    const id = `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const created: Material = { ...material, id };
+    const id =
+      (material as Partial<Material>).id ||
+      `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const structureWithCategory = {
+      ...(material.structure || { chapters: [] }),
+      materialCategory: material.materialCategory || material.structure?.materialCategory,
+    };
+    const created: Material = { ...material, id, structure: structureWithCategory };
 
     const client = getSupabaseClient();
     if (client) {
@@ -591,7 +627,7 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
           subject_id: material.subjectId,
           name: material.name,
           is_default: material.isDefault ?? false,
-          structure: material.structure || {},
+          structure: structureWithCategory,
         });
       } catch (err) {
         console.warn('[Supabase] addMaterial error:', err);
@@ -599,12 +635,20 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
     }
 
     try {
-      await this.fallback.addMaterial(material);
+      await this.fallback.addMaterial(created);
     } catch {}
     return created;
   }
 
   async updateMaterial(id: string, updates: Partial<Omit<Material, 'id'>>): Promise<Material> {
+    const mergedStructure =
+      updates.structure || updates.materialCategory
+        ? {
+            ...(updates.structure || { chapters: [] }),
+            ...(updates.materialCategory ? { materialCategory: updates.materialCategory } : {}),
+          }
+        : undefined;
+
     const client = getSupabaseClient();
     if (client) {
       try {
@@ -612,14 +656,22 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
         if (updates.name !== undefined) payload.name = updates.name;
         if (updates.subjectId !== undefined) payload.subject_id = updates.subjectId;
         if (updates.isDefault !== undefined) payload.is_default = updates.isDefault;
-        if (updates.structure !== undefined) payload.structure = updates.structure;
+        if (mergedStructure !== undefined) payload.structure = mergedStructure;
 
         await client.from('materials').update(payload).eq('id', id);
       } catch (err) {
         console.warn('[Supabase] updateMaterial error:', err);
       }
     }
-    return this.fallback.updateMaterial(id, updates);
+    const updated = await this.fallback.updateMaterial(
+      id,
+      mergedStructure ? { ...updates, structure: mergedStructure } : updates
+    );
+    return {
+      ...updated,
+      materialCategory:
+        updated.materialCategory || updated.structure?.materialCategory,
+    };
   }
 
   async deleteMaterial(id: string): Promise<boolean> {
@@ -925,6 +977,7 @@ function toRegularTestTask(row: any): RegularTestTask {
     deadline: row.deadline || '',
     notes: row.notes || undefined,
     materialIds: Array.isArray(row.material_ids) ? row.material_ids : [],
+    targetScopes: Array.isArray(row.target_scopes) ? row.target_scopes : undefined,
     createdAt: row.created_at || new Date().toISOString(),
   };
 }
@@ -952,6 +1005,7 @@ function toMaterial(row: any): Material {
     subjectId: row.subject_id,
     name: row.name,
     isDefault: Boolean(row.is_default),
+    materialCategory: row.material_category || row.structure?.materialCategory || undefined,
     structure: row.structure || undefined,
   };
 }

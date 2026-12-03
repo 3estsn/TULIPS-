@@ -29,6 +29,7 @@ export interface Subject {
 }
 
 export type MaterialItemType = 'numbered' | 'page';
+export type MaterialCategory = 'workbook' | 'textbook';
 
 export interface MaterialUnitItem {
   id: string;
@@ -54,11 +55,12 @@ export interface MaterialChapter {
 }
 
 export interface MaterialStructure {
-  itemTypeDefault?: MaterialItemType; // デフォルト項目種別
-  prefixDefault?: string;             // デフォルト接頭辞 (例: "例題", "問", "Step")
-  suffixDefault?: string;             // デフォルト接尾辞 (例: "番", "")
-  pageStart?: number;                 // 教材全体の開始ページ
-  pageEnd?: number;                   // 教材全体の終了ページ
+  materialCategory?: MaterialCategory; // 演習教材('workbook') or 教科書('textbook')
+  itemTypeDefault?: MaterialItemType;  // デフォルト項目種別
+  prefixDefault?: string;              // デフォルト接頭辞 (例: "例題", "問", "Step")
+  suffixDefault?: string;              // デフォルト接尾辞 (例: "番", "")
+  pageStart?: number;                  // 教材全体の開始ページ
+  pageEnd?: number;                    // 教材全体の終了ページ
   chapters: MaterialChapter[];
 }
 
@@ -67,7 +69,32 @@ export interface Material {
   subjectId: string;
   name: string;
   isDefault?: boolean;
+  materialCategory?: MaterialCategory;
   structure?: MaterialStructure;
+}
+
+/**
+ * 教材種別を判定（教科書はタスク登録対象外、参考書・問題集などの演習教材のみ対象）
+ */
+export function getMaterialCategory(material?: Partial<Material> | null): MaterialCategory {
+  if (!material) return 'workbook';
+  if (material.materialCategory) return material.materialCategory;
+  if (material.structure?.materialCategory) return material.structure.materialCategory;
+  const name = material.name || '';
+  if (
+    name.includes('教科書') &&
+    !name.includes('問題集') &&
+    !name.includes('ワーク') &&
+    !name.includes('演習') &&
+    !name.includes('プリント')
+  ) {
+    return 'textbook';
+  }
+  return 'workbook';
+}
+
+export function isPracticeMaterial(material?: Partial<Material> | null): boolean {
+  return getMaterialCategory(material) === 'workbook';
 }
 
 export type StudyMethod = 'manual' | 'timer_countup' | 'timer_countdown';
@@ -86,6 +113,20 @@ export interface StudyRecord {
 }
 
 /**
+ * 定期テスト課題の演習教材別・構造化範囲指定
+ */
+export interface RegularTestTargetScope {
+  materialId: string;
+  materialName?: string;
+  chapterIds?: string[];
+  sectionIds?: string[];
+  itemIds?: string[];
+  rangeStart?: number;
+  rangeEnd?: number;
+  label?: string;
+}
+
+/**
  * 定期テスト課題（先生が設定し生徒が確認する課題範囲）
  */
 export interface RegularTestTask {
@@ -101,6 +142,7 @@ export interface RegularTestTask {
   notes?: string; // 補足注意事項（例: "ワークは別冊解答を外してノートに途中式を記入して提出"）
   createdAt: string;
   materialIds?: string[]; // 関連する教材ID
+  targetScopes?: RegularTestTargetScope[]; // 演習教材ごとの構造化範囲
 }
 
 /**

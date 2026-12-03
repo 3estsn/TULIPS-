@@ -22,7 +22,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { StudyRecord, User } from '../../domain/models/index.ts';
+import { StudyRecord, User, calculateTaskPace } from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { formatMinutes } from '../../utils/timeFormat.ts';
 import { useSupabaseRealtime } from '../../hooks/useSupabaseRealtime.ts';
@@ -37,7 +37,7 @@ interface StudentSummary {
 }
 
 export const TeacherDashboardView: React.FC = () => {
-  const { accentColor, currentUser } = useApp();
+  const { accentColor, allStudentTasks, tasks: regularTestTasks, subjects } = useApp();
   const [students, setStudents] = useState<User[]>([]);
   const [allRecords, setAllRecords] = useState<StudyRecord[]>([]);
   const [summaries, setSummaries] = useState<StudentSummary[]>([]);
@@ -184,29 +184,24 @@ export const TeacherDashboardView: React.FC = () => {
               生徒の学習時間 統計情報
             </h1>
             <span
-              className={`inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+              className={`text-[11px] font-semibold ${
                 isRealtimeLive
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-zinc-500 dark:text-zinc-400'
               }`}
             >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  isRealtimeLive ? 'bg-emerald-500 animate-pulse' : 'bg-zinc-400'
-                }`}
-              />
-              <span>{isRealtimeLive ? 'Supabase Realtime同期中' : '自動同期接続中'}</span>
+              · {isRealtimeLive ? 'リアルタイム同期中' : '自動同期接続中'}
             </span>
           </div>
         </div>
       </div>
 
       {/* サマリーカード */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>生徒1人あたりの今週平均時間</span>
-            <TrendingUp className="w-3.5 h-3.5 text-blue-500" />
+            <TrendingUp className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
           </div>
           <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5">
             {formatMinutes(avgClassWeekMinutes)}
@@ -297,63 +292,83 @@ export const TeacherDashboardView: React.FC = () => {
                   <th className="py-3 px-3">今週の学習時間</th>
                   <th className="py-3 px-3">今日の学習時間</th>
                   <th className="py-3 px-3">連続日数</th>
+                  <th className="py-3 px-3">タスク進捗</th>
                   <th className="py-3 px-3">直近の学習教材</th>
                   <th className="py-3 px-3 text-right">詳細</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 text-zinc-700 dark:text-zinc-300">
-                {filteredSummaries.map((s) => (
-                  <tr
-                    key={s.user.id}
-                    onClick={() => openStudentDetail(s)}
-                    className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 cursor-pointer transition-colors"
-                  >
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <div className="flex items-center space-x-1.5">
-                        <span className="font-bold text-zinc-900 dark:text-zinc-100">{s.user.name}</span>
-                      </div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
-                        {s.user.email ? s.user.email : 'メール未設定'}
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap font-medium">
-                      {s.user.grade}年 {s.user.classRoom} {s.user.studentNumber ? `${s.user.studentNumber}番` : ''}
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
-                        {formatMinutes(s.weekMinutes)}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <span
-                        className={`font-semibold ${
-                          s.todayMinutes > 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-zinc-400'
-                        }`}
-                      >
-                        {s.todayMinutes > 0 ? formatMinutes(s.todayMinutes) : '未記録'}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300">
-                        <Flame className="w-3 h-3 text-orange-500" />
-                        <span>{s.streakDays}日</span>
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 max-w-[200px] truncate text-zinc-600 dark:text-zinc-400">
-                      {s.lastRecord ? s.lastRecord.materialName : '未記録'}
-                    </td>
-                    <td className="py-3 px-3 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {filteredSummaries.map((s) => {
+                  const stuTasks = allStudentTasks.filter((st) => st.userId === s.user.id);
+                  const totalItems = stuTasks.reduce((sum, st) => sum + st.items.length, 0);
+                  const completedItems = stuTasks.reduce(
+                    (sum, st) => sum + st.items.filter((i) => i.isCompleted).length,
+                    0
+                  );
+                  const taskPct = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+
+                  return (
+                    <tr
+                      key={s.user.id}
+                      onClick={() => openStudentDetail(s)}
+                      className="hover:bg-zinc-50 dark:hover:bg-zinc-800/40 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="flex items-center space-x-1.5">
+                          <span className="font-bold text-zinc-900 dark:text-zinc-100">{s.user.name}</span>
+                        </div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
+                          {s.user.email ? s.user.email : 'メール未設定'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap font-medium">
+                        {s.user.grade}年 {s.user.classRoom} {s.user.studentNumber ? `${s.user.studentNumber}番` : ''}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                        <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
+                          {formatMinutes(s.weekMinutes)}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                        <span
+                          className={`font-semibold ${
+                            s.todayMinutes > 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-zinc-400'
+                          }`}
+                        >
+                          {s.todayMinutes > 0 ? formatMinutes(s.todayMinutes) : '未記録'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                        <span className="inline-flex items-center space-x-1 text-xs font-semibold text-orange-700 dark:text-orange-300">
+                          <Flame className="w-3 h-3 text-orange-500" />
+                          <span>{s.streakDays}日</span>
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                        {stuTasks.length > 0 ? (
+                          <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                            {stuTasks.length}件 · {taskPct}%
+                          </span>
+                        ) : (
+                          <span className="text-xs text-zinc-400">未設定</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 max-w-[200px] truncate text-zinc-600 dark:text-zinc-400">
+                        {s.lastRecord ? s.lastRecord.materialName : '未記録'}
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -368,12 +383,12 @@ export const TeacherDashboardView: React.FC = () => {
             if (e.target === e.currentTarget) setSelectedStudent(null);
           }}
         >
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl relative">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl relative">
             {/* モーダルヘッダー */}
             <div className="p-4 sm:p-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
                 <div className="flex items-center space-x-2">
-                  <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+                  <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
                     {selectedStudent.user.grade}年 {selectedStudent.user.classRoom} {selectedStudent.user.studentNumber ? `${selectedStudent.user.studentNumber}番` : ''}
                   </span>
                 </div>
@@ -396,7 +411,7 @@ export const TeacherDashboardView: React.FC = () => {
 
             {/* モーダル本文 */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 tabular-nums">
                 <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl">
                   <div className="text-[10px] sm:text-[11px] text-zinc-400 font-semibold">今週の学習時間</div>
                   <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1">
@@ -415,6 +430,73 @@ export const TeacherDashboardView: React.FC = () => {
                     {formatMinutes(selectedStudent.cumulativeMinutes)}
                   </div>
                 </div>
+              </div>
+
+              {/* 生徒の学習タスク進捗状況 */}
+              <div>
+                <h4 className="text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-2">
+                  学習タスクの進捗状況
+                </h4>
+                {(() => {
+                  const detailTasks = allStudentTasks.filter(
+                    (st) => st.userId === selectedStudent.user.id
+                  );
+                  if (detailTasks.length === 0) {
+                    return (
+                      <div className="text-xs text-zinc-500 py-3 px-3 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 text-center">
+                        設定中の学習タスクはありません
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {detailTasks.map((st) => {
+                        const pace = calculateTaskPace(st);
+                        const sub = subjects.find((s) => s.id === st.subjectId);
+                        const linkedRegular = st.regularTestTaskId
+                          ? regularTestTasks.find((rt) => rt.id === st.regularTestTaskId)
+                          : undefined;
+                        const pct =
+                          pace.totalItems > 0
+                            ? Math.round((pace.completedItems / pace.totalItems) * 100)
+                            : 0;
+
+                        return (
+                          <div
+                            key={st.id}
+                            className="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-1.5 text-xs tabular-nums"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                                {sub?.name ? `${sub.name} · ` : ''}
+                                {st.title}
+                              </div>
+                              <span className="font-bold text-zinc-800 dark:text-zinc-200 shrink-0">
+                                {pace.completedItems}/{pace.totalItems} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                              <div
+                                className="h-full rounded-full"
+                                style={{
+                                  width: `${pct}%`,
+                                  backgroundColor: pct === 100 ? '#10b981' : accentColor,
+                                }}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                              <span>
+                                {st.materialName}
+                                {linkedRegular ? ` · 配信課題: ${linkedRegular.title}` : ''}
+                              </span>
+                              <span>期日: {st.deadline}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div>
@@ -438,7 +520,7 @@ export const TeacherDashboardView: React.FC = () => {
                             {r.date} • {r.method === 'manual' ? '手動' : 'タイマー'} {r.notes ? `• ${r.notes}` : ''}
                           </div>
                         </div>
-                        <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                        <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
                           {formatMinutes(r.durationMinutes)}
                         </span>
                       </div>

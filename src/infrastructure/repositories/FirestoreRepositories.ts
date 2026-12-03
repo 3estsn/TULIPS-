@@ -255,6 +255,19 @@ export class FirestoreStudentTaskRepository implements IStudentTaskRepository {
     }
   }
 
+  async getAllTasks(): Promise<StudentTask[]> {
+    const path = 'studentTasks';
+    try {
+      const snap = await getDocs(collection(db, path));
+      if (!snap.empty) {
+        return snap.docs.map((d) => ({ ...d.data(), id: d.id } as StudentTask));
+      }
+    } catch (err) {
+      console.warn('Firestore getAllTasks error, using seed fallback:', err);
+    }
+    return [...INITIAL_STUDENT_TASKS];
+  }
+
   async getTaskById(id: string): Promise<StudentTask | null> {
     const path = 'studentTasks';
     try {

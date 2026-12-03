@@ -102,7 +102,11 @@ const AppContent: React.FC = () => {
         <Header />
         <main
           id="main-scroll-container"
-          className="flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 max-w-6xl mx-auto w-full pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 overscroll-contain"
+          className={`flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 mx-auto w-full pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 overscroll-contain ${
+            activeTab === 'teacher_materials' || activeTab === 'teacher_tasks'
+              ? 'max-w-7xl'
+              : 'max-w-6xl'
+          }`}
         >
           {renderContent()}
         </main>

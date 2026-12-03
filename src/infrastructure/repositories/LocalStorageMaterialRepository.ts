@@ -53,11 +53,19 @@ export class LocalStorageMaterialRepository implements IMaterialRepository {
   }
 
   async addMaterial(material: Omit<Material, 'id'>): Promise<Material> {
+    const providedId = (material as Partial<Material>).id;
+    const matId =
+      providedId || `mat-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+    const existingIdx = this.materials.findIndex((m) => m.id === matId);
     const newMaterial: Material = {
       ...material,
-      id: `mat-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id: matId,
     };
-    this.materials.push(newMaterial);
+    if (existingIdx !== -1) {
+      this.materials[existingIdx] = newMaterial;
+    } else {
+      this.materials.push(newMaterial);
+    }
     this.save();
     return newMaterial;
   }
@@ -65,6 +73,17 @@ export class LocalStorageMaterialRepository implements IMaterialRepository {
   async updateMaterial(id: string, updates: Partial<Omit<Material, 'id'>>): Promise<Material> {
     const index = this.materials.findIndex((m) => m.id === id);
     if (index === -1) {
+      if (updates.name && updates.subjectId) {
+        const upserted: Material = {
+          id,
+          name: updates.name,
+          subjectId: updates.subjectId,
+          ...updates,
+        };
+        this.materials.push(upserted);
+        this.save();
+        return upserted;
+      }
       throw new Error(`Material not found with id: ${id}`);
     }
     const updated = {

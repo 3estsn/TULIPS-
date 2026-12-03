@@ -177,8 +177,7 @@ export const Sidebar: React.FC = () => {
                   : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800/60'
               }`}
               style={{
-                backgroundColor: isActive ? `${accentColor}22` : undefined,
-                borderLeft: isActive && !isSidebarCollapsed ? `4px solid ${accentColor}` : undefined,
+                backgroundColor: isActive ? `${accentColor}1E` : undefined,
               }}
             >
               <Icon
@@ -214,7 +213,7 @@ export const Sidebar: React.FC = () => {
               <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate whitespace-nowrap">
                 {currentUser?.name || 'ゲスト'}
               </div>
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate whitespace-nowrap">
+              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate whitespace-nowrap tabular-nums">
                 {isSystem
                   ? 'システム統括責任者'
                   : isTeacher

@@ -68,6 +68,9 @@ export interface IStudentTaskRepository {
   /** ユーザーの全タスクを取得 */
   getTasksByUser(userId: string): Promise<StudentTask[]>;
 
+  /** 先生・管理用: 全生徒の学習タスクを取得 */
+  getAllTasks(): Promise<StudentTask[]>;
+
   /** 指定IDのタスクを取得 */
   getTaskById(id: string): Promise<StudentTask | null>;
 

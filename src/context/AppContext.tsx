@@ -49,6 +49,26 @@ export function getContrastTextColor(hexColor: string): string {
   return yiq >= 160 ? '#09090b' : '#ffffff';
 }
 
+export interface TaskEditorIntent {
+  mode: 'create_from_regular' | 'create_custom' | 'edit';
+  regularTask?: RegularTestTask;
+  editingTask?: StudentTask;
+  initialMaterialId?: string;
+}
+
+export interface PendingRecordContext {
+  subjectId: string;
+  materialId: string;
+  suggestedNote?: string;
+  sourceTaskId?: string;
+  sourceTaskTitle?: string;
+}
+
+export interface MaterialEditorIntent {
+  materialId?: string;
+  returnToTab?: NavTab;
+}
+
 interface AppContextType {
   currentUser: User | null;
   activeTab: NavTab;
@@ -65,6 +85,7 @@ interface AppContextType {
   subjects: Subject[];
   materials: Material[];
   studentTasks: StudentTask[];
+  allStudentTasks: StudentTask[];
   activeStudentTaskPaces: TaskPaceInfo[];
   isLoading: boolean;
   refreshData: () => Promise<void>;
@@ -84,9 +105,23 @@ interface AppContextType {
   updateMaterial: (id: string, updates: Partial<Omit<Material, 'id'>>) => Promise<Material>;
   deleteMaterial: (id: string) => Promise<boolean>;
 
-  // テスト課題からタスク作成への引き継ぎ状態
+  // テスト課題からタスク作成・既存タスク編集の引き継ぎ状態
   pendingRegularTaskForStudentPlan: RegularTestTask | null;
   setPendingRegularTaskForStudentPlan: (task: RegularTestTask | null) => void;
+  taskEditorIntent: TaskEditorIntent | null;
+  setTaskEditorIntent: (intent: TaskEditorIntent | null) => void;
+  openTaskEditorFromRegularTask: (task: RegularTestTask, initialMaterialId?: string) => void;
+  openTaskEditorForExistingTask: (task: StudentTask, regularTask?: RegularTestTask) => void;
+
+  // 課題配信 <-> 教材構造管理の相互導線コンテキスト
+  materialEditorIntent: MaterialEditorIntent | null;
+  setMaterialEditorIntent: (intent: MaterialEditorIntent | null) => void;
+  openMaterialStructureEditor: (materialId?: string, returnToTab?: NavTab) => void;
+
+  // タスク計画 <-> 学習記録画面の相互導線コンテキスト
+  pendingRecordContext: PendingRecordContext | null;
+  setPendingRecordContext: (ctx: PendingRecordContext | null) => void;
+  navigateToRecordFromTask: (task: StudentTask, suggestedNote?: string) => void;
 
   // 最後に記録した教科（数学固定を防止）
   lastRecordedSubjectId: string;
@@ -140,8 +175,65 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [studentTasks, setStudentTasks] = useState<StudentTask[]>([]);
-  const [pendingRegularTaskForStudentPlan, setPendingRegularTaskForStudentPlan] = useState<RegularTestTask | null>(null);
+  const [allStudentTasks, setAllStudentTasks] = useState<StudentTask[]>([]);
+  const [pendingRegularTaskForStudentPlan, setPendingRegularTaskForStudentPlanState] = useState<RegularTestTask | null>(null);
+  const [taskEditorIntent, setTaskEditorIntent] = useState<TaskEditorIntent | null>(null);
+  const [materialEditorIntent, setMaterialEditorIntent] = useState<MaterialEditorIntent | null>(null);
+  const [pendingRecordContext, setPendingRecordContext] = useState<PendingRecordContext | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+
+  const setPendingRegularTaskForStudentPlan = React.useCallback((task: RegularTestTask | null) => {
+    setPendingRegularTaskForStudentPlanState(task);
+    if (task) {
+      setTaskEditorIntent({ mode: 'create_from_regular', regularTask: task });
+    }
+  }, []);
+
+  const openTaskEditorFromRegularTask = React.useCallback(
+    (task: RegularTestTask, initialMaterialId?: string) => {
+      setTaskEditorIntent({
+        mode: 'create_from_regular',
+        regularTask: task,
+        initialMaterialId,
+      });
+      setActiveTab('schedule');
+    },
+    []
+  );
+
+  const openTaskEditorForExistingTask = React.useCallback(
+    (task: StudentTask, regularTask?: RegularTestTask) => {
+      setTaskEditorIntent({
+        mode: 'edit',
+        editingTask: task,
+        regularTask,
+      });
+      setActiveTab('schedule');
+    },
+    []
+  );
+
+  const openMaterialStructureEditor = React.useCallback(
+    (materialId?: string, returnToTab?: NavTab) => {
+      setMaterialEditorIntent({ materialId, returnToTab });
+      setActiveTab('teacher_materials');
+    },
+    []
+  );
+
+  const navigateToRecordFromTask = React.useCallback(
+    (task: StudentTask, suggestedNote?: string) => {
+      setPendingRecordContext({
+        subjectId: task.subjectId,
+        materialId: task.materialId,
+        suggestedNote: suggestedNote || `${task.title} の演習`,
+        sourceTaskId: task.id,
+        sourceTaskTitle: task.title,
+      });
+      setActiveTab('record');
+    },
+    []
+  );
 
   // 最後に記録した教科（デフォルトは保存値、なければ 'math'）
   const [lastRecordedSubjectId, setLastRecordedSubjectIdState] = useState<string>(() => {
@@ -294,7 +386,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       if (user) {
         const studentId = user.role === 'student' ? user.id : 'student-001';
-        const [statsData, tasksData, subjectsData, materialsData, studentTasksData] = await Promise.all([
+        const isStaff = user.role === 'teacher' || user.role === 'system';
+        const [statsData, tasksData, subjectsData, materialsData, studentTasksData, allTasksData] = await Promise.all([
           services.studyRecordRepository.calculateStatistics(user.id),
           services.taskRepository.getTasks({
             grade: user.role === 'student' ? user.grade : undefined,
@@ -303,6 +396,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           services.materialRepository.getSubjects(),
           services.materialRepository.getMaterials(),
           services.studentTaskRepository.getTasksByUser(studentId),
+          isStaff ? services.studentTaskRepository.getAllTasks() : Promise.resolve([]),
         ]);
 
         setStats(statsData);
@@ -310,6 +404,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSubjects(subjectsData);
         setMaterials(materialsData);
         setStudentTasks(studentTasksData);
+        setAllStudentTasks(isStaff ? allTasksData : studentTasksData);
       }
     } catch (error) {
       console.error('Failed to load data:', error);
@@ -332,6 +427,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [refreshData]));
 
   useSupabaseRealtime('users', React.useCallback(() => {
+    refreshData();
+  }, [refreshData]));
+
+  useSupabaseRealtime('materials', React.useCallback(() => {
     refreshData();
   }, [refreshData]));
 
@@ -498,6 +597,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         subjects,
         materials,
         studentTasks,
+        allStudentTasks,
         activeStudentTaskPaces,
         isLoading,
         refreshData,
@@ -514,6 +614,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteMaterial,
         pendingRegularTaskForStudentPlan,
         setPendingRegularTaskForStudentPlan,
+        taskEditorIntent,
+        setTaskEditorIntent,
+        openTaskEditorFromRegularTask,
+        openTaskEditorForExistingTask,
+        materialEditorIntent,
+        setMaterialEditorIntent,
+        openMaterialStructureEditor,
+        pendingRecordContext,
+        setPendingRecordContext,
+        navigateToRecordFromTask,
         lastRecordedSubjectId,
         setLastRecordedSubjectId,
         globalTimer,

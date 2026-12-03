@@ -160,10 +160,10 @@ export const SettingsView: React.FC = () => {
           </div>
           <div className="flex items-center justify-between pt-1">
             <span className="text-xs text-zinc-600 dark:text-zinc-400">現在のアカウント権限:</span>
-            <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+            <span className={`text-xs font-bold ${
               currentUser?.role === 'teacher'
-                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                ? 'text-amber-700 dark:text-amber-300'
+                : 'text-emerald-700 dark:text-emerald-300'
             }`}>
               {currentUser?.role === 'teacher' ? '教員アカウント（教員画面専用）' : '生徒アカウント（生徒画面専用）'}
             </span>
@@ -243,7 +243,7 @@ export const SettingsView: React.FC = () => {
             <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
               アクセントカラー（標準: {theme === 'dark' ? '#e3fff2' : '#219134'}）
             </label>
-            <span className="text-xs font-mono font-medium text-zinc-500 dark:text-zinc-400">
+            <span className="text-xs font-mono tabular-nums font-medium text-zinc-500 dark:text-zinc-400">
               現在: {accentColor}
             </span>
           </div>
@@ -294,7 +294,7 @@ export const SettingsView: React.FC = () => {
               placeholder={theme === 'dark' ? '#e3fff2' : '#219134'}
               value={customHex}
               onChange={(e) => setCustomHex(e.target.value)}
-              className="w-32 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-mono text-zinc-900 dark:text-zinc-100"
+              className="w-32 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-mono tabular-nums text-zinc-900 dark:text-zinc-100"
             />
             <button
               type="button"
@@ -331,8 +331,8 @@ export const SettingsView: React.FC = () => {
                     ? '先生アカウント'
                     : '生徒アカウント'}
                 </span>
-                <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-                  アクティブ
+                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  · 有効
                 </span>
               </div>
               <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -427,7 +427,7 @@ export const SettingsView: React.FC = () => {
                   max="50"
                   value={studentNumber}
                   onChange={(e) => setStudentNumber(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm tabular-nums focus:outline-hidden"
                 />
               </div>
 
@@ -441,7 +441,7 @@ export const SettingsView: React.FC = () => {
                   max="86"
                   value={weeklyGoalHours}
                   onChange={(e) => setWeeklyGoalHours(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm tabular-nums focus:outline-hidden"
                 />
                 <span className="text-[11px] text-zinc-400 mt-0.5 block">
                   ホーム画面の目標円グラフに反映されます
@@ -498,7 +498,7 @@ export const SettingsView: React.FC = () => {
 
       {/* アプリバージョン・更新チェック（設定画面の目立たない場所） */}
       <div className="pt-2 pb-6 flex items-center justify-between text-[11px] text-zinc-400 border-t border-zinc-200/60 dark:border-zinc-800">
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-2 tabular-nums">
           <span>TULIPS v2.4 (PWA自動更新対応)</span>
         </div>
         <button

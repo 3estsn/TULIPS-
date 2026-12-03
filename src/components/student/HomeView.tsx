@@ -24,10 +24,11 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { StudyRecord, Subject } from '../../domain/models/index.ts';
+import { StudyRecord, calculateTaskPace } from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { INITIAL_SUBJECTS } from '../../infrastructure/seedData.ts';
 import { formatMinutes } from '../../utils/timeFormat.ts';
+import { resolvePracticeMaterialsForRegularTask } from '../../utils/taskScopeResolver.ts';
 
 export const HomeView: React.FC = () => {
   const {
@@ -35,6 +36,7 @@ export const HomeView: React.FC = () => {
     tasks,
     currentUser,
     subjects,
+    materials,
     setActiveTab,
     accentColor,
     accentForeground,
@@ -42,7 +44,9 @@ export const HomeView: React.FC = () => {
     studentTasks,
     activeStudentTaskPaces,
     toggleTaskItemCompletion,
-    setPendingRegularTaskForStudentPlan,
+    openTaskEditorFromRegularTask,
+    openTaskEditorForExistingTask,
+    navigateToRecordFromTask,
   } = useApp();
   const [todayRecords, setTodayRecords] = useState<StudyRecord[]>([]);
   const [isEditingGoal, setIsEditingGoal] = useState<boolean>(false);
@@ -120,16 +124,18 @@ export const HomeView: React.FC = () => {
           <span className="font-semibold text-zinc-600 dark:text-zinc-400">重視する科目:</span>
           
           {!isEditingFocus ? (
-            <div className="flex items-center space-x-1.5">
-              <span
-                className="px-2.5 py-0.5 rounded-full font-bold text-white text-xs shadow-xs"
-                style={{ backgroundColor: currentFocusSubject?.color || '#3b82f6' }}
-              >
-                {currentFocusSubject?.name || '数学'}
+            <div className="flex items-center space-x-2">
+              <span className="inline-flex items-center space-x-1.5 font-bold text-zinc-900 dark:text-zinc-100 text-xs">
+                <span
+                  className="w-2.5 h-2.5 rounded-xs shrink-0"
+                  style={{ backgroundColor: currentFocusSubject?.color || '#3b82f6' }}
+                />
+                <span>{currentFocusSubject?.name || '数学'}</span>
               </span>
+              <span className="text-zinc-300 dark:text-zinc-700" aria-hidden="true">·</span>
               <button
                 onClick={() => setIsEditingFocus(true)}
-                className="text-[11px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 underline cursor-pointer"
+                className="text-[11px] text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 underline cursor-pointer"
               >
                 変更
               </button>
@@ -166,7 +172,7 @@ export const HomeView: React.FC = () => {
             <Clock className="w-3.5 h-3.5" style={{ color: accentColor }} />
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
               {formatMinutes(thisWeekTotalMinutes)}
             </div>
             <div className="text-[11px] text-zinc-400 mt-0.5">月曜〜日曜の合計</div>
@@ -193,7 +199,7 @@ export const HomeView: React.FC = () => {
 
             <div className="mt-1">
               {/* 一行で目標時間と残り時間を表示 */}
-              <div className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap truncate">
+              <div className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap truncate tabular-nums">
                 <span>{formatMinutes(weeklyGoalMinutes)}</span>
                 <span className="text-xs font-normal text-zinc-400 ml-1.5">
                   / 残り{formatMinutes(Math.max(0, weeklyGoalMinutes - thisWeekTotalMinutes))}
@@ -232,7 +238,7 @@ export const HomeView: React.FC = () => {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-              <span className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-extrabold text-zinc-900 dark:text-zinc-100 tabular-nums">
                 {progressPercent}%
               </span>
             </div>
@@ -243,10 +249,10 @@ export const HomeView: React.FC = () => {
         <div className="col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-semibold">
             <span>今日の学習時間</span>
-            <Calendar className="w-3.5 h-3.5 text-blue-500" />
+            <Calendar className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
               {formatMinutes(stats?.today?.totalMinutes || 0)}
             </div>
             <div className="text-[11px] text-zinc-400 mt-0.5">本日分の実績</div>
@@ -257,10 +263,10 @@ export const HomeView: React.FC = () => {
         <div className="col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-semibold">
             <span>累計学習時間</span>
-            <Layers className="w-3.5 h-3.5 text-purple-500" />
+            <Layers className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
               {formatMinutes(stats?.cumulative?.totalMinutes || 0)}
             </div>
             <div className="text-[11px] text-zinc-400 mt-0.5">全記録期間の総合計</div>
@@ -271,10 +277,10 @@ export const HomeView: React.FC = () => {
         <div className="col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-semibold">
             <span>連続記録日数</span>
-            <Flame className="w-3.5 h-3.5 text-orange-500" />
+            <Flame className="w-3.5 h-3.5 text-amber-500" />
           </div>
           <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight">
+            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
               {stats?.streakDays || 0}
               <span className="text-xs font-medium text-zinc-400 ml-1">日連続</span>
             </div>
@@ -290,9 +296,7 @@ export const HomeView: React.FC = () => {
             <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               今週の教科別 学習時間推移
             </h2>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              教科ごとの色分けグラフ（月曜日〜日曜日）
-            </p>
+            
           </div>
           <button
             onClick={() => setActiveTab('stats')}
@@ -314,11 +318,11 @@ export const HomeView: React.FC = () => {
             return (
               <div key={item.date} className="flex-1 flex flex-col items-center h-full justify-end group relative">
                 {/* ツールチップ/教科別内訳ポップオーバー */}
-                <div className="absolute -top-12 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[10px] py-1 px-2 rounded shadow-md pointer-events-none whitespace-nowrap">
+                <div className="absolute -top-12 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[10px] py-1 px-2 rounded shadow-md pointer-events-none whitespace-nowrap tabular-nums">
                   <div className="font-bold">{item.day}曜日: {formatMinutes(item.minutes)}</div>
                   {item.subjectsBreakdown?.map((s) => (
                     <div key={s.subjectId} className="flex items-center space-x-1">
-                      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: s.color }} />
+                      <span className="w-1.5 h-1.5 rounded-xs" style={{ backgroundColor: s.color }} />
                       <span>{s.subjectName}: {formatMinutes(s.minutes)}</span>
                     </div>
                   ))}
@@ -377,9 +381,7 @@ export const HomeView: React.FC = () => {
               </div>
             ))}
           </div>
-          <div className="text-[10px] text-zinc-400">
-            バーにマウスを合わせると内訳を表示
-          </div>
+          
         </div>
       </div>
 
@@ -387,7 +389,7 @@ export const HomeView: React.FC = () => {
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-xs space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <CalendarCheck className="w-4 h-4 text-blue-500" />
+            <CalendarCheck className="w-4 h-4" style={{ color: accentColor }} />
             <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               本日の学習タスク & 日割りノルマ
             </h2>
@@ -395,7 +397,8 @@ export const HomeView: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('schedule')}
-            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline flex items-center space-x-0.5 cursor-pointer"
+            className="text-xs font-semibold hover:underline flex items-center space-x-0.5 cursor-pointer"
+            style={{ color: accentColor }}
           >
             <span>計画・タスク管理へ</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -432,22 +435,20 @@ export const HomeView: React.FC = () => {
                   key={pace.taskId}
                   className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30 space-y-2"
                 >
-                  <div className="flex items-center justify-between text-xs">
-                    <span
-                      className="px-1.5 py-0.2 rounded text-[10px] font-bold"
-                      style={{
-                        backgroundColor: `${sub?.color || '#888'}22`,
-                        color: sub?.color || '#888',
-                      }}
-                    >
-                      {sub?.name}
+                  <div className="flex items-center justify-between text-xs tabular-nums">
+                    <span className="inline-flex items-center space-x-1.5 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                      <span
+                        className="w-2 h-2 rounded-xs shrink-0"
+                        style={{ backgroundColor: sub?.color || '#71717a' }}
+                      />
+                      <span>{sub?.name}</span>
                     </span>
                     <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
                       {pace.daysRemaining > 0 ? `あと${pace.daysRemaining}日` : '期日'} (予備日{pace.bufferDays}日)
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between tabular-nums">
                     <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate pr-2">
                       {task.title}
                     </div>
@@ -487,6 +488,31 @@ export const HomeView: React.FC = () => {
                       </div>
                     </div>
                   )}
+
+                  {/* 学習記録・範囲編集ショートカット */}
+                  <div className="flex items-center justify-between pt-1.5 border-t border-zinc-200/60 dark:border-zinc-700/60 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => navigateToRecordFromTask(task)}
+                      className="font-semibold hover:underline inline-flex items-center space-x-1 cursor-pointer"
+                      style={{ color: accentColor }}
+                    >
+                      <span>この教材で学習を記録</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openTaskEditorForExistingTask(
+                          task,
+                          tasks.find((rt) => rt.id === task.regularTestTaskId)
+                        )
+                      }
+                      className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+                    >
+                      範囲を編集
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -505,7 +531,7 @@ export const HomeView: React.FC = () => {
                 定期テスト課題の範囲
               </h2>
             </div>
-            <span className="text-[10px] bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-2 py-0.5 rounded-full font-medium">
+            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
               教員配信
             </span>
           </div>
@@ -516,48 +542,106 @@ export const HomeView: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {nearestTasks.map((t) => (
-                <div
-                  key={t.id}
-                  className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold px-1.5 py-0.5 rounded bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200">
-                      {t.title}
-                    </span>
-                    <span className="font-semibold text-rose-600 dark:text-rose-400 text-[11px]">
-                      提出期日: {t.deadline}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                    {t.scope}
-                  </div>
-                  {t.notes && (
-                    <div className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
-                      指示: {t.notes}
-                    </div>
-                  )}
+              {nearestTasks.map((t) => {
+                const sub = subjects.find((s) => s.id === t.subjectId);
+                const practiceMats = resolvePracticeMaterialsForRegularTask(t, materials);
+                const linkedTasks = studentTasks.filter((st) => st.regularTestTaskId === t.id);
+                const primaryLinkedTask = linkedTasks[0];
+                const linkedPace = primaryLinkedTask ? calculateTaskPace(primaryLinkedTask) : null;
+                const linkedPct =
+                  linkedPace && linkedPace.totalItems > 0
+                    ? Math.round((linkedPace.completedItems / linkedPace.totalItems) * 100)
+                    : 0;
+                const uncreatedPracticeMats = practiceMats.filter(
+                  (pm) => !linkedTasks.some((lt) => lt.materialId === pm.id)
+                );
 
-                  {/* 定期テスト課題から学習タスク設定を促すボタン */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingRegularTaskForStudentPlan(t);
-                      setActiveTab('schedule');
-                    }}
-                    className="mt-2 w-full py-1.5 px-2.5 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/80 border border-amber-200 dark:border-amber-800/60 transition-colors flex items-center justify-center space-x-1 cursor-pointer"
+                return (
+                  <div
+                    key={t.id}
+                    className="p-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                    <span>この範囲で学習タスクを作成する</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                        {sub?.name ? `${sub.name} · ` : ''}
+                        {t.title}
+                      </span>
+                      <span className="font-semibold text-rose-600 dark:text-rose-400 text-[11px] tabular-nums">
+                        提出期日: {t.deadline}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                      {t.scope}
+                    </div>
+                    {t.notes && (
+                      <div className="mt-1 text-[11px] text-zinc-600 dark:text-zinc-400">
+                        指示: {t.notes}
+                      </div>
+                    )}
 
-                  <div className="mt-1.5 pt-1.5 border-t border-zinc-200/60 dark:border-zinc-700/60 flex items-center justify-between text-[10px] text-zinc-400">
-                    <span>配信: {t.teacherName}</span>
-                    <span>対象: {t.targetGrade}年 {t.targetClass}</span>
+                    {/* タスク作成済みなら進捗サマリー表示 */}
+                    {primaryLinkedTask && linkedPace && (
+                      <div className="mt-2 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-emerald-700 dark:text-emerald-400 font-semibold tabular-nums">
+                          <span>タスク作成済み: {primaryLinkedTask.materialName}</span>
+                          <span>
+                            {linkedPace.completedItems}/{linkedPace.totalItems} 項目 ({linkedPct}%)
+                          </span>
+                        </div>
+                        <div className="w-full bg-zinc-200 dark:bg-zinc-700 h-1.5 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${linkedPct}%`,
+                              backgroundColor: linkedPct === 100 ? '#10b981' : accentColor,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 定期テスト課題から学習タスク設定・編集ボタン（選択された重点導線） */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (primaryLinkedTask) {
+                          openTaskEditorForExistingTask(primaryLinkedTask, t);
+                        } else {
+                          openTaskEditorFromRegularTask(t);
+                        }
+                      }}
+                      className="mt-2.5 w-full py-2 px-3 rounded-lg text-xs font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/80 border border-amber-200 dark:border-amber-800/60 transition-colors flex items-center justify-center space-x-1.5 cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>
+                        {primaryLinkedTask
+                          ? '学習タスクの範囲を編集・確認する'
+                          : 'この範囲で学習タスクを作成する'}
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    </button>
+
+                    {primaryLinkedTask && uncreatedPracticeMats.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openTaskEditorFromRegularTask(t, uncreatedPracticeMats[0].id)
+                        }
+                        className="mt-1.5 w-full py-1 px-2 rounded text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer text-center"
+                      >
+                        + 『{uncreatedPracticeMats[0].name}』も別タスクとして追加する
+                      </button>
+                    )}
+
+                    <div className="mt-1.5 pt-1.5 border-t border-zinc-200/60 dark:border-zinc-700/60 flex items-center justify-between text-[10px] text-zinc-400 tabular-nums">
+                      <span>配信: {t.teacherName}</span>
+                      <span>
+                        対象: {t.targetGrade}年 {t.targetClass}
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -571,7 +655,7 @@ export const HomeView: React.FC = () => {
                 本日の学習記録
               </h2>
             </div>
-            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
               合計 {formatMinutes(stats?.today?.totalMinutes || 0)}
             </span>
           </div>
@@ -615,16 +699,16 @@ export const HomeView: React.FC = () => {
                         </div>
                       )}
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="text-right shrink-0 tabular-nums">
                       <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                         {formatMinutes(rec.durationMinutes)}
                       </div>
-                      <span className="text-[9px] text-zinc-400">
+                      <span className="text-[10px] text-zinc-400">
                         {rec.method === 'manual'
-                          ? '手動'
+                          ? '手動入力'
                           : rec.method === 'timer_countup'
-                          ? 'アップ'
-                          : 'ダウン'}
+                          ? 'カウントアップ'
+                          : 'カウントダウン'}
                       </span>
                     </div>
                   </div>
@@ -638,7 +722,7 @@ export const HomeView: React.FC = () => {
       {/* 週間目標 編集専用モーダル（カードタップで表示） */}
       {isEditingGoal && (
         <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-sm w-full p-5 shadow-2xl space-y-4">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-sm w-full p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
               <div className="flex items-center space-x-2">
                 <Target className="w-4 h-4 text-rose-500" />
@@ -649,7 +733,7 @@ export const HomeView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setIsEditingGoal(false)}
-                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                className="p-1 rounded-lg text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -668,19 +752,19 @@ export const HomeView: React.FC = () => {
                     autoFocus
                     value={goalHoursInput}
                     onChange={(e) => setGoalHoursInput(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-base font-bold text-center focus:outline-hidden"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-base font-bold text-center tabular-nums focus:outline-hidden"
                   />
                   <span className="text-sm font-semibold text-zinc-600 dark:text-zinc-400 shrink-0">
                     時間 / 週
                   </span>
                 </div>
-                <div className="text-[11px] text-zinc-400 mt-1.5">
+                <div className="text-[11px] text-zinc-400 mt-1.5 tabular-nums">
                   現在設定: {goalHoursInput} 時間（{goalHoursInput * 60} 分）
                 </div>
               </div>
 
               {/* クイック選択 */}
-              <div className="flex flex-wrap gap-1.5 pt-1">
+              <div className="flex flex-wrap gap-1.5 pt-1 tabular-nums">
                 {[10, 15, 20, 25, 30].map((h) => (
                   <button
                     key={h}
@@ -709,7 +793,8 @@ export const HomeView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleSaveGoal}
-                className="px-5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-900 font-bold text-xs cursor-pointer shadow-xs"
+                className="px-5 py-2 rounded-xl font-bold text-xs cursor-pointer shadow-xs transition-opacity hover:opacity-95"
+                style={{ backgroundColor: accentColor, color: accentForeground }}
               >
                 保存する
               </button>

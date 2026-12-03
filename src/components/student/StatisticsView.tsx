@@ -56,10 +56,10 @@ export const StatisticsView: React.FC = () => {
 
       {/* ホーム主要指標の再掲（今週の合計、1週間の1日平均、連続日数） */}
       <div className="bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
-        <div className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider mb-2.5">
+        <div className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400 mb-2.5">
           今週のサマリー（ホーム連携指標）
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
           <div className="bg-white dark:bg-zinc-900 p-3 rounded-lg border border-zinc-200/80 dark:border-zinc-800">
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-semibold">今週の学習時間</div>
             <div className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">
@@ -90,7 +90,7 @@ export const StatisticsView: React.FC = () => {
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
           {/* 今日 */}
           <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-800">
             <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">今日</span>
@@ -138,7 +138,7 @@ export const StatisticsView: React.FC = () => {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
           {/* 今月 */}
           <div className="p-4 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/60 dark:border-zinc-800">
             <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">今月平均</span>
@@ -194,14 +194,14 @@ export const StatisticsView: React.FC = () => {
         </div>
 
         {/* 教科ごとのリスト */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 mt-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 mt-3.5 tabular-nums">
           {(stats?.subjectBreakdown || []).map((sub) => (
             <div
               key={sub.subjectId}
               className="p-2.5 rounded-lg border border-zinc-100 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-800/30 flex items-center justify-between"
             >
               <div className="flex items-center space-x-1.5">
-                <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: sub.color }} />
+                <span className="w-2.5 h-2.5 rounded-xs shrink-0" style={{ backgroundColor: sub.color }} />
                 <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                   {sub.subjectName}
                 </span>
@@ -266,21 +266,19 @@ export const StatisticsView: React.FC = () => {
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60 text-zinc-700 dark:text-zinc-300">
                 {filteredRecords.map((r) => (
                   <tr key={r.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30">
-                    <td className="py-2.5 px-3 whitespace-nowrap font-medium">{r.date}</td>
+                    <td className="py-2.5 px-3 whitespace-nowrap font-medium tabular-nums">{r.date}</td>
                     <td className="py-2.5 px-3 font-semibold text-zinc-900 dark:text-zinc-100 max-w-[200px] truncate">
                       {r.materialName}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap font-bold text-zinc-900 dark:text-zinc-100">
+                    <td className="py-2.5 px-3 whitespace-nowrap font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
                       {formatMinutes(r.durationMinutes)}
                     </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400">
-                        {r.method === 'manual'
-                          ? '手動入力'
-                          : r.method === 'timer_countup'
-                          ? 'カウントアップ'
-                          : 'カウントダウン'}
-                      </span>
+                    <td className="py-2.5 px-3 whitespace-nowrap text-zinc-500 dark:text-zinc-400">
+                      {r.method === 'manual'
+                        ? '手動入力'
+                        : r.method === 'timer_countup'
+                        ? 'カウントアップ'
+                        : 'カウントダウン'}
                     </td>
                     <td className="py-2.5 px-3 text-zinc-500 dark:text-zinc-400 max-w-[220px] truncate">
                       {r.notes || '-'}

@@ -45,25 +45,24 @@ export const Header: React.FC = () => {
       {/* 右側アクション：ロール表示・切替 ＆ テーマ切替 */}
       <div className="flex items-center space-x-2 sm:space-x-3">
         {isOffline && (
-          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800 animate-pulse">
-            <WifiOff className="w-3.5 h-3.5" />
+          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800">
+            <WifiOff className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">オフライン（ローカル保存）</span>
             <span className="sm:hidden">オフライン</span>
           </div>
         )}
         {currentUser?.role === 'system' ? (
-          <div className="flex items-center space-x-1 bg-indigo-50 dark:bg-indigo-950/50 p-1 rounded-full border border-indigo-200 dark:border-indigo-800 text-xs">
-            <span className="px-2 py-0.5 font-bold text-indigo-700 dark:text-indigo-300 text-[11px]">
-              管理者
-            </span>
+          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+            <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+            <span>管理者</span>
           </div>
         ) : isTeacher ? (
-          <div className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold border bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-700">
+          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-amber-700 dark:text-amber-300">
             <GraduationCap className="w-3.5 h-3.5 shrink-0" />
             <span>教員専用</span>
           </div>
         ) : (
-          <div className="flex items-center space-x-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold border bg-emerald-50 text-emerald-800 border-emerald-300 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-700">
+          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
             <GraduationCap className="w-3.5 h-3.5 shrink-0" />
             <span>生徒専用</span>
           </div>

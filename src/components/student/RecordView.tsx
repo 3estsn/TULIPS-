@@ -16,9 +16,11 @@ import {
   Edit3,
   Calendar,
   AlertCircle,
+  CalendarCheck,
+  ArrowRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { Material, StudyMethod } from '../../domain/models/index.ts';
+import { Material, StudyMethod, calculateTaskPace } from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { formatMinutes, formatTimerSeconds } from '../../utils/timeFormat.ts';
 
@@ -30,11 +32,15 @@ export const RecordView: React.FC = () => {
     currentUser,
     subjects,
     materials,
+    studentTasks,
+    setActiveTab,
     accentColor,
     accentForeground,
     refreshData,
     lastRecordedSubjectId,
     setLastRecordedSubjectId,
+    pendingRecordContext,
+    setPendingRecordContext,
     globalTimer,
   } = useApp();
 
@@ -42,17 +48,44 @@ export const RecordView: React.FC = () => {
   const [inputMode, setInputMode] = useState<InputMode>('manual');
 
   // 科目・教材選択状態（最後に記録した教科を初期値に採用し、数学固定を防止）
-  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(() => lastRecordedSubjectId || 'math');
-  const [selectedMaterialId, setSelectedMaterialId] = useState<string>('');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string>(
+    () => pendingRecordContext?.subjectId || lastRecordedSubjectId || 'math'
+  );
+  const [selectedMaterialId, setSelectedMaterialId] = useState<string>(
+    () => pendingRecordContext?.materialId || ''
+  );
   const [customMaterialName, setCustomMaterialName] = useState<string>('');
   const [isAddingNewMaterial, setIsAddingNewMaterial] = useState<boolean>(false);
 
   // 手動入力フォーム
   const [recordDate, setRecordDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [durationMinutes, setDurationMinutes] = useState<number>(45);
-  const [notes, setNotes] = useState<string>('');
+  const [notes, setNotes] = useState<string>(() => pendingRecordContext?.suggestedNote || '');
+  const [sourceTaskTitle, setSourceTaskTitle] = useState<string>(
+    () => pendingRecordContext?.sourceTaskTitle || ''
+  );
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string>('');
+
+  const pendingMaterialOverrideRef = useRef<string | null>(
+    pendingRecordContext?.materialId || null
+  );
+
+  // タスク計画画面などから渡された記録コンテキストを反映
+  useEffect(() => {
+    if (pendingRecordContext) {
+      pendingMaterialOverrideRef.current = pendingRecordContext.materialId;
+      setSelectedSubjectId(pendingRecordContext.subjectId);
+      setSelectedMaterialId(pendingRecordContext.materialId);
+      if (pendingRecordContext.suggestedNote) {
+        setNotes(pendingRecordContext.suggestedNote);
+      }
+      if (pendingRecordContext.sourceTaskTitle) {
+        setSourceTaskTitle(pendingRecordContext.sourceTaskTitle);
+      }
+      setPendingRecordContext(null);
+    }
+  }, [pendingRecordContext, setPendingRecordContext]);
 
   // グローバルタイマー状態の参照
   const {
@@ -68,15 +101,24 @@ export const RecordView: React.FC = () => {
     resetTimer,
   } = globalTimer;
 
-  // 科目変更時に選択中教材を先頭にリセット
+  // 科目変更時に選択中教材を先頭にリセット（ただしタスクからの引継ぎ教材IDを優先保持）
   useEffect(() => {
     const available = materials.filter((m) => m.subjectId === selectedSubjectId);
+    const overrideId = pendingMaterialOverrideRef.current;
+    if (overrideId && available.some((m) => m.id === overrideId)) {
+      setSelectedMaterialId(overrideId);
+      pendingMaterialOverrideRef.current = null;
+      return;
+    }
+    if (available.some((m) => m.id === selectedMaterialId)) {
+      return;
+    }
     if (available.length > 0) {
       setSelectedMaterialId(available[0].id);
     } else {
       setSelectedMaterialId('');
     }
-  }, [selectedSubjectId, materials]);
+  }, [selectedSubjectId, materials, selectedMaterialId]);
 
   // 新規教材追加処理
   const handleAddNewMaterial = async () => {
@@ -86,7 +128,9 @@ export const RecordView: React.FC = () => {
         name: customMaterialName.trim(),
         subjectId: selectedSubjectId,
         isDefault: false,
+        materialCategory: 'workbook',
       });
+      pendingMaterialOverrideRef.current = created.id;
       await refreshData();
       setSelectedMaterialId(created.id);
       setCustomMaterialName('');
@@ -179,23 +223,90 @@ export const RecordView: React.FC = () => {
 
   const filteredMaterials = materials.filter((m) => m.subjectId === selectedSubjectId);
 
+  // 選択中の教材または教科に紐づくアクティブな学習タスク
+  const matchingActiveTasks = studentTasks
+    .map((st) => ({ task: st, pace: calculateTaskPace(st) }))
+    .filter(
+      ({ task, pace }) =>
+        !pace.isCompleted &&
+        (selectedMaterialId
+          ? task.materialId === selectedMaterialId
+          : task.subjectId === selectedSubjectId)
+    );
+
   return (
     <div className="max-w-2xl mx-auto space-y-4 text-xs sm:text-sm">
       {/* ページタイトル */}
-      <div>
-        <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100">
-          学習を記録する
-        </h1>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          手動入力またはタイマー機能（カウントアップ/カウントダウン）で教材ごとの学習時間を記録します。
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100">
+            学習を記録する
+          </h1>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+            手動入力またはタイマー機能（カウントアップ/カウントダウン）で教材ごとの学習時間を記録します。
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('schedule')}
+          className="inline-flex items-center space-x-1 text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:underline cursor-pointer"
+        >
+          <CalendarCheck className="w-3.5 h-3.5" />
+          <span>計画・タスク管理へ</span>
+          <ArrowRight className="w-3 h-3" />
+        </button>
       </div>
 
-      {/* 完了通知メッセージ */}
+      {/* 完了通知メッセージ（タスクチェックへの戻り導線付き） */}
       {saveSuccessMsg && (
-        <div className="p-3 rounded-lg bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 flex items-center space-x-2">
-          <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span className="text-xs font-medium">{saveSuccessMsg}</span>
+        <div className="p-3 rounded-lg bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center space-x-2">
+            <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <span className="text-xs font-medium">{saveSuccessMsg}</span>
+          </div>
+          {studentTasks.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('schedule')}
+              className="inline-flex items-center space-x-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:underline cursor-pointer"
+            >
+              <span>タスクの完了チェックへ進む</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 紐づく進行中学習タスクのコンテキスト表示 */}
+      {(sourceTaskTitle || matchingActiveTasks.length > 0) && (
+        <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center space-x-2 text-xs min-w-0">
+            <CalendarCheck className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
+            <div className="min-w-0">
+              {matchingActiveTasks.length > 0 ? (
+                <div className="font-semibold text-zinc-800 dark:text-zinc-200 truncate tabular-nums">
+                  進行中タスク: {matchingActiveTasks[0].task.title}（残り{' '}
+                  {matchingActiveTasks[0].pace.remainingItems}項目 · 本日目標{' '}
+                  {matchingActiveTasks[0].pace.dailyQuota}問）
+                </div>
+              ) : (
+                <div className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                  参照タスク: {sourceTaskTitle}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('schedule')}
+            className="text-xs font-semibold hover:underline inline-flex items-center space-x-1 cursor-pointer shrink-0"
+            style={{ color: accentColor }}
+          >
+            <span>タスクの進捗をチェック</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
 
@@ -334,7 +445,7 @@ export const RecordView: React.FC = () => {
                 type="date"
                 value={recordDate}
                 onChange={(e) => setRecordDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums focus:outline-hidden"
               />
             </div>
 
@@ -349,9 +460,9 @@ export const RecordView: React.FC = () => {
                 max="720"
                 value={durationMinutes}
                 onChange={(e) => setDurationMinutes(Math.max(1, parseInt(e.target.value) || 0))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums focus:outline-hidden"
               />
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 block">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 block tabular-nums">
                 表示: {formatMinutes(durationMinutes)}
               </span>
             </div>
@@ -368,10 +479,10 @@ export const RecordView: React.FC = () => {
                   key={mins}
                   type="button"
                   onClick={() => setDurationMinutes(mins)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                     durationMinutes === mins
                       ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
                   }`}
                 >
                   {mins}分
@@ -461,7 +572,7 @@ export const RecordView: React.FC = () => {
                     key={mins}
                     type="button"
                     onClick={() => setTargetMinutes(mins)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer ${
                       targetMinutes === mins
                         ? 'shadow-xs'
                         : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
@@ -480,12 +591,12 @@ export const RecordView: React.FC = () => {
 
           {/* タイマー大文字デジタル表示 */}
           <div className="text-center py-6">
-            <div className="font-mono text-5xl sm:text-7xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <div className="font-mono tabular-nums text-5xl sm:text-7xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
               {timerType === 'countup'
                 ? formatTimerSeconds(timerSeconds)
                 : formatTimerSeconds(countdownRemaining)}
             </div>
-            <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mt-2">
+            <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mt-2 tabular-nums">
               {timerType === 'countup'
                 ? isRunning
                   ? '計測中...'

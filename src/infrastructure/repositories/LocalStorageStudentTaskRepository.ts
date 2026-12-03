@@ -47,6 +47,10 @@ export class LocalStorageStudentTaskRepository implements IStudentTaskRepository
       .sort((a, b) => (a.deadline > b.deadline ? 1 : -1));
   }
 
+  async getAllTasks(): Promise<StudentTask[]> {
+    return [...this.tasks].sort((a, b) => (a.deadline > b.deadline ? 1 : -1));
+  }
+
   async getTaskById(id: string): Promise<StudentTask | null> {
     const found = this.tasks.find((t) => t.id === id);
     return found ? { ...found } : null;
