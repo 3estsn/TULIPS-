@@ -288,9 +288,6 @@ export const RecordView: React.FC = () => {
           <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100">
             学習を記録する
           </h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            手動入力またはタイマー機能（カウントアップ/カウントダウン）で教材ごとの学習時間を記録します。
-          </p>
         </div>
 
         <button
@@ -664,9 +661,7 @@ export const RecordView: React.FC = () => {
               }`}
               aria-hidden={!(timerType === 'countdown' && !isRunning)}
             >
-              <label className="block text-center text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2">
-                タイマー時間を選択（高校1コマ: 45〜50分 / ポモドーロ: 25分）
-              </label>
+              
               <div className="flex justify-center flex-wrap gap-2">
                 {[15, 25, 45, 50, 60, 90].map((mins) => (
                   <button
