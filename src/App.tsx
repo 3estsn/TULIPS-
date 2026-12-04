@@ -17,11 +17,22 @@ import { TeacherDashboardView } from './components/teacher/TeacherDashboardView.
 import { TeacherTasksView } from './components/teacher/TeacherTasksView.tsx';
 import { TeacherMaterialStructureEditor } from './components/teacher/TeacherMaterialStructureEditor.tsx';
 import { LoginModal } from './components/auth/LoginModal.tsx';
+import { FirstLoginProfileModal } from './components/auth/FirstLoginProfileModal.tsx';
 import { SystemPortalView } from './components/system/SystemPortalView.tsx';
 import { UserManagementView } from './components/system/UserManagementView.tsx';
 
 const AppContent: React.FC = () => {
-  const { activeTab, currentUser } = useApp();
+  const { activeTab, currentUser, isLoading } = useApp();
+
+  if (isLoading && !currentUser) {
+    return (
+      <div className="h-[100dvh] w-full bg-zinc-50 dark:bg-zinc-950 flex items-center justify-center p-4">
+        <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+          アカウント情報を確認しています...
+        </div>
+      </div>
+    );
+  }
 
   if (!currentUser) {
     return <LoginModal />;
@@ -114,6 +125,9 @@ const AppContent: React.FC = () => {
 
       {/* モバイル用ボトムナビゲーション（中央に「記録する」ボタン） */}
       <BottomNav />
+
+      {/* 初回Googleログイン生徒向けプロフィール確認モーダル */}
+      <FirstLoginProfileModal />
     </div>
   );
 };

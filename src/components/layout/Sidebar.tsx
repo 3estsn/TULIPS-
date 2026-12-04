@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Menu,
   Home,
@@ -31,8 +31,13 @@ export const Sidebar: React.FC = () => {
     toggleSidebar,
     accentColor,
     accentForeground,
-    switchUserRole,
   } = useApp();
+
+  const [avatarBroken, setAvatarBroken] = useState(false);
+
+  useEffect(() => {
+    setAvatarBroken(false);
+  }, [currentUser?.avatarUrl, currentUser?.id]);
 
   const isSystem = currentUser?.role === 'system';
   const isTeacher = currentUser?.role === 'teacher';
@@ -202,20 +207,30 @@ export const Sidebar: React.FC = () => {
             isSidebarCollapsed ? 'justify-center' : 'space-x-3'
           }`}
         >
-          <div
-            className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0"
-            style={{ backgroundColor: accentColor, color: accentForeground }}
-          >
-            {currentUser?.name ? currentUser.name.charAt(0) : 'U'}
-          </div>
+          {currentUser?.avatarUrl && !avatarBroken ? (
+            <img
+              src={currentUser.avatarUrl}
+              alt={currentUser.name || 'ユーザー'}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarBroken(true)}
+              className="w-8 h-8 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+            />
+          ) : (
+            <div
+              className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs shrink-0"
+              style={{ backgroundColor: accentColor, color: accentForeground }}
+            >
+              {currentUser?.name ? currentUser.name.charAt(0) : 'U'}
+            </div>
+          )}
           {!isSidebarCollapsed && (
-            <div className="flex-1 truncate overflow-hidden">
+            <div className="flex-1 min-w-0 overflow-hidden">
               <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate whitespace-nowrap">
-                {currentUser?.name || 'ゲスト'}
+                {currentUser?.name || 'ログイン中'}
               </div>
               <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate whitespace-nowrap tabular-nums">
                 {isSystem
-                  ? 'システム統括責任者'
+                  ? currentUser?.email || 'システム管理者'
                   : isTeacher
                   ? currentUser?.classRoom || '担当教諭'
                   : `${currentUser?.grade || 2}年${currentUser?.classRoom || '1組'} ${currentUser?.studentNumber ? `${currentUser.studentNumber}番` : ''}`}

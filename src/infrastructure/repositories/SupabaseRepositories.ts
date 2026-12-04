@@ -12,6 +12,7 @@ import {
   Subject,
   User,
   UserRole,
+  isFixedSystemAdminEmail,
 } from '../../domain/models/index.ts';
 import {
   IAuthRepository,
@@ -20,9 +21,15 @@ import {
   IStudyRecordRepository,
   ITaskRepository,
 } from '../../domain/repositories/index.ts';
-import { signInWithPopup, signOut } from 'firebase/auth';
-import { auth, googleAuthProvider } from '../firebase.ts';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { auth, db, googleAuthProvider } from '../firebase.ts';
 import { getSupabaseClient } from '../supabase.ts';
+import {
+  clearClientSessionUidCookie,
+  getClientSessionUidCookie,
+  setClientSessionUidCookie,
+} from '../../utils/sessionCookie.ts';
 import {
   INITIAL_MATERIALS,
   INITIAL_STUDENTS,
@@ -687,23 +694,80 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
   }
 }
 
-// --- ユーザー & 認証 (Auth - Firebase Auth 連携 & Supabase/ConoHa同期) ---
+// --- ユーザー & 認証 (Auth - Firebase Auth Google連携 + Cookieセッション + ConoHa/Firestore/Supabase同期) ---
+function toFirestoreUserDoc(user: User): Record<string, any> {
+  const payload: Record<string, any> = {
+    id: String(user.id).slice(0, 128),
+    name: String(user.name || '生徒').slice(0, 100),
+    email: String(user.email || '').slice(0, 150),
+    role: user.role,
+  };
+  if (user.authEmail !== undefined) payload.authEmail = String(user.authEmail).slice(0, 150);
+  if (user.role === 'student' && typeof user.grade === 'number' && user.grade >= 1 && user.grade <= 3) {
+    payload.grade = user.grade;
+  }
+  if (user.classRoom !== undefined && user.classRoom !== null) {
+    payload.classRoom = String(user.classRoom).slice(0, 50);
+  }
+  if (user.role === 'student' && typeof user.studentNumber === 'number' && user.studentNumber >= 1 && user.studentNumber <= 100) {
+    payload.studentNumber = user.studentNumber;
+  }
+  if (user.avatarUrl !== undefined && user.avatarUrl !== null) {
+    payload.avatarUrl = String(user.avatarUrl).slice(0, 500);
+  }
+  if (user.isGoogleAccount !== undefined) payload.isGoogleAccount = Boolean(user.isGoogleAccount);
+  if (user.profileInitialized !== undefined) payload.profileInitialized = Boolean(user.profileInitialized);
+  if (typeof user.weeklyGoalMinutes === 'number' && user.weeklyGoalMinutes >= 0 && user.weeklyGoalMinutes <= 10080) {
+    payload.weeklyGoalMinutes = user.weeklyGoalMinutes;
+  }
+  if (user.focusSubjectId !== undefined && user.focusSubjectId !== null) {
+    payload.focusSubjectId = String(user.focusSubjectId).slice(0, 50);
+  }
+  return payload;
+}
+
+function waitForFirebaseAuthReady(timeoutMs = 1500): Promise<void> {
+  return new Promise((resolve) => {
+    if (auth.currentUser) {
+      resolve();
+      return;
+    }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        unsubscribe();
+        resolve();
+      }
+    }, timeoutMs);
+    const unsubscribe = onAuthStateChanged(auth, () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+}
+
 export class SupabaseAuthRepository implements IAuthRepository {
-  private localUser: User = { ...INITIAL_USER };
+  private localUser: User | null = null;
   private conohaAuth = new ConoHaAuthRepository();
+  private authInitialized = false;
 
   constructor() {
     if (typeof window !== 'undefined') {
       const isLoggedOut = localStorage.getItem('tulips_logged_out') === 'true';
       if (isLoggedOut) {
-        this.localUser = null as any;
+        this.localUser = null;
       } else {
         try {
           const raw = localStorage.getItem('tulips_current_user');
           if (raw) {
             const parsed = JSON.parse(raw);
-            if (parsed && typeof parsed === 'object') {
-              this.localUser = { ...this.localUser, ...parsed };
+            if (parsed && typeof parsed === 'object' && parsed.id) {
+              this.localUser = this.enforceSystemRole(parsed as User);
             }
           }
         } catch {}
@@ -711,45 +775,256 @@ export class SupabaseAuthRepository implements IAuthRepository {
     }
   }
 
-  async getCurrentUser(): Promise<User | null> {
-    if (typeof window !== 'undefined' && localStorage.getItem('tulips_logged_out') === 'true') {
-      return null;
+  private enforceSystemRole(user: User): User {
+    if (isFixedSystemAdminEmail(user.authEmail) || isFixedSystemAdminEmail(user.email)) {
+      return { ...user, role: 'system' };
     }
-    if (!this.localUser) return null;
-
-    const currentRole = this.localUser.role;
-    const currentId = this.localUser.id;
-
-    const client = getSupabaseClient();
-    if (client) {
-      try {
-        const { data } = await client.from('users').select('*').eq('id', currentId).single();
-        if (data) {
-          const remoteUser = toUser(data);
-          this.localUser = {
-            ...this.localUser,
-            ...remoteUser,
-            role: currentRole, // ローカルのロール切替を絶対優先
-          };
-          return { ...this.localUser };
-        }
-      } catch {}
-    }
-    try {
-      const serverUser = await this.conohaAuth.getCurrentUser();
-      if (serverUser) {
-        this.localUser = {
-          ...this.localUser,
-          ...serverUser,
-          role: currentRole,
-        };
-      }
-    } catch {}
-    return { ...this.localUser };
+    return user;
   }
 
-  async loginWithGoogle(intendedRole: UserRole = 'student'): Promise<User> {
-    return this.switchRole(intendedRole);
+  private persistLocalSession(user: User | null): void {
+    this.localUser = user;
+    if (typeof window === 'undefined') return;
+    try {
+      if (user) {
+        localStorage.removeItem('tulips_logged_out');
+        localStorage.setItem('tulips_current_user', JSON.stringify(user));
+        const roleKey =
+          user.role === 'teacher'
+            ? 'tulips_teacher_user'
+            : user.role === 'system'
+            ? 'tulips_system_user'
+            : 'tulips_student_user';
+        localStorage.setItem(roleKey, JSON.stringify(user));
+        setClientSessionUidCookie(user.id);
+      } else {
+        localStorage.setItem('tulips_logged_out', 'true');
+        localStorage.removeItem('tulips_current_user');
+        localStorage.removeItem('tulips_teacher_user');
+        localStorage.removeItem('tulips_student_user');
+        localStorage.removeItem('tulips_system_user');
+        clearClientSessionUidCookie();
+      }
+    } catch {}
+  }
+
+  private async syncUserToSupabase(user: User): Promise<void> {
+    const client = getSupabaseClient();
+    if (!client) return;
+    try {
+      await client.from('users').upsert({
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        grade: user.role === 'student' ? user.grade || null : null,
+        class_room: user.classRoom || null,
+        student_number: user.role === 'student' ? user.studentNumber || null : null,
+        weekly_goal_minutes: user.weeklyGoalMinutes || 900,
+        focus_subject_id: user.focusSubjectId || 'math',
+      });
+    } catch (err) {
+      console.warn('[Supabase] syncUserToSupabase warning:', err);
+    }
+  }
+
+  private async syncUserToFirestore(user: User, isAdminAction = false): Promise<void> {
+    if (!auth.currentUser) return;
+    if (!isAdminAction && auth.currentUser.uid !== user.id) return;
+
+    try {
+      const userRef = doc(db, 'users', user.id);
+      const snap = await getDoc(userRef);
+      const payload = toFirestoreUserDoc(user);
+
+      if (!snap.exists()) {
+        if (isAdminAction || user.role === 'student' || isFixedSystemAdminEmail(auth.currentUser.email)) {
+          await setDoc(userRef, payload);
+        }
+      } else if (isAdminAction || isFixedSystemAdminEmail(auth.currentUser.email)) {
+        const updatePayload = { ...payload };
+        delete updatePayload.id;
+        await updateDoc(userRef, updatePayload);
+      } else if (snap.data()?.role === user.role) {
+        const selfPayload: Record<string, any> = {};
+        const selfKeys = [
+          'name',
+          'grade',
+          'classRoom',
+          'studentNumber',
+          'avatarUrl',
+          'isGoogleAccount',
+          'profileInitialized',
+          'weeklyGoalMinutes',
+          'focusSubjectId',
+        ];
+        for (const k of selfKeys) {
+          if (payload[k] !== undefined) selfPayload[k] = payload[k];
+        }
+        if (Object.keys(selfPayload).length > 0) {
+          await updateDoc(userRef, selfPayload);
+        }
+      }
+    } catch (err) {
+      console.warn('[Firestore] syncUserToFirestore warning:', err);
+    }
+  }
+
+  async getCurrentUser(): Promise<User | null> {
+    if (typeof window !== 'undefined' && localStorage.getItem('tulips_logged_out') === 'true') {
+      this.localUser = null;
+      return null;
+    }
+
+    if (!this.authInitialized) {
+      await waitForFirebaseAuthReady();
+      this.authInitialized = true;
+    }
+
+    const fbUser = auth.currentUser;
+    const cookieUid = getClientSessionUidCookie();
+    const uidHint = fbUser?.uid || cookieUid || this.localUser?.id;
+
+    // 1. ConoHa サーバーの署名済みCookieセッション / UID照会で最新プロファイルを取得
+    try {
+      const serverUser = await this.conohaAuth.getCurrentUser(uidHint || undefined);
+      if (serverUser && serverUser.id) {
+        const resolved = this.enforceSystemRole(serverUser);
+        this.persistLocalSession(resolved);
+        return { ...resolved };
+      }
+    } catch {}
+
+    // 2. サーバーDB初期化直後等でサーバー未登録だがFirebase Authが生きている場合、FirestoreまたはGoogle情報でセッション再構築
+    if (fbUser) {
+      const fbAuthEmail = fbUser.email || '';
+      const isFixedAdmin = isFixedSystemAdminEmail(fbAuthEmail);
+      let candidateUser: User = {
+        id: fbUser.uid,
+        name: fbUser.displayName || (fbAuthEmail ? fbAuthEmail.split('@')[0] : '生徒'),
+        email: fbAuthEmail,
+        authEmail: fbAuthEmail,
+        role: isFixedAdmin ? 'system' : 'student',
+        grade: isFixedAdmin ? undefined : 2,
+        classRoom: isFixedAdmin ? 'システム管理' : '1組',
+        studentNumber: isFixedAdmin ? undefined : 1,
+        avatarUrl: fbUser.photoURL || '',
+        isGoogleAccount: true,
+        profileInitialized: isFixedAdmin,
+        weeklyGoalMinutes: 900,
+        focusSubjectId: 'math',
+      };
+
+      try {
+        const snap = await getDoc(doc(db, 'users', fbUser.uid));
+        if (snap.exists()) {
+          candidateUser = this.enforceSystemRole({ ...candidateUser, ...(snap.data() as Partial<User>), id: fbUser.uid });
+        }
+      } catch {}
+
+      const sessionUser = await this.conohaAuth.createSession(candidateUser);
+      const resolved = this.enforceSystemRole(sessionUser || candidateUser);
+      this.persistLocalSession(resolved);
+      return { ...resolved };
+    }
+
+    // 3. Cookieまたはローカルキャッシュに有効なセッションがある場合はSupabaseで確認
+    const fallbackUid = cookieUid || this.localUser?.id;
+    if (fallbackUid) {
+      const client = getSupabaseClient();
+      if (client) {
+        try {
+          const { data } = await client.from('users').select('*').eq('id', fallbackUid).single();
+          if (data) {
+            const mapped = this.enforceSystemRole({
+              ...this.localUser,
+              ...toUser(data),
+            });
+            this.persistLocalSession(mapped);
+            return { ...mapped };
+          }
+        } catch {}
+      }
+      if (this.localUser) {
+        return { ...this.localUser };
+      }
+    }
+
+    return null;
+  }
+
+  async loginWithGoogle(_intendedRole: UserRole = 'student'): Promise<User> {
+    googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
+
+    let fbUser;
+    try {
+      const result = await signInWithPopup(auth, googleAuthProvider);
+      fbUser = result.user;
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        throw new Error('Googleログインのポップアップが閉じられました。もう一度お試しください。');
+      }
+      if (code === 'auth/popup-blocked') {
+        throw new Error('ブラウザによりポップアップがブロックされました。ポップアップを許可して再試行してください。');
+      }
+      if (code === 'auth/unauthorized-domain') {
+        throw new Error('このドメインはFirebase認証で許可されていません。');
+      }
+      throw new Error(err?.message || 'Googleアカウントでのログインに失敗しました。');
+    }
+
+    const authEmail = (fbUser.email || '').trim();
+    const isFixedAdmin = isFixedSystemAdminEmail(authEmail);
+    const defaultName =
+      (fbUser.displayName || '').trim() ||
+      (authEmail ? authEmail.split('@')[0] : '') ||
+      (isFixedAdmin ? 'システム管理者' : '生徒');
+
+    // Firestore に既存の個人プロファイルがあれば初期値として参照（サーバー側台帳がある場合はそちらを優先）
+    let firestoreProfile: Partial<User> | null = null;
+    try {
+      const snap = await getDoc(doc(db, 'users', fbUser.uid));
+      if (snap.exists()) {
+        firestoreProfile = snap.data() as Partial<User>;
+      }
+    } catch {}
+
+    const initialPayload: Partial<User> = {
+      id: fbUser.uid,
+      name: firestoreProfile?.name || defaultName,
+      email: firestoreProfile?.email || authEmail,
+      authEmail,
+      role: isFixedAdmin ? 'system' : firestoreProfile?.role || 'student',
+      grade: isFixedAdmin ? undefined : firestoreProfile?.grade ?? 2,
+      classRoom: isFixedAdmin ? 'システム管理' : firestoreProfile?.classRoom || '1組',
+      studentNumber: isFixedAdmin ? undefined : firestoreProfile?.studentNumber ?? 1,
+      avatarUrl: fbUser.photoURL || firestoreProfile?.avatarUrl || '',
+      isGoogleAccount: true,
+      profileInitialized: isFixedAdmin ? true : Boolean(firestoreProfile?.profileInitialized ?? false),
+      weeklyGoalMinutes: firestoreProfile?.weeklyGoalMinutes || 900,
+      focusSubjectId: firestoreProfile?.focusSubjectId || 'math',
+    };
+
+    // サーバーセッション作成 & Cookie 発行（既存ユーザーの場合は管理者が変更したロール/表示名/メアドを保持）
+    const sessionUser = await this.conohaAuth.createSession(initialPayload);
+    const resolved = this.enforceSystemRole(
+      sessionUser || {
+        ...(initialPayload as User),
+        id: fbUser.uid,
+        name: initialPayload.name || defaultName,
+        email: initialPayload.email || authEmail,
+        role: isFixedAdmin ? 'system' : initialPayload.role || 'student',
+      }
+    );
+
+    this.persistLocalSession(resolved);
+    await Promise.all([
+      this.syncUserToSupabase(resolved),
+      this.syncUserToFirestore(resolved, isFixedAdmin),
+    ]);
+
+    return { ...resolved };
   }
 
   async logout(): Promise<void> {
@@ -759,183 +1034,167 @@ export class SupabaseAuthRepository implements IAuthRepository {
       console.warn('[Firebase] SignOut error:', e);
     }
     try {
-      localStorage.setItem('tulips_logged_out', 'true');
-      localStorage.removeItem('tulips_current_user');
-      localStorage.removeItem('tulips_teacher_user');
-      localStorage.removeItem('tulips_student_user');
+      await this.conohaAuth.logout();
     } catch {}
-    this.localUser = null as any;
+    this.persistLocalSession(null);
   }
 
   async switchRole(role: UserRole): Promise<User> {
-    localStorage.removeItem('tulips_logged_out');
-    const storageKey = role === 'teacher' ? 'tulips_teacher_user' : role === 'system' ? 'tulips_system_user' : 'tulips_student_user';
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') {
-          this.localUser = {
-            ...(role === 'teacher' ? INITIAL_TEACHER : role === 'system' ? INITIAL_SYSTEM : INITIAL_USER),
-            ...parsed,
-            role,
-          };
-          localStorage.setItem('tulips_current_user', JSON.stringify(this.localUser));
-          return { ...this.localUser };
-        }
-      }
-    } catch {}
-
-    if (role === 'teacher') {
-      this.localUser = {
-        ...INITIAL_TEACHER,
-        id: this.localUser?.role === 'teacher' && this.localUser.id !== 'teacher-001' ? this.localUser.id : 'teacher-001',
-        role: 'teacher',
-      };
-    } else if (role === 'system') {
-      this.localUser = {
-        ...INITIAL_SYSTEM,
-        id: 'system-001',
-        role: 'system',
-      };
-    } else {
-      this.localUser = {
-        ...INITIAL_USER,
-        id: this.localUser?.role === 'student' && this.localUser.id !== 'student-001' ? this.localUser.id : 'student-001',
-        role: 'student',
-      };
+    if (this.localUser && isFixedSystemAdminEmail(this.localUser.authEmail || this.localUser.email)) {
+      const updated = { ...this.localUser, role: 'system' as UserRole };
+      this.persistLocalSession(updated);
+      return { ...updated };
     }
-    try {
-      localStorage.setItem('tulips_current_user', JSON.stringify(this.localUser));
-      localStorage.setItem(storageKey, JSON.stringify(this.localUser));
-    } catch {}
-    return { ...this.localUser };
+    if (this.localUser) {
+      return { ...this.localUser };
+    }
+    const base = role === 'teacher' ? INITIAL_TEACHER : role === 'system' ? INITIAL_SYSTEM : INITIAL_USER;
+    const fallbackUser = { ...base, role };
+    this.persistLocalSession(fallbackUser);
+    return { ...fallbackUser };
   }
 
-  async updateProfile(updates: Partial<Omit<User, 'id'>>): Promise<User> {
-    this.localUser = {
-      ...this.localUser,
-      ...updates,
-    };
-    try {
-      localStorage.setItem('tulips_current_user', JSON.stringify(this.localUser));
-      const storageKey = this.localUser.role === 'teacher' ? 'tulips_teacher_user' : 'tulips_student_user';
-      localStorage.setItem(storageKey, JSON.stringify(this.localUser));
-    } catch {}
-
-    // ConoHa サーバー API にも同期（生徒名簿・メールアドレスを別端末へ共有）
-    try {
-      await fetch('/api/users/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(this.localUser),
-      });
-    } catch {}
-
-    const client = getSupabaseClient();
-    if (client) {
-      try {
-        await client.from('users').upsert({
-          id: this.localUser.id,
-          name: this.localUser.name,
-          email: this.localUser.email,
-          role: this.localUser.role,
-          grade: this.localUser.grade || null,
-          class_room: this.localUser.classRoom || null,
-          student_number: this.localUser.studentNumber || null,
-          weekly_goal_minutes: this.localUser.weeklyGoalMinutes || 900,
-          focus_subject_id: this.localUser.focusSubjectId || 'math',
-        });
-      } catch (err) {
-        console.warn('[Supabase] updateProfile error:', err);
-      }
+  async updateProfile(updates: Partial<Omit<User, 'id' | 'email'>>): Promise<User> {
+    if (!this.localUser) {
+      throw new Error('ログインセッションが見つかりません。再度ログインしてください。');
     }
 
-    return { ...this.localUser };
+    const merged = this.enforceSystemRole({
+      ...this.localUser,
+      ...updates,
+      id: this.localUser.id,
+      role: this.localUser.role, // 本人設定画面からの自己ロール昇格を禁止
+    });
+
+    this.persistLocalSession(merged);
+
+    try {
+      const serverUpdated = await this.conohaAuth.updateProfile({
+        ...updates,
+        userId: merged.id,
+      });
+      if (serverUpdated && serverUpdated.id) {
+        const reconciled = this.enforceSystemRole({ ...merged, ...serverUpdated });
+        this.persistLocalSession(reconciled);
+      }
+    } catch {}
+
+    const finalUser = this.localUser || merged;
+    await Promise.all([
+      this.syncUserToSupabase(finalUser),
+      this.syncUserToFirestore(finalUser, isFixedSystemAdminEmail(finalUser.authEmail || finalUser.email)),
+    ]);
+
+    return { ...finalUser };
   }
 
   async getStudentsList(): Promise<User[]> {
     const DEMO_IDS = new Set(['student-002', 'student-003', 'student-004', 'student-005', 'student-006']);
     const DEMO_NAMES = new Set(['田中 陽翔', '伊藤 葵', '渡辺 蓮', '小林 結衣', '高橋 湊']);
-    const isRealStudent = (u: User) => !DEMO_IDS.has(u.id) && !DEMO_NAMES.has(u.name);
+    const isRealStudent = (u: User) =>
+      u.role === 'student' && !DEMO_IDS.has(u.id) && !DEMO_NAMES.has(u.name);
+
+    const mergedMap = new Map<string, User>();
+
+    try {
+      const serverStudents = await this.conohaAuth.getStudentsList();
+      for (const s of serverStudents) {
+        if (isRealStudent(s)) mergedMap.set(s.id, s);
+      }
+    } catch {}
 
     const client = getSupabaseClient();
     if (client) {
       try {
         const { data, error } = await client.from('users').select('*').eq('role', 'student');
-        if (!error && data && data.length > 0) {
-          const list = data.map(toUser).filter(isRealStudent);
-          if (list.length > 0) return list;
+        if (!error && data) {
+          for (const row of data) {
+            const mapped = toUser(row);
+            if (!isRealStudent(mapped)) continue;
+            const existing = mergedMap.get(mapped.id);
+            if (!existing) {
+              mergedMap.set(mapped.id, mapped);
+            }
+          }
         }
       } catch {}
     }
-    // ConoHa サーバー API (/api/students) から最新の生徒名簿を取得！
-    try {
-      const serverStudents = await this.conohaAuth.getStudentsList();
-      if (serverStudents && serverStudents.length > 0) {
-        return serverStudents.filter(isRealStudent);
-      }
-    } catch {}
-    return [];
+
+    return Array.from(mergedMap.values());
   }
 
   async getAllUsers(): Promise<User[]> {
+    const DEMO_IDS = new Set(['student-002', 'student-003', 'student-004', 'student-005', 'student-006']);
+    const DEMO_NAMES = new Set(['田中 陽翔', '伊藤 葵', '渡辺 蓮', '小林 結衣', '高橋 湊']);
+    const mergedMap = new Map<string, User>();
+
+    try {
+      const serverUsers = await this.conohaAuth.getAllUsers();
+      for (const u of serverUsers) {
+        if (!u?.id || DEMO_IDS.has(u.id) || DEMO_NAMES.has(u.name)) continue;
+        mergedMap.set(u.id, this.enforceSystemRole(u));
+      }
+    } catch {}
+
     const client = getSupabaseClient();
     if (client) {
       try {
         const { data, error } = await client.from('users').select('*').order('name');
-        if (!error && data && data.length > 0) {
-          return data.map(toUser);
+        if (!error && data) {
+          for (const row of data) {
+            const mapped = this.enforceSystemRole(toUser(row));
+            if (DEMO_IDS.has(mapped.id) || DEMO_NAMES.has(mapped.name)) continue;
+            if (!mergedMap.has(mapped.id)) {
+              mergedMap.set(mapped.id, mapped);
+            }
+          }
         }
       } catch (err) {
         console.warn('[Supabase] getAllUsers error:', err);
       }
     }
-    try {
-      const serverUsers = await this.conohaAuth.getAllUsers();
-      if (serverUsers && serverUsers.length > 0) {
-        return serverUsers;
-      }
-    } catch {}
-    return this.localUser ? [this.localUser] : [];
+
+    if (mergedMap.size === 0 && this.localUser) {
+      mergedMap.set(this.localUser.id, this.localUser);
+    }
+
+    const roleOrder: Record<UserRole, number> = { system: 0, teacher: 1, student: 2 };
+    return Array.from(mergedMap.values()).sort((a, b) => {
+      const diff = (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9);
+      if (diff !== 0) return diff;
+      return (a.name || '').localeCompare(b.name || '', 'ja');
+    });
   }
 
   async updateAnyUser(userId: string, updates: Partial<User>): Promise<User> {
-    const client = getSupabaseClient();
-    if (client) {
-      try {
-        const payload: any = {};
-        if (updates.name !== undefined) payload.name = updates.name;
-        if (updates.email !== undefined) payload.email = updates.email;
-        if (updates.role !== undefined) payload.role = updates.role;
-        if (updates.grade !== undefined) payload.grade = updates.grade;
-        if (updates.classRoom !== undefined) payload.class_room = updates.classRoom;
-        if (updates.studentNumber !== undefined) payload.student_number = updates.studentNumber;
-        if (updates.weeklyGoalMinutes !== undefined) payload.weekly_goal_minutes = updates.weeklyGoalMinutes;
-        if (updates.focusSubjectId !== undefined) payload.focus_subject_id = updates.focusSubjectId;
-
-        await client.from('users').update(payload).eq('id', userId);
-      } catch (err) {
-        console.warn('[Supabase] updateAnyUser error:', err);
-      }
-    }
-
-    let resultUser: User = updates as User;
+    let resultUser: User | null = null;
     try {
       resultUser = await this.conohaAuth.updateAnyUser(userId, updates);
     } catch {}
 
+    const mergedUser = this.enforceSystemRole({
+      ...(resultUser || {}),
+      ...updates,
+      id: userId,
+      name: (updates.name ?? resultUser?.name ?? 'ユーザー').trim(),
+      email: (updates.email ?? resultUser?.email ?? '').trim(),
+      role: (updates.role ?? resultUser?.role ?? 'student') as UserRole,
+    } as User);
+
+    await Promise.all([
+      this.syncUserToSupabase(mergedUser),
+      this.syncUserToFirestore(mergedUser, true),
+    ]);
+
     if (this.localUser && this.localUser.id === userId) {
-      this.localUser = { ...this.localUser, ...updates };
-      try {
-        localStorage.setItem('tulips_current_user', JSON.stringify(this.localUser));
-      } catch {}
+      this.persistLocalSession({ ...this.localUser, ...mergedUser });
     }
 
-    return resultUser;
+    return mergedUser;
   }
 
   async deleteUser(userId: string): Promise<boolean> {
+    const ok = await this.conohaAuth.deleteUser(userId);
     const client = getSupabaseClient();
     if (client) {
       try {
@@ -944,7 +1203,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
         console.warn('[Supabase] deleteUser error:', err);
       }
     }
-    return this.conohaAuth.deleteUser(userId);
+    return ok;
   }
 }
 
@@ -1015,10 +1274,14 @@ function toUser(row: any): User {
     id: row.id,
     name: row.name,
     email: row.email || '',
+    authEmail: row.auth_email || row.email || undefined,
     role: row.role as UserRole,
     grade: row.grade ? Number(row.grade) : undefined,
     classRoom: row.class_room || undefined,
     studentNumber: row.student_number ? Number(row.student_number) : undefined,
+    avatarUrl: row.avatar_url || undefined,
+    isGoogleAccount: row.is_google_account !== undefined ? Boolean(row.is_google_account) : undefined,
+    profileInitialized: row.profile_initialized !== undefined ? Boolean(row.profile_initialized) : undefined,
     weeklyGoalMinutes: Number(row.weekly_goal_minutes) || 900,
     focusSubjectId: row.focus_subject_id || 'math',
   };

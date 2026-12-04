@@ -6,17 +6,9 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // 共通ヘルパー関数
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
+    // 2. 共通ヘルパー関数
     function isValidId(id) {
-      return id is string && id.size() > 0 && id.size() <= 128;
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -27,49 +19,201 @@ service cloud.firestore {
       return resource.data;
     }
 
-    // 2. ユーザープロファイル
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isFixedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == '3es.tsn@gmail.com';
+    }
+
+    function isAdmin() {
+      return isFixedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'system'
+      );
+    }
+
+    function isTeacher() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
+    }
+
+    // 3. スキーマバリデーションヘルパー (firebase-blueprint.json 準拠)
+    function isValidUser(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'role']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'email', 'authEmail', 'role',
+          'grade', 'classRoom', 'studentNumber',
+          'avatarUrl', 'isGoogleAccount', 'profileInitialized',
+          'weeklyGoalMinutes', 'focusSubjectId'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() <= 150 &&
+        (!('authEmail' in data) || (data.authEmail is string && data.authEmail.size() <= 150)) &&
+        data.role is string && data.role in ['student', 'teacher', 'system'] &&
+        (!('grade' in data) || (data.grade is number && data.grade >= 1 && data.grade <= 3)) &&
+        (!('classRoom' in data) || (data.classRoom is string && data.classRoom.size() <= 50)) &&
+        (!('studentNumber' in data) || (data.studentNumber is number && data.studentNumber >= 1 && data.studentNumber <= 100)) &&
+        (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+        (!('isGoogleAccount' in data) || data.isGoogleAccount is bool) &&
+        (!('profileInitialized' in data) || data.profileInitialized is bool) &&
+        (!('weeklyGoalMinutes' in data) || (data.weeklyGoalMinutes is number && data.weeklyGoalMinutes >= 0 && data.weeklyGoalMinutes <= 10080)) &&
+        (!('focusSubjectId' in data) || (data.focusSubjectId is string && data.focusSubjectId.size() <= 50));
+    }
+
+    function isValidStudyRecord(data) {
+      return data.keys().hasAll(['id', 'userId', 'subjectId', 'materialId', 'materialName', 'date', 'durationMinutes']) &&
+        data.keys().hasOnly(['id', 'userId', 'subjectId', 'materialId', 'materialName', 'date', 'durationMinutes', 'notes', 'method', 'createdAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 50 &&
+        data.materialId is string && data.materialId.size() > 0 && data.materialId.size() <= 100 &&
+        data.materialName is string && data.materialName.size() > 0 && data.materialName.size() <= 200 &&
+        data.date is string && data.date.size() > 0 && data.date.size() <= 20 &&
+        data.durationMinutes is number && data.durationMinutes >= 0 && data.durationMinutes <= 1440 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('method' in data) || (data.method is string && data.method.size() <= 50)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidRegularTestTask(data) {
+      return data.keys().hasAll(['id', 'teacherId', 'title', 'subjectId', 'scope', 'deadline']) &&
+        data.keys().hasOnly(['id', 'teacherId', 'teacherName', 'title', 'subjectId', 'targetGrade', 'targetClass', 'scope', 'deadline', 'notes', 'createdAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.teacherId is string && data.teacherId.size() > 0 && data.teacherId.size() <= 128 &&
+        (!('teacherName' in data) || (data.teacherName is string && data.teacherName.size() <= 100)) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 50 &&
+        (!('targetGrade' in data) || (data.targetGrade is number && data.targetGrade >= 1 && data.targetGrade <= 3)) &&
+        (!('targetClass' in data) || (data.targetClass is string && data.targetClass.size() <= 50)) &&
+        data.scope is string && data.scope.size() <= 2000 &&
+        data.deadline is string && data.deadline.size() <= 20 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50));
+    }
+
+    function isValidStudentTask(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'subjectId', 'materialId', 'deadline']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'subjectId', 'materialId', 'materialName', 'deadline', 'bufferDays', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 200 &&
+        data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 50 &&
+        data.materialId is string && data.materialId.size() > 0 && data.materialId.size() <= 100 &&
+        (!('materialName' in data) || (data.materialName is string && data.materialName.size() <= 200)) &&
+        data.deadline is string && data.deadline.size() <= 20 &&
+        (!('bufferDays' in data) || (data.bufferDays is number && data.bufferDays >= 0 && data.bufferDays <= 60)) &&
+        (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 50)) &&
+        (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 50));
+    }
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll(['id', 'subjectId', 'name']) &&
+        data.keys().hasOnly(['id', 'subjectId', 'name', 'isDefault']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 50 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
+        (!('isDefault' in data) || data.isDefault is bool);
+    }
+
+    // 4. ユーザープロファイル (/users/{userId}) - PII保護 & 権限昇格防止
     match /users/{userId} {
-      allow read: if isSignedIn() || true;
-      allow create: if isSignedIn() || true;
-      allow update: if isSignedIn() || true;
-      allow delete: if false;
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isFixedAdmin();
+      allow create: if isValidId(userId) && isVerifiedUser() && isValidUser(incoming()) && incoming().id == userId && (
+        isAdmin() ||
+        (isOwner(userId) && incoming().role == 'student')
+      );
+      allow update: if isValidId(userId) && isVerifiedUser() && isValidUser(incoming()) && incoming().id == existing().id && (
+        (
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'email', 'authEmail', 'role', 'grade', 'classRoom',
+            'studentNumber', 'avatarUrl', 'isGoogleAccount', 'profileInitialized',
+            'weeklyGoalMinutes', 'focusSubjectId'
+          ])
+        ) || (
+          isOwner(userId) &&
+          incoming().role == existing().role &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'grade', 'classRoom', 'studentNumber',
+            'avatarUrl', 'isGoogleAccount', 'profileInitialized',
+            'weeklyGoalMinutes', 'focusSubjectId'
+          ])
+        )
+      );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
     }
 
-    // 3. 学習記録コレクション
+    // 5. 学習記録コレクション (/records/{recordId})
     match /records/{recordId} {
-      allow read: if isSignedIn() || true;
-      allow create: if isSignedIn() || true;
-      allow update: if isSignedIn() || true;
-      allow delete: if isSignedIn() || true;
+      allow get: if isValidId(recordId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin() || isTeacher());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isFixedAdmin());
+      allow create: if isValidId(recordId) && isVerifiedUser() && isValidStudyRecord(incoming()) && incoming().id == recordId && (
+        incoming().userId == request.auth.uid || isAdmin()
+      );
+      allow update: if isValidId(recordId) && isVerifiedUser() && isValidStudyRecord(incoming()) &&
+        incoming().id == existing().id && incoming().userId == existing().userId && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['durationMinutes', 'notes', 'date', 'materialId', 'materialName', 'subjectId']))
+        );
+      allow delete: if isValidId(recordId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
     }
 
-    // 4. 定期テスト課題（教員配信）
+    // 6. 定期テスト課題 (/tasks/{taskId})
     match /tasks/{taskId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn() || true;
+      allow get: if isValidId(taskId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(taskId) && isVerifiedUser() && (isAdmin() || isTeacher()) &&
+        isValidRegularTestTask(incoming()) && incoming().id == taskId && incoming().teacherId == request.auth.uid;
+      allow update: if isValidId(taskId) && isVerifiedUser() && (isAdmin() || isTeacher()) &&
+        isValidRegularTestTask(incoming()) && incoming().id == existing().id && incoming().teacherId == existing().teacherId &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subjectId', 'targetGrade', 'targetClass', 'scope', 'deadline', 'notes', 'teacherName']);
+      allow delete: if isValidId(taskId) && isVerifiedUser() && (isAdmin() || (isTeacher() && existing().teacherId == request.auth.uid));
     }
 
-    // 5. 生徒学習タスク（参考書構造から作成）
+    // 7. 生徒学習タスク (/studentTasks/{studentTaskId})
     match /studentTasks/{studentTaskId} {
-      allow read: if isSignedIn() || true;
-      allow create, update, delete: if isSignedIn() || true;
+      allow get: if isValidId(studentTaskId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin() || isTeacher());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isFixedAdmin());
+      allow create: if isValidId(studentTaskId) && isVerifiedUser() && isValidStudentTask(incoming()) &&
+        incoming().id == studentTaskId && (incoming().userId == request.auth.uid || isAdmin());
+      allow update: if isValidId(studentTaskId) && isVerifiedUser() && isValidStudentTask(incoming()) &&
+        incoming().id == existing().id && incoming().userId == existing().userId && (
+          isAdmin() ||
+          (existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'deadline', 'bufferDays', 'updatedAt']))
+        );
+      allow delete: if isValidId(studentTaskId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
     }
 
-    // 6. 教材マスター（参考書・問題集の構造情報）
+    // 8. 教材マスター (/materials/{materialId})
     match /materials/{materialId} {
-      allow read: if true;
-      allow create, update, delete: if isSignedIn() || true;
+      allow get: if isValidId(materialId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(materialId) && isVerifiedUser() && (isAdmin() || isTeacher()) &&
+        isValidMaterial(incoming()) && incoming().id == materialId;
+      allow update: if isValidId(materialId) && isVerifiedUser() && (isAdmin() || isTeacher()) &&
+        isValidMaterial(incoming()) && incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'name', 'isDefault']);
+      allow delete: if isValidId(materialId) && isVerifiedUser() && (isAdmin() || isTeacher());
     }
 
-    // 7. 科目マスター
-    match /subjects/{subjectId} {
-      allow read: if true;
-      allow write: if isSignedIn() || true;
-    }
-
-    // 接続テスト用ドキュメント
+    // 9. 接続テスト用ドキュメント (/test/connection)
     match /test/{docId} {
-      allow read, write: if true;
+      allow get: if docId == 'connection';
+      allow list, write: if false;
     }
   }
 }

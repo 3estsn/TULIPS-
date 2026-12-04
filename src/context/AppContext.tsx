@@ -405,6 +405,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setMaterials(materialsData);
         setStudentTasks(studentTasksData);
         setAllStudentTasks(isStaff ? allTasksData : studentTasksData);
+      } else {
+        setStats(null);
+        setStudentTasks([]);
+        setAllStudentTasks([]);
       }
     } catch (error) {
       console.error('Failed to load data:', error);
@@ -412,6 +416,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsLoading(false);
     }
   }, []);
+
+  // ロール変更・ログイン復帰時に許可されていないタブにいる場合は自動的に正規初期タブへ補正
+  useEffect(() => {
+    if (!currentUser) return;
+    if (currentUser.role === 'student') {
+      const allowed: NavTab[] = ['home', 'record', 'stats', 'schedule', 'settings'];
+      if (!allowed.includes(activeTab)) {
+        setActiveTab('home');
+      }
+    } else if (currentUser.role === 'teacher') {
+      const allowed: NavTab[] = ['teacher_stats', 'teacher_tasks', 'teacher_materials', 'settings'];
+      if (!allowed.includes(activeTab)) {
+        setActiveTab('teacher_stats');
+      }
+    }
+  }, [currentUser?.id, currentUser?.role, activeTab]);
 
   // Supabase Realtime カスタムフックによる自動購読（URL入力不要）
   useSupabaseRealtime('study_records', React.useCallback(() => {
@@ -544,33 +564,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const switchUserRole = async (role: UserRole) => {
     setIsLoading(true);
-    const updated = await services.authRepository.switchRole(role);
-    setCurrentUser(updated);
-    if (role === 'teacher') {
-      setActiveTab('teacher_stats');
-    } else if (role === 'system') {
-      setActiveTab('system_users');
-    } else {
-      setActiveTab('home');
+    try {
+      const updated = await services.authRepository.switchRole(role);
+      setCurrentUser(updated);
+      if (updated.role === 'teacher') {
+        setActiveTab('teacher_stats');
+      } else if (updated.role === 'system') {
+        setActiveTab('system_users');
+      } else {
+        setActiveTab('home');
+      }
+      await refreshData();
+    } finally {
+      setIsLoading(false);
     }
-    await refreshData();
   };
 
   const loginWithGoogle = async (role: UserRole = 'student') => {
     setIsLoading(true);
-    const user = await services.authRepository.loginWithGoogle(role);
-    setCurrentUser(user);
-    if (role === 'teacher') {
-      setActiveTab('teacher_stats');
-    } else {
-      setActiveTab('home');
+    try {
+      const user = await services.authRepository.loginWithGoogle(role);
+      setCurrentUser(user);
+      if (user.role === 'system') {
+        setActiveTab('system_users');
+      } else if (user.role === 'teacher') {
+        setActiveTab('teacher_stats');
+      } else {
+        setActiveTab('home');
+      }
+      await refreshData();
+    } finally {
+      setIsLoading(false);
     }
-    await refreshData();
   };
 
   const logout = async () => {
     await services.authRepository.logout();
     setCurrentUser(null);
+    setStats(null);
+    setStudentTasks([]);
+    setAllStudentTasks([]);
   };
 
   const updateUserProfile = async (updates: Partial<Omit<User, 'id' | 'email'>>) => {

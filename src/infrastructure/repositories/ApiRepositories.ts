@@ -395,14 +395,36 @@ export class ConoHaMaterialRepository implements IMaterialRepository {
 export class ConoHaAuthRepository implements IAuthRepository {
   private fallback = new FirebaseAuthRepository();
 
-  async getCurrentUser(): Promise<User | null> {
+  async getCurrentUser(userIdHint?: string): Promise<User | null> {
     try {
-      const res = await fetch(`${API_BASE}/auth/me`);
+      const qs = userIdHint ? `?userId=${encodeURIComponent(userIdHint)}` : '';
+      const res = await fetch(`${API_BASE}/auth/me${qs}`, {
+        credentials: 'include',
+      });
       if (res.ok) {
         return await res.json();
       }
+      if (res.status === 401 || res.status === 404) {
+        return null;
+      }
     } catch {}
     return this.fallback.getCurrentUser();
+  }
+
+  async createSession(user: Partial<User>): Promise<User | null> {
+    try {
+      const res = await fetch(`${API_BASE}/auth/session`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ user }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return data?.user || null;
+      }
+    } catch {}
+    return null;
   }
 
   async loginWithGoogle(intendedRole: UserRole = 'student'): Promise<User> {
@@ -410,6 +432,12 @@ export class ConoHaAuthRepository implements IAuthRepository {
   }
 
   async logout(): Promise<void> {
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } catch {}
     return this.fallback.logout();
   }
 
@@ -417,13 +445,14 @@ export class ConoHaAuthRepository implements IAuthRepository {
     return this.fallback.switchRole(role);
   }
 
-  async updateProfile(updates: Partial<Omit<User, 'id' | 'email'>>): Promise<User> {
+  async updateProfile(updates: Partial<Omit<User, 'id' | 'email'>> & { userId?: string }): Promise<User> {
     try {
-      const currentUser = await this.getCurrentUser();
+      const targetUserId = updates.userId || (await this.getCurrentUser())?.id;
       const res = await fetch(`${API_BASE}/auth/profile`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: currentUser?.id, ...updates }),
+        credentials: 'include',
+        body: JSON.stringify({ userId: targetUserId, ...updates }),
       });
       if (res.ok) {
         const updated = await res.json();
@@ -438,7 +467,7 @@ export class ConoHaAuthRepository implements IAuthRepository {
 
   async getStudentsList(): Promise<User[]> {
     try {
-      const res = await fetch(`${API_BASE}/students`);
+      const res = await fetch(`${API_BASE}/students`, { credentials: 'include' });
       if (res.ok) {
         return await res.json();
       }
@@ -448,7 +477,7 @@ export class ConoHaAuthRepository implements IAuthRepository {
 
   async getAllUsers(): Promise<User[]> {
     try {
-      const res = await fetch(`${API_BASE}/users`);
+      const res = await fetch(`${API_BASE}/users`, { credentials: 'include' });
       if (res.ok) {
         return await res.json();
       }
@@ -458,9 +487,10 @@ export class ConoHaAuthRepository implements IAuthRepository {
 
   async updateAnyUser(userId: string, updates: Partial<User>): Promise<User> {
     try {
-      const res = await fetch(`${API_BASE}/users/${userId}`, {
+      const res = await fetch(`${API_BASE}/users/${encodeURIComponent(userId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(updates),
       });
       if (res.ok) {
@@ -472,11 +502,22 @@ export class ConoHaAuthRepository implements IAuthRepository {
 
   async deleteUser(userId: string): Promise<boolean> {
     try {
-      const res = await fetch(`${API_BASE}/users/${userId}`, { method: 'DELETE' });
+      const res = await fetch(`${API_BASE}/users/${encodeURIComponent(userId)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
       if (res.ok) {
         return true;
       }
-    } catch {}
+      if (res.status === 403) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.error || 'このアカウントは削除できません。');
+      }
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('削除できません')) {
+        throw err;
+      }
+    }
     return this.fallback.deleteUser(userId);
   }
 }

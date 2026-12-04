@@ -6,6 +6,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 import {
   INITIAL_MATERIALS,
@@ -17,12 +18,14 @@ import {
   INITIAL_SYSTEM,
 } from './src/infrastructure/seedData.ts';
 import {
+  FIXED_SYSTEM_ADMIN_EMAIL,
   Material,
   RegularTestTask,
   StudentTask,
   StudyRecord,
   Subject,
   User,
+  isFixedSystemAdminEmail,
 } from './src/domain/models/index.ts';
 
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
@@ -48,7 +51,13 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use((req: Request, res: Response, next: NextFunction) => {
-  res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', process.env.CORS_ORIGIN || '*');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
   if (req.method === 'OPTIONS') {
@@ -57,6 +66,111 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
   next();
 });
+
+// --- セッション Cookie 署名・検証ヘルパー ---
+const SESSION_COOKIE_NAME = 'tulips_session';
+const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30日間維持
+const SESSION_SECRET = process.env.SESSION_SECRET || 'tulips-session-signing-key-v1';
+
+interface SessionPayload {
+  uid: string;
+  authEmail?: string;
+  iat: number;
+}
+
+function signSessionToken(payload: SessionPayload): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifySessionToken(token: string): SessionPayload | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [encoded, sig] = parts;
+    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+    const sigBuf = Buffer.from(sig);
+    const expectedBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+      return null;
+    }
+    const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8')) as SessionPayload;
+    if (!decoded || typeof decoded.uid !== 'string' || !decoded.uid) return null;
+    return decoded;
+  } catch {
+    return null;
+  }
+}
+
+function parseCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  const result: Record<string, string> = {};
+  if (!header) return result;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        result[key] = val;
+      }
+    }
+  }
+  return result;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  const forwarded = req.headers['x-forwarded-proto'];
+  if (typeof forwarded === 'string' && forwarded.split(',')[0].trim() === 'https') {
+    return true;
+  }
+  return Boolean(req.secure);
+}
+
+function setSessionCookie(req: Request, res: Response, payload: SessionPayload): void {
+  const token = signSessionToken(payload);
+  const https = isHttpsRequest(req);
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    `Max-Age=${SESSION_MAX_AGE_SEC}`,
+    'HttpOnly',
+    https ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (https) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const https = isHttpsRequest(req);
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'Max-Age=0',
+    'HttpOnly',
+    https ? 'SameSite=None' : 'SameSite=Lax',
+  ];
+  if (https) attrs.push('Secure');
+  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function getSessionFromRequest(req: Request): SessionPayload | null {
+  const cookies = parseCookies(req);
+  const raw = cookies[SESSION_COOKIE_NAME];
+  if (!raw) return null;
+  return verifySessionToken(raw);
+}
+
+function sanitizeResolvedUser(user: User): User {
+  if (isFixedSystemAdminEmail(user.authEmail) || isFixedSystemAdminEmail(user.email)) {
+    return { ...user, role: 'system' };
+  }
+  return user;
+}
 
 // --- ConoHa サーバー永続化データベース構造 (ファイルDB) ---
 interface ConoHaDatabase {
@@ -165,8 +279,18 @@ app.get('/api/health', (_req: Request, res: Response) => {
 // --- 管理者用 データベース完全初期化（全データ削除） ---
 app.post('/api/admin/reset-db', (_req: Request, res: Response) => {
   try {
+    const fixedAdminUser = db.users.find(
+      (u) => isFixedSystemAdminEmail(u.authEmail) || isFixedSystemAdminEmail(u.email)
+    );
+    const freshSystemUser: User = fixedAdminUser
+      ? { ...fixedAdminUser, role: 'system' }
+      : {
+          ...INITIAL_SYSTEM,
+          email: FIXED_SYSTEM_ADMIN_EMAIL,
+          authEmail: FIXED_SYSTEM_ADMIN_EMAIL,
+        };
     const freshDb: ConoHaDatabase = {
-      users: [INITIAL_TEACHER, INITIAL_SYSTEM],
+      users: [INITIAL_TEACHER, freshSystemUser],
       subjects: INITIAL_SUBJECTS,
       materials: INITIAL_MATERIALS,
       tasks: INITIAL_TASKS,
@@ -430,11 +554,107 @@ app.delete('/api/records/:id', (req: Request, res: Response) => {
   res.json({ success: true });
 });
 
-// --- ユーザー & 認証 (Users & Auth) ---
+// --- ユーザー & 認証 (Users & Auth + Cookie Session) ---
+app.post('/api/auth/session', (req: Request, res: Response) => {
+  const incoming = (req.body?.user || req.body) as Partial<User> | undefined;
+  if (!incoming || !incoming.id) {
+    res.status(400).json({ error: 'User id is required' });
+    return;
+  }
+
+  const loginAuthEmail = (incoming.authEmail || incoming.email || '').trim();
+  const normalizedAuthEmail = loginAuthEmail.toLowerCase();
+  const isFixedAdmin = isFixedSystemAdminEmail(loginAuthEmail);
+
+  // 1. まず UID (id) で既存ユーザーを検索（管理者が表示名やメールを変更しても同一アカウントとして扱う）
+  let existingIndex = db.users.findIndex((u) => u.id === incoming.id);
+
+  // 2. UID 未登録の場合のみ、認証メールまたはメールアドレスで既存登録を検索（管理者が事前登録したユーザーとの照合）
+  if (existingIndex === -1 && normalizedAuthEmail) {
+    existingIndex = db.users.findIndex(
+      (u) =>
+        (u.authEmail && u.authEmail.trim().toLowerCase() === normalizedAuthEmail) ||
+        (u.email && u.email.trim().toLowerCase() === normalizedAuthEmail)
+    );
+  }
+
+  let resolvedUser: User;
+  if (existingIndex !== -1) {
+    const existingUser = db.users[existingIndex];
+    const oldId = existingUser.id;
+    const nextId = incoming.id;
+
+    // 旧仮ID（管理者事前作成ID等）からFirebase UIDへ切り替わる場合は関連データも移行
+    if (oldId !== nextId) {
+      for (const r of db.records) {
+        if (r.userId === oldId) r.userId = nextId;
+      }
+      for (const st of db.studentTasks) {
+        if (st.userId === oldId) st.userId = nextId;
+      }
+    }
+
+    resolvedUser = {
+      ...existingUser,
+      id: nextId,
+      authEmail: loginAuthEmail || existingUser.authEmail || existingUser.email,
+      avatarUrl: incoming.avatarUrl || existingUser.avatarUrl,
+      isGoogleAccount: incoming.isGoogleAccount ?? existingUser.isGoogleAccount ?? true,
+      // 固定システムアカウントは常に 'system' を強制。それ以外は管理者の設定済みロールを優先保持。
+      role: isFixedAdmin ? 'system' : existingUser.role || 'student',
+    };
+    db.users[existingIndex] = resolvedUser;
+  } else {
+    resolvedUser = {
+      id: incoming.id,
+      name: (incoming.name || '').trim() || (isFixedAdmin ? 'システム管理者' : '生徒'),
+      email: (incoming.email || loginAuthEmail || '').trim(),
+      authEmail: loginAuthEmail,
+      role: isFixedAdmin ? 'system' : 'student',
+      grade: isFixedAdmin ? undefined : incoming.grade ?? 2,
+      classRoom: isFixedAdmin ? 'システム管理' : incoming.classRoom || '1組',
+      studentNumber: isFixedAdmin ? undefined : incoming.studentNumber ?? 1,
+      avatarUrl: incoming.avatarUrl || '',
+      isGoogleAccount: Boolean(incoming.isGoogleAccount ?? true),
+      profileInitialized: isFixedAdmin ? true : Boolean(incoming.profileInitialized ?? false),
+      weeklyGoalMinutes: incoming.weeklyGoalMinutes || 900,
+      focusSubjectId: incoming.focusSubjectId || 'math',
+    };
+    db.users.push(resolvedUser);
+  }
+
+  resolvedUser = sanitizeResolvedUser(resolvedUser);
+  saveDatabase(db);
+  setSessionCookie(req, res, {
+    uid: resolvedUser.id,
+    authEmail: resolvedUser.authEmail || resolvedUser.email,
+    iat: Date.now(),
+  });
+  res.json({ user: resolvedUser });
+});
+
+app.post('/api/auth/logout', (req: Request, res: Response) => {
+  clearSessionCookie(req, res);
+  res.json({ success: true });
+});
+
 app.get('/api/auth/me', (req: Request, res: Response) => {
-  const userId = (req.query.userId as string) || 'student-001';
-  const user = db.users.find((u) => u.id === userId) || db.users[0];
-  res.json(user);
+  const session = getSessionFromRequest(req);
+  const queryUserId = typeof req.query.userId === 'string' ? req.query.userId.trim() : '';
+  const targetUserId = session?.uid || queryUserId;
+
+  if (!targetUserId) {
+    res.status(401).json({ user: null });
+    return;
+  }
+
+  const found = db.users.find((u) => u.id === targetUserId);
+  if (!found) {
+    res.status(404).json({ user: null });
+    return;
+  }
+
+  res.json(sanitizeResolvedUser(found));
 });
 
 app.get('/api/students', (_req: Request, res: Response) => {
@@ -449,34 +669,7 @@ app.get('/api/students', (_req: Request, res: Response) => {
     return true;
   });
 
-  // もしGoogle連携済みの生徒アカウントが存在し、未連携のstudent-001が残っている場合、
-  // student-001の学習記録をGoogle生徒アカウントへ統合
-  const googleStudent = students.find(
-    (u) => u.isGoogleAccount || (u.email && u.email.includes('@') && !u.email.endsWith('@tulips-high.ed.jp'))
-  );
-  if (googleStudent && students.some((u) => u.id === 'student-001')) {
-    let touched = false;
-    for (const r of db.records) {
-      if (r.userId === 'student-001') {
-        r.userId = googleStudent.id;
-        touched = true;
-      }
-    }
-    for (const st of db.studentTasks) {
-      if (st.userId === 'student-001') {
-        st.userId = googleStudent.id;
-        touched = true;
-      }
-    }
-    db.users = db.users.filter((u) => u.id !== 'student-001');
-    students = students.filter((u) => u.id !== 'student-001');
-    if (touched) {
-      saveDatabase(db);
-    }
-  }
-
-  // もし学習記録が0件かつ名前が初期「生徒」かつメール未設定の完全未記入student-001がある場合、
-  // 先生画面に余計なダミー行として表示されないよう除外
+  // 学習記録が0件かつ名前が初期「生徒」かつメール未設定の完全未記入ダミー student-001 のみ除外
   const hasRecords = (uid: string) => db.records.some((r) => r.userId === uid);
   students = students.filter((s) => {
     if (s.id === 'student-001' && s.name === '生徒' && !s.email && !hasRecords('student-001')) {
@@ -489,27 +682,43 @@ app.get('/api/students', (_req: Request, res: Response) => {
 });
 
 app.patch('/api/auth/profile', (req: Request, res: Response) => {
-  const { userId, ...updates } = req.body;
-  const targetId = userId || 'student-001';
+  const session = getSessionFromRequest(req);
+  const { userId, role: _ignoredRole, ...updates } = req.body;
+  const targetId = session?.uid || userId;
+  if (!targetId) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+
   const idx = db.users.findIndex((u) => u.id === targetId);
   if (idx !== -1) {
-    db.users[idx] = { ...db.users[idx], ...updates };
+    const current = db.users[idx];
+    const updated = sanitizeResolvedUser({
+      ...current,
+      ...updates,
+      id: current.id,
+      // 本人プロフィール保存ではロール昇格を防止（固定システムアカウントのみ 'system' を維持）
+      role: current.role,
+    });
+    db.users[idx] = updated;
     saveDatabase(db);
-    res.json(db.users[idx]);
+    res.json(updated);
   } else {
-    const newUser: User = {
+    const newUser = sanitizeResolvedUser({
       id: targetId,
-      name: updates.name || (updates.role === 'teacher' ? '担当教諭' : '生徒'),
+      name: updates.name || '生徒',
       email: updates.email || '',
-      role: updates.role || 'student',
+      authEmail: updates.authEmail || updates.email || '',
+      role: 'student',
       grade: updates.grade,
       classRoom: updates.classRoom,
       studentNumber: updates.studentNumber,
       weeklyGoalMinutes: updates.weeklyGoalMinutes || 900,
       focusSubjectId: updates.focusSubjectId || 'math',
       isGoogleAccount: Boolean(updates.isGoogleAccount),
+      profileInitialized: Boolean(updates.profileInitialized),
       ...updates,
-    };
+    });
     db.users.push(newUser);
     saveDatabase(db);
     res.json(newUser);
@@ -524,43 +733,32 @@ app.post('/api/users/sync', (req: Request, res: Response) => {
     return;
   }
 
-  // Google アカウント連携に伴う旧ID（student-001やteacher-001）からの学習記録・計画タスク移行
   if (oldId && oldId !== user.id) {
-    let migratedCount = 0;
     for (const r of db.records) {
-      if (r.userId === oldId) {
-        r.userId = user.id;
-        migratedCount++;
-      }
+      if (r.userId === oldId) r.userId = user.id;
     }
     for (const st of db.studentTasks) {
-      if (st.userId === oldId) {
-        st.userId = user.id;
-      }
+      if (st.userId === oldId) st.userId = user.id;
     }
-    // 旧ダミーIDを名簿から削除
     db.users = db.users.filter((u) => u.id !== oldId);
-    if (migratedCount > 0) {
-      console.log(`[ConoHa Server] Migrated ${migratedCount} study records from ${oldId} to ${user.id}`);
-    }
   }
 
   const idx = db.users.findIndex((u) => u.id === user.id);
   if (idx !== -1) {
-    db.users[idx] = { ...db.users[idx], ...user };
+    db.users[idx] = sanitizeResolvedUser({ ...db.users[idx], ...user, id: user.id });
   } else {
-    db.users.push(user as User);
+    db.users.push(sanitizeResolvedUser(user as User));
   }
   saveDatabase(db);
   res.json(db.users.find((u) => u.id === user.id));
 });
 
 app.post('/api/students', (req: Request, res: Response) => {
-  const student: User = {
+  const student: User = sanitizeResolvedUser({
     ...req.body,
     role: 'student',
     id: req.body.id || `student-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-  };
+  });
   const idx = db.users.findIndex((u) => u.id === student.id);
   if (idx !== -1) {
     db.users[idx] = { ...db.users[idx], ...student };
@@ -573,17 +771,18 @@ app.post('/api/students', (req: Request, res: Response) => {
 
 // --- システム管理者用 ユーザー管理 API ---
 app.get('/api/users', (_req: Request, res: Response) => {
-  res.json(db.users);
+  res.json(db.users.map(sanitizeResolvedUser));
 });
 
 app.put('/api/users/:id', (req: Request, res: Response) => {
   const { id } = req.params;
   const idx = db.users.findIndex((u) => u.id === id);
   if (idx === -1) {
-    const newUser: User = {
+    const newUser = sanitizeResolvedUser({
       id,
       name: req.body.name || 'ユーザー',
       email: req.body.email || '',
+      authEmail: req.body.authEmail || req.body.email || '',
       role: req.body.role || 'student',
       grade: req.body.grade,
       classRoom: req.body.classRoom,
@@ -591,25 +790,32 @@ app.put('/api/users/:id', (req: Request, res: Response) => {
       weeklyGoalMinutes: req.body.weeklyGoalMinutes || 900,
       focusSubjectId: req.body.focusSubjectId || 'math',
       isGoogleAccount: Boolean(req.body.isGoogleAccount),
+      profileInitialized: Boolean(req.body.profileInitialized ?? true),
       ...req.body,
-    };
+    });
     db.users.push(newUser);
     saveDatabase(db);
     res.json(newUser);
     return;
   }
 
-  db.users[idx] = {
+  const updated = sanitizeResolvedUser({
     ...db.users[idx],
     ...req.body,
     id,
-  };
+  });
+  db.users[idx] = updated;
   saveDatabase(db);
-  res.json(db.users[idx]);
+  res.json(updated);
 });
 
 app.delete('/api/users/:id', (req: Request, res: Response) => {
   const { id } = req.params;
+  const target = db.users.find((u) => u.id === id);
+  if (target && (isFixedSystemAdminEmail(target.authEmail) || isFixedSystemAdminEmail(target.email))) {
+    res.status(403).json({ error: '固定システムアカウントは削除できません。' });
+    return;
+  }
   const initialLen = db.users.length;
   db.users = db.users.filter((u) => u.id !== id);
   if (db.users.length < initialLen) {

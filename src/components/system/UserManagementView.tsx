@@ -21,7 +21,7 @@ import {
   User as UserIcon,
   RefreshCw,
 } from 'lucide-react';
-import { User, UserRole } from '../../domain/models/index.ts';
+import { User, UserRole, isFixedSystemAdminEmail } from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { useApp } from '../../context/AppContext.tsx';
 import { useSupabaseRealtime } from '../../hooks/useSupabaseRealtime.ts';
@@ -275,15 +275,39 @@ export const UserManagementView: React.FC = () => {
                 </tr>
               ) : (
                 filteredUsers.map((u) => {
+                  const isFixedAdmin = isFixedSystemAdminEmail(u.authEmail) || isFixedSystemAdminEmail(u.email);
                   return (
                     <tr key={u.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-800/30 transition-colors">
                       <td className="py-3 px-4 font-bold text-zinc-900 dark:text-zinc-100">
-                        {u.name}
-                        {u.id === currentUser?.id && (
-                          <span className="ml-2 text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
-                            · ログイン中
-                          </span>
-                        )}
+                        <div className="flex items-center space-x-2.5">
+                          {u.avatarUrl ? (
+                            <img
+                              src={u.avatarUrl}
+                              alt={u.name}
+                              referrerPolicy="no-referrer"
+                              className="w-7 h-7 rounded-full object-cover border border-zinc-200 dark:border-zinc-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-7 h-7 rounded-full bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-[11px] font-bold text-zinc-600 dark:text-zinc-300 shrink-0">
+                              {u.name ? u.name.charAt(0) : 'U'}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center flex-wrap gap-x-2">
+                              <span>{u.name}</span>
+                              {u.id === currentUser?.id && (
+                                <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">
+                                  · ログイン中
+                                </span>
+                              )}
+                              {isFixedAdmin && (
+                                <span className="text-[11px] text-indigo-700 dark:text-indigo-400 font-semibold">
+                                  · 固定システムアカウント
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         {u.role === 'student' && (
@@ -314,8 +338,13 @@ export const UserManagementView: React.FC = () => {
                           <span>{u.classRoom || (u.role === 'teacher' ? '担当教諭' : 'システム管理')}</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 font-mono text-zinc-600 dark:text-zinc-400 truncate max-w-xs">
-                        {u.email || '未設定'}
+                      <td className="py-3 px-4 font-mono text-zinc-600 dark:text-zinc-400 max-w-xs">
+                        <div className="truncate">{u.email || '未設定'}</div>
+                        {u.authEmail && u.authEmail !== u.email && (
+                          <div className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
+                            Google: {u.authEmail}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -332,7 +361,7 @@ export const UserManagementView: React.FC = () => {
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
-                          {u.id !== currentUser?.id && (
+                          {u.id !== currentUser?.id && !isFixedAdmin && (
                             confirmDeleteUserId === u.id ? (
                               <div className="inline-flex items-center space-x-1">
                                 <button
@@ -412,22 +441,28 @@ export const UserManagementView: React.FC = () => {
                 <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   アカウントのロール（権限）
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['student', 'teacher', 'system'] as const).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setEditingUser({ ...editingUser, role: r })}
-                      className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
-                        editingUser.role === r
-                          ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-500'
-                          : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
-                      }`}
-                    >
-                      {r === 'student' ? '生徒' : r === 'teacher' ? '先生' : 'システム'}
-                    </button>
-                  ))}
-                </div>
+                {isFixedSystemAdminEmail(editingUser.authEmail) || isFixedSystemAdminEmail(editingUser.email) ? (
+                  <div className="p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/30 text-xs font-semibold text-indigo-900 dark:text-indigo-200">
+                    システム管理者固定アカウントのため、ロールは「システム」に固定されています。
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['student', 'teacher', 'system'] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setEditingUser({ ...editingUser, role: r })}
+                        className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                          editingUser.role === r
+                            ? 'border-indigo-600 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-500'
+                            : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        {r === 'student' ? '生徒' : r === 'teacher' ? '先生' : 'システム'}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>

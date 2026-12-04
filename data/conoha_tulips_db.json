@@ -1,0 +1,1562 @@
+{
+  "users": [
+    {
+      "id": "teacher-001",
+      "name": "担当教諭",
+      "email": "",
+      "role": "teacher",
+      "classRoom": "数学科・学年主任",
+      "isGoogleAccount": false
+    }
+  ],
+  "subjects": [
+    {
+      "id": "japanese",
+      "name": "国語",
+      "category": "japanese",
+      "color": "#ef4444"
+    },
+    {
+      "id": "math",
+      "name": "数学",
+      "category": "math",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "science",
+      "name": "理科",
+      "category": "science",
+      "color": "#10b981"
+    },
+    {
+      "id": "social",
+      "name": "社会",
+      "category": "social",
+      "color": "#eab308"
+    },
+    {
+      "id": "english",
+      "name": "英語",
+      "category": "english",
+      "color": "#8b5cf6"
+    },
+    {
+      "id": "info",
+      "name": "情報",
+      "category": "info",
+      "color": "#06b6d4"
+    },
+    {
+      "id": "other",
+      "name": "その他",
+      "category": "other",
+      "color": "#64748b"
+    }
+  ],
+  "materials": [
+    {
+      "id": "m-math-1",
+      "subjectId": "math",
+      "name": "数学I・A 教科書",
+      "isDefault": true,
+      "materialCategory": "textbook",
+      "structure": {
+        "materialCategory": "textbook",
+        "itemTypeDefault": "page",
+        "prefixDefault": "p.",
+        "suffixDefault": "",
+        "chapters": [
+          {
+            "id": "ch-m1-1",
+            "chapterNumber": 1,
+            "title": "第1章 数と式",
+            "pageStart": 8,
+            "pageEnd": 42,
+            "sections": [
+              {
+                "id": "sec-m1-1-1",
+                "title": "第1節 多項式の計算と因数分解",
+                "items": [
+                  {
+                    "id": "m1-p-8",
+                    "type": "page",
+                    "label": "p.8",
+                    "page": 8
+                  },
+                  {
+                    "id": "m1-p-9",
+                    "type": "page",
+                    "label": "p.9",
+                    "page": 9
+                  },
+                  {
+                    "id": "m1-p-10",
+                    "type": "page",
+                    "label": "p.10",
+                    "page": 10
+                  },
+                  {
+                    "id": "m1-p-11",
+                    "type": "page",
+                    "label": "p.11",
+                    "page": 11
+                  },
+                  {
+                    "id": "m1-p-12",
+                    "type": "page",
+                    "label": "p.12",
+                    "page": 12
+                  },
+                  {
+                    "id": "m1-p-13",
+                    "type": "page",
+                    "label": "p.13",
+                    "page": 13
+                  },
+                  {
+                    "id": "m1-p-14",
+                    "type": "page",
+                    "label": "p.14",
+                    "page": 14
+                  },
+                  {
+                    "id": "m1-p-15",
+                    "type": "page",
+                    "label": "p.15",
+                    "page": 15
+                  },
+                  {
+                    "id": "m1-p-16",
+                    "type": "page",
+                    "label": "p.16",
+                    "page": 16
+                  },
+                  {
+                    "id": "m1-p-17",
+                    "type": "page",
+                    "label": "p.17",
+                    "page": 17
+                  },
+                  {
+                    "id": "m1-p-18",
+                    "type": "page",
+                    "label": "p.18",
+                    "page": 18
+                  },
+                  {
+                    "id": "m1-p-19",
+                    "type": "page",
+                    "label": "p.19",
+                    "page": 19
+                  },
+                  {
+                    "id": "m1-p-20",
+                    "type": "page",
+                    "label": "p.20",
+                    "page": 20
+                  },
+                  {
+                    "id": "m1-p-21",
+                    "type": "page",
+                    "label": "p.21",
+                    "page": 21
+                  },
+                  {
+                    "id": "m1-p-22",
+                    "type": "page",
+                    "label": "p.22",
+                    "page": 22
+                  }
+                ]
+              },
+              {
+                "id": "sec-m1-1-2",
+                "title": "第2節 実数・1次不等式",
+                "items": [
+                  {
+                    "id": "m1-p-23",
+                    "type": "page",
+                    "label": "p.23",
+                    "page": 23
+                  },
+                  {
+                    "id": "m1-p-24",
+                    "type": "page",
+                    "label": "p.24",
+                    "page": 24
+                  },
+                  {
+                    "id": "m1-p-25",
+                    "type": "page",
+                    "label": "p.25",
+                    "page": 25
+                  },
+                  {
+                    "id": "m1-p-26",
+                    "type": "page",
+                    "label": "p.26",
+                    "page": 26
+                  },
+                  {
+                    "id": "m1-p-27",
+                    "type": "page",
+                    "label": "p.27",
+                    "page": 27
+                  },
+                  {
+                    "id": "m1-p-28",
+                    "type": "page",
+                    "label": "p.28",
+                    "page": 28
+                  },
+                  {
+                    "id": "m1-p-29",
+                    "type": "page",
+                    "label": "p.29",
+                    "page": 29
+                  },
+                  {
+                    "id": "m1-p-30",
+                    "type": "page",
+                    "label": "p.30",
+                    "page": 30
+                  },
+                  {
+                    "id": "m1-p-31",
+                    "type": "page",
+                    "label": "p.31",
+                    "page": 31
+                  },
+                  {
+                    "id": "m1-p-32",
+                    "type": "page",
+                    "label": "p.32",
+                    "page": 32
+                  },
+                  {
+                    "id": "m1-p-33",
+                    "type": "page",
+                    "label": "p.33",
+                    "page": 33
+                  },
+                  {
+                    "id": "m1-p-34",
+                    "type": "page",
+                    "label": "p.34",
+                    "page": 34
+                  },
+                  {
+                    "id": "m1-p-35",
+                    "type": "page",
+                    "label": "p.35",
+                    "page": 35
+                  },
+                  {
+                    "id": "m1-p-36",
+                    "type": "page",
+                    "label": "p.36",
+                    "page": 36
+                  },
+                  {
+                    "id": "m1-p-37",
+                    "type": "page",
+                    "label": "p.37",
+                    "page": 37
+                  },
+                  {
+                    "id": "m1-p-38",
+                    "type": "page",
+                    "label": "p.38",
+                    "page": 38
+                  },
+                  {
+                    "id": "m1-p-39",
+                    "type": "page",
+                    "label": "p.39",
+                    "page": 39
+                  },
+                  {
+                    "id": "m1-p-40",
+                    "type": "page",
+                    "label": "p.40",
+                    "page": 40
+                  },
+                  {
+                    "id": "m1-p-41",
+                    "type": "page",
+                    "label": "p.41",
+                    "page": 41
+                  },
+                  {
+                    "id": "m1-p-42",
+                    "type": "page",
+                    "label": "p.42",
+                    "page": 42
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ch-m1-2",
+            "chapterNumber": 2,
+            "title": "第2章 2次関数",
+            "pageStart": 44,
+            "pageEnd": 88,
+            "sections": [
+              {
+                "id": "sec-m1-2-1",
+                "title": "第1節 2次関数とグラフ",
+                "items": [
+                  {
+                    "id": "m1-p-44",
+                    "type": "page",
+                    "label": "p.44",
+                    "page": 44
+                  },
+                  {
+                    "id": "m1-p-45",
+                    "type": "page",
+                    "label": "p.45",
+                    "page": 45
+                  },
+                  {
+                    "id": "m1-p-46",
+                    "type": "page",
+                    "label": "p.46",
+                    "page": 46
+                  },
+                  {
+                    "id": "m1-p-47",
+                    "type": "page",
+                    "label": "p.47",
+                    "page": 47
+                  },
+                  {
+                    "id": "m1-p-48",
+                    "type": "page",
+                    "label": "p.48",
+                    "page": 48
+                  },
+                  {
+                    "id": "m1-p-49",
+                    "type": "page",
+                    "label": "p.49",
+                    "page": 49
+                  },
+                  {
+                    "id": "m1-p-50",
+                    "type": "page",
+                    "label": "p.50",
+                    "page": 50
+                  },
+                  {
+                    "id": "m1-p-51",
+                    "type": "page",
+                    "label": "p.51",
+                    "page": 51
+                  },
+                  {
+                    "id": "m1-p-52",
+                    "type": "page",
+                    "label": "p.52",
+                    "page": 52
+                  },
+                  {
+                    "id": "m1-p-53",
+                    "type": "page",
+                    "label": "p.53",
+                    "page": 53
+                  },
+                  {
+                    "id": "m1-p-54",
+                    "type": "page",
+                    "label": "p.54",
+                    "page": 54
+                  },
+                  {
+                    "id": "m1-p-55",
+                    "type": "page",
+                    "label": "p.55",
+                    "page": 55
+                  },
+                  {
+                    "id": "m1-p-56",
+                    "type": "page",
+                    "label": "p.56",
+                    "page": 56
+                  },
+                  {
+                    "id": "m1-p-57",
+                    "type": "page",
+                    "label": "p.57",
+                    "page": 57
+                  },
+                  {
+                    "id": "m1-p-58",
+                    "type": "page",
+                    "label": "p.58",
+                    "page": 58
+                  },
+                  {
+                    "id": "m1-p-59",
+                    "type": "page",
+                    "label": "p.59",
+                    "page": 59
+                  },
+                  {
+                    "id": "m1-p-60",
+                    "type": "page",
+                    "label": "p.60",
+                    "page": 60
+                  },
+                  {
+                    "id": "m1-p-61",
+                    "type": "page",
+                    "label": "p.61",
+                    "page": 61
+                  },
+                  {
+                    "id": "m1-p-62",
+                    "type": "page",
+                    "label": "p.62",
+                    "page": 62
+                  },
+                  {
+                    "id": "m1-p-63",
+                    "type": "page",
+                    "label": "p.63",
+                    "page": 63
+                  },
+                  {
+                    "id": "m1-p-64",
+                    "type": "page",
+                    "label": "p.64",
+                    "page": 64
+                  },
+                  {
+                    "id": "m1-p-65",
+                    "type": "page",
+                    "label": "p.65",
+                    "page": 65
+                  }
+                ]
+              },
+              {
+                "id": "sec-m1-2-2",
+                "title": "第2節 2次方程式・2次不等式",
+                "items": [
+                  {
+                    "id": "m1-p-66",
+                    "type": "page",
+                    "label": "p.66",
+                    "page": 66
+                  },
+                  {
+                    "id": "m1-p-67",
+                    "type": "page",
+                    "label": "p.67",
+                    "page": 67
+                  },
+                  {
+                    "id": "m1-p-68",
+                    "type": "page",
+                    "label": "p.68",
+                    "page": 68
+                  },
+                  {
+                    "id": "m1-p-69",
+                    "type": "page",
+                    "label": "p.69",
+                    "page": 69
+                  },
+                  {
+                    "id": "m1-p-70",
+                    "type": "page",
+                    "label": "p.70",
+                    "page": 70
+                  },
+                  {
+                    "id": "m1-p-71",
+                    "type": "page",
+                    "label": "p.71",
+                    "page": 71
+                  },
+                  {
+                    "id": "m1-p-72",
+                    "type": "page",
+                    "label": "p.72",
+                    "page": 72
+                  },
+                  {
+                    "id": "m1-p-73",
+                    "type": "page",
+                    "label": "p.73",
+                    "page": 73
+                  },
+                  {
+                    "id": "m1-p-74",
+                    "type": "page",
+                    "label": "p.74",
+                    "page": 74
+                  },
+                  {
+                    "id": "m1-p-75",
+                    "type": "page",
+                    "label": "p.75",
+                    "page": 75
+                  },
+                  {
+                    "id": "m1-p-76",
+                    "type": "page",
+                    "label": "p.76",
+                    "page": 76
+                  },
+                  {
+                    "id": "m1-p-77",
+                    "type": "page",
+                    "label": "p.77",
+                    "page": 77
+                  },
+                  {
+                    "id": "m1-p-78",
+                    "type": "page",
+                    "label": "p.78",
+                    "page": 78
+                  },
+                  {
+                    "id": "m1-p-79",
+                    "type": "page",
+                    "label": "p.79",
+                    "page": 79
+                  },
+                  {
+                    "id": "m1-p-80",
+                    "type": "page",
+                    "label": "p.80",
+                    "page": 80
+                  },
+                  {
+                    "id": "m1-p-81",
+                    "type": "page",
+                    "label": "p.81",
+                    "page": 81
+                  },
+                  {
+                    "id": "m1-p-82",
+                    "type": "page",
+                    "label": "p.82",
+                    "page": 82
+                  },
+                  {
+                    "id": "m1-p-83",
+                    "type": "page",
+                    "label": "p.83",
+                    "page": 83
+                  },
+                  {
+                    "id": "m1-p-84",
+                    "type": "page",
+                    "label": "p.84",
+                    "page": 84
+                  },
+                  {
+                    "id": "m1-p-85",
+                    "type": "page",
+                    "label": "p.85",
+                    "page": 85
+                  },
+                  {
+                    "id": "m1-p-86",
+                    "type": "page",
+                    "label": "p.86",
+                    "page": 86
+                  },
+                  {
+                    "id": "m1-p-87",
+                    "type": "page",
+                    "label": "p.87",
+                    "page": 87
+                  },
+                  {
+                    "id": "m1-p-88",
+                    "type": "page",
+                    "label": "p.88",
+                    "page": 88
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "m-math-2",
+      "subjectId": "math",
+      "name": "チャート式 基礎からの数学I+A（青チャート）",
+      "isDefault": true,
+      "materialCategory": "workbook",
+      "structure": {
+        "materialCategory": "workbook",
+        "itemTypeDefault": "numbered",
+        "prefixDefault": "例題 ",
+        "suffixDefault": "",
+        "chapters": [
+          {
+            "id": "ch-m2-1",
+            "chapterNumber": 1,
+            "title": "第1章 数と式",
+            "pageStart": 10,
+            "pageEnd": 55,
+            "sections": [
+              {
+                "id": "sec-m2-1-1",
+                "title": "整式の乗法・因数分解",
+                "items": [
+                  {
+                    "id": "item-m2-1",
+                    "type": "numbered",
+                    "label": "例題 1",
+                    "itemNumber": 1,
+                    "page": 12
+                  },
+                  {
+                    "id": "item-m2-2",
+                    "type": "numbered",
+                    "label": "例題 2",
+                    "itemNumber": 2,
+                    "page": 13
+                  },
+                  {
+                    "id": "item-m2-3",
+                    "type": "numbered",
+                    "label": "例題 3",
+                    "itemNumber": 3,
+                    "page": 15
+                  },
+                  {
+                    "id": "item-m2-4",
+                    "type": "numbered",
+                    "label": "例題 4",
+                    "itemNumber": 4,
+                    "page": 16
+                  },
+                  {
+                    "id": "item-m2-5",
+                    "type": "numbered",
+                    "label": "例題 5",
+                    "itemNumber": 5,
+                    "page": 18
+                  },
+                  {
+                    "id": "item-m2-6",
+                    "type": "numbered",
+                    "label": "例題 6",
+                    "itemNumber": 6,
+                    "page": 19
+                  },
+                  {
+                    "id": "item-m2-7",
+                    "type": "numbered",
+                    "label": "例題 7",
+                    "itemNumber": 7,
+                    "page": 21
+                  },
+                  {
+                    "id": "item-m2-8",
+                    "type": "numbered",
+                    "label": "例題 8",
+                    "itemNumber": 8,
+                    "page": 22
+                  },
+                  {
+                    "id": "item-m2-9",
+                    "type": "numbered",
+                    "label": "例題 9",
+                    "itemNumber": 9,
+                    "page": 24
+                  },
+                  {
+                    "id": "item-m2-10",
+                    "type": "numbered",
+                    "label": "例題 10",
+                    "itemNumber": 10,
+                    "page": 25
+                  }
+                ]
+              },
+              {
+                "id": "sec-m2-1-2",
+                "title": "実数と不等式",
+                "items": [
+                  {
+                    "id": "item-m2-11",
+                    "type": "numbered",
+                    "label": "例題 11",
+                    "itemNumber": 11,
+                    "page": 28
+                  },
+                  {
+                    "id": "item-m2-12",
+                    "type": "numbered",
+                    "label": "例題 12",
+                    "itemNumber": 12,
+                    "page": 29
+                  },
+                  {
+                    "id": "item-m2-13",
+                    "type": "numbered",
+                    "label": "例題 13",
+                    "itemNumber": 13,
+                    "page": 31
+                  },
+                  {
+                    "id": "item-m2-14",
+                    "type": "numbered",
+                    "label": "例題 14",
+                    "itemNumber": 14,
+                    "page": 32
+                  },
+                  {
+                    "id": "item-m2-15",
+                    "type": "numbered",
+                    "label": "例題 15",
+                    "itemNumber": 15,
+                    "page": 34
+                  },
+                  {
+                    "id": "item-m2-16",
+                    "type": "numbered",
+                    "label": "例題 16",
+                    "itemNumber": 16,
+                    "page": 35
+                  },
+                  {
+                    "id": "item-m2-17",
+                    "type": "numbered",
+                    "label": "例題 17",
+                    "itemNumber": 17,
+                    "page": 37
+                  },
+                  {
+                    "id": "item-m2-18",
+                    "type": "numbered",
+                    "label": "例題 18",
+                    "itemNumber": 18,
+                    "page": 38
+                  },
+                  {
+                    "id": "item-m2-19",
+                    "type": "numbered",
+                    "label": "例題 19",
+                    "itemNumber": 19,
+                    "page": 40
+                  },
+                  {
+                    "id": "item-m2-20",
+                    "type": "numbered",
+                    "label": "例題 20",
+                    "itemNumber": 20,
+                    "page": 41
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "ch-m2-2",
+            "chapterNumber": 2,
+            "title": "第2章 2次関数",
+            "pageStart": 56,
+            "pageEnd": 110,
+            "sections": [
+              {
+                "id": "sec-m2-2-1",
+                "title": "2次関数のグラフ・最大最小",
+                "items": [
+                  {
+                    "id": "item-m2-21",
+                    "type": "numbered",
+                    "label": "例題 21",
+                    "itemNumber": 21,
+                    "page": 58
+                  },
+                  {
+                    "id": "item-m2-22",
+                    "type": "numbered",
+                    "label": "例題 22",
+                    "itemNumber": 22,
+                    "page": 59
+                  },
+                  {
+                    "id": "item-m2-23",
+                    "type": "numbered",
+                    "label": "例題 23",
+                    "itemNumber": 23,
+                    "page": 61
+                  },
+                  {
+                    "id": "item-m2-24",
+                    "type": "numbered",
+                    "label": "例題 24",
+                    "itemNumber": 24,
+                    "page": 62
+                  },
+                  {
+                    "id": "item-m2-25",
+                    "type": "numbered",
+                    "label": "例題 25",
+                    "itemNumber": 25,
+                    "page": 64
+                  },
+                  {
+                    "id": "item-m2-26",
+                    "type": "numbered",
+                    "label": "例題 26",
+                    "itemNumber": 26,
+                    "page": 65
+                  },
+                  {
+                    "id": "item-m2-27",
+                    "type": "numbered",
+                    "label": "例題 27",
+                    "itemNumber": 27,
+                    "page": 67
+                  },
+                  {
+                    "id": "item-m2-28",
+                    "type": "numbered",
+                    "label": "例題 28",
+                    "itemNumber": 28,
+                    "page": 68
+                  },
+                  {
+                    "id": "item-m2-29",
+                    "type": "numbered",
+                    "label": "例題 29",
+                    "itemNumber": 29,
+                    "page": 70
+                  },
+                  {
+                    "id": "item-m2-30",
+                    "type": "numbered",
+                    "label": "例題 30",
+                    "itemNumber": 30,
+                    "page": 71
+                  },
+                  {
+                    "id": "item-m2-31",
+                    "type": "numbered",
+                    "label": "例題 31",
+                    "itemNumber": 31,
+                    "page": 73
+                  },
+                  {
+                    "id": "item-m2-32",
+                    "type": "numbered",
+                    "label": "例題 32",
+                    "itemNumber": 32,
+                    "page": 74
+                  },
+                  {
+                    "id": "item-m2-33",
+                    "type": "numbered",
+                    "label": "例題 33",
+                    "itemNumber": 33,
+                    "page": 76
+                  },
+                  {
+                    "id": "item-m2-34",
+                    "type": "numbered",
+                    "label": "例題 34",
+                    "itemNumber": 34,
+                    "page": 77
+                  },
+                  {
+                    "id": "item-m2-35",
+                    "type": "numbered",
+                    "label": "例題 35",
+                    "itemNumber": 35,
+                    "page": 79
+                  }
+                ]
+              },
+              {
+                "id": "sec-m2-2-2",
+                "title": "2次方程式・不等式への応用",
+                "items": [
+                  {
+                    "id": "item-m2-36",
+                    "type": "numbered",
+                    "label": "例題 36",
+                    "itemNumber": 36,
+                    "page": 82
+                  },
+                  {
+                    "id": "item-m2-37",
+                    "type": "numbered",
+                    "label": "例題 37",
+                    "itemNumber": 37,
+                    "page": 83
+                  },
+                  {
+                    "id": "item-m2-38",
+                    "type": "numbered",
+                    "label": "例題 38",
+                    "itemNumber": 38,
+                    "page": 85
+                  },
+                  {
+                    "id": "item-m2-39",
+                    "type": "numbered",
+                    "label": "例題 39",
+                    "itemNumber": 39,
+                    "page": 86
+                  },
+                  {
+                    "id": "item-m2-40",
+                    "type": "numbered",
+                    "label": "例題 40",
+                    "itemNumber": 40,
+                    "page": 88
+                  },
+                  {
+                    "id": "item-m2-41",
+                    "type": "numbered",
+                    "label": "例題 41",
+                    "itemNumber": 41,
+                    "page": 89
+                  },
+                  {
+                    "id": "item-m2-42",
+                    "type": "numbered",
+                    "label": "例題 42",
+                    "itemNumber": 42,
+                    "page": 91
+                  },
+                  {
+                    "id": "item-m2-43",
+                    "type": "numbered",
+                    "label": "例題 43",
+                    "itemNumber": 43,
+                    "page": 92
+                  },
+                  {
+                    "id": "item-m2-44",
+                    "type": "numbered",
+                    "label": "例題 44",
+                    "itemNumber": 44,
+                    "page": 94
+                  },
+                  {
+                    "id": "item-m2-45",
+                    "type": "numbered",
+                    "label": "例題 45",
+                    "itemNumber": 45,
+                    "page": 95
+                  },
+                  {
+                    "id": "item-m2-46",
+                    "type": "numbered",
+                    "label": "例題 46",
+                    "itemNumber": 46,
+                    "page": 97
+                  },
+                  {
+                    "id": "item-m2-47",
+                    "type": "numbered",
+                    "label": "例題 47",
+                    "itemNumber": 47,
+                    "page": 98
+                  },
+                  {
+                    "id": "item-m2-48",
+                    "type": "numbered",
+                    "label": "例題 48",
+                    "itemNumber": 48,
+                    "page": 100
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "m-math-3",
+      "subjectId": "math",
+      "name": "Focus Gold 数学I+A",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-math-4",
+      "subjectId": "math",
+      "name": "4STEP 数学I+A 問題集",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-eng-1",
+      "subjectId": "english",
+      "name": "英語コミュニケーションI 教科書",
+      "isDefault": true,
+      "materialCategory": "textbook"
+    },
+    {
+      "id": "m-eng-2",
+      "subjectId": "english",
+      "name": "ターゲット1900（英単語）",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-eng-3",
+      "subjectId": "english",
+      "name": "Next Stage 英文法・語法問題",
+      "isDefault": true,
+      "materialCategory": "workbook",
+      "structure": {
+        "materialCategory": "workbook",
+        "itemTypeDefault": "numbered",
+        "prefixDefault": "No.",
+        "suffixDefault": "",
+        "chapters": [
+          {
+            "id": "ch-eng-1",
+            "chapterNumber": 1,
+            "title": "第1章 文法",
+            "sections": [
+              {
+                "id": "sec-eng-1-1",
+                "title": "時制 (Tense)",
+                "items": [
+                  {
+                    "id": "ns-1",
+                    "type": "numbered",
+                    "label": "No.1",
+                    "itemNumber": 1
+                  },
+                  {
+                    "id": "ns-2",
+                    "type": "numbered",
+                    "label": "No.2",
+                    "itemNumber": 2
+                  },
+                  {
+                    "id": "ns-3",
+                    "type": "numbered",
+                    "label": "No.3",
+                    "itemNumber": 3
+                  },
+                  {
+                    "id": "ns-4",
+                    "type": "numbered",
+                    "label": "No.4",
+                    "itemNumber": 4
+                  },
+                  {
+                    "id": "ns-5",
+                    "type": "numbered",
+                    "label": "No.5",
+                    "itemNumber": 5
+                  },
+                  {
+                    "id": "ns-6",
+                    "type": "numbered",
+                    "label": "No.6",
+                    "itemNumber": 6
+                  },
+                  {
+                    "id": "ns-7",
+                    "type": "numbered",
+                    "label": "No.7",
+                    "itemNumber": 7
+                  },
+                  {
+                    "id": "ns-8",
+                    "type": "numbered",
+                    "label": "No.8",
+                    "itemNumber": 8
+                  },
+                  {
+                    "id": "ns-9",
+                    "type": "numbered",
+                    "label": "No.9",
+                    "itemNumber": 9
+                  },
+                  {
+                    "id": "ns-10",
+                    "type": "numbered",
+                    "label": "No.10",
+                    "itemNumber": 10
+                  },
+                  {
+                    "id": "ns-11",
+                    "type": "numbered",
+                    "label": "No.11",
+                    "itemNumber": 11
+                  },
+                  {
+                    "id": "ns-12",
+                    "type": "numbered",
+                    "label": "No.12",
+                    "itemNumber": 12
+                  },
+                  {
+                    "id": "ns-13",
+                    "type": "numbered",
+                    "label": "No.13",
+                    "itemNumber": 13
+                  },
+                  {
+                    "id": "ns-14",
+                    "type": "numbered",
+                    "label": "No.14",
+                    "itemNumber": 14
+                  },
+                  {
+                    "id": "ns-15",
+                    "type": "numbered",
+                    "label": "No.15",
+                    "itemNumber": 15
+                  },
+                  {
+                    "id": "ns-16",
+                    "type": "numbered",
+                    "label": "No.16",
+                    "itemNumber": 16
+                  },
+                  {
+                    "id": "ns-17",
+                    "type": "numbered",
+                    "label": "No.17",
+                    "itemNumber": 17
+                  },
+                  {
+                    "id": "ns-18",
+                    "type": "numbered",
+                    "label": "No.18",
+                    "itemNumber": 18
+                  },
+                  {
+                    "id": "ns-19",
+                    "type": "numbered",
+                    "label": "No.19",
+                    "itemNumber": 19
+                  },
+                  {
+                    "id": "ns-20",
+                    "type": "numbered",
+                    "label": "No.20",
+                    "itemNumber": 20
+                  }
+                ]
+              },
+              {
+                "id": "sec-eng-1-2",
+                "title": "助動詞 (Auxiliary Verbs)",
+                "items": [
+                  {
+                    "id": "ns-21",
+                    "type": "numbered",
+                    "label": "No.21",
+                    "itemNumber": 21
+                  },
+                  {
+                    "id": "ns-22",
+                    "type": "numbered",
+                    "label": "No.22",
+                    "itemNumber": 22
+                  },
+                  {
+                    "id": "ns-23",
+                    "type": "numbered",
+                    "label": "No.23",
+                    "itemNumber": 23
+                  },
+                  {
+                    "id": "ns-24",
+                    "type": "numbered",
+                    "label": "No.24",
+                    "itemNumber": 24
+                  },
+                  {
+                    "id": "ns-25",
+                    "type": "numbered",
+                    "label": "No.25",
+                    "itemNumber": 25
+                  },
+                  {
+                    "id": "ns-26",
+                    "type": "numbered",
+                    "label": "No.26",
+                    "itemNumber": 26
+                  },
+                  {
+                    "id": "ns-27",
+                    "type": "numbered",
+                    "label": "No.27",
+                    "itemNumber": 27
+                  },
+                  {
+                    "id": "ns-28",
+                    "type": "numbered",
+                    "label": "No.28",
+                    "itemNumber": 28
+                  },
+                  {
+                    "id": "ns-29",
+                    "type": "numbered",
+                    "label": "No.29",
+                    "itemNumber": 29
+                  },
+                  {
+                    "id": "ns-30",
+                    "type": "numbered",
+                    "label": "No.30",
+                    "itemNumber": 30
+                  },
+                  {
+                    "id": "ns-31",
+                    "type": "numbered",
+                    "label": "No.31",
+                    "itemNumber": 31
+                  },
+                  {
+                    "id": "ns-32",
+                    "type": "numbered",
+                    "label": "No.32",
+                    "itemNumber": 32
+                  },
+                  {
+                    "id": "ns-33",
+                    "type": "numbered",
+                    "label": "No.33",
+                    "itemNumber": 33
+                  },
+                  {
+                    "id": "ns-34",
+                    "type": "numbered",
+                    "label": "No.34",
+                    "itemNumber": 34
+                  },
+                  {
+                    "id": "ns-35",
+                    "type": "numbered",
+                    "label": "No.35",
+                    "itemNumber": 35
+                  },
+                  {
+                    "id": "ns-36",
+                    "type": "numbered",
+                    "label": "No.36",
+                    "itemNumber": 36
+                  },
+                  {
+                    "id": "ns-37",
+                    "type": "numbered",
+                    "label": "No.37",
+                    "itemNumber": 37
+                  },
+                  {
+                    "id": "ns-38",
+                    "type": "numbered",
+                    "label": "No.38",
+                    "itemNumber": 38
+                  },
+                  {
+                    "id": "ns-39",
+                    "type": "numbered",
+                    "label": "No.39",
+                    "itemNumber": 39
+                  },
+                  {
+                    "id": "ns-40",
+                    "type": "numbered",
+                    "label": "No.40",
+                    "itemNumber": 40
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "m-eng-4",
+      "subjectId": "english",
+      "name": "論理・表現I ワークノート",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-jp-1",
+      "subjectId": "japanese",
+      "name": "現代の国語 教科書",
+      "isDefault": true,
+      "materialCategory": "textbook"
+    },
+    {
+      "id": "m-jp-2",
+      "subjectId": "japanese",
+      "name": "新編 言語文化 教科書",
+      "isDefault": true,
+      "materialCategory": "textbook"
+    },
+    {
+      "id": "m-jp-3",
+      "subjectId": "japanese",
+      "name": "古文単語315",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-jp-4",
+      "subjectId": "japanese",
+      "name": "漢文必携",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-sci-1",
+      "subjectId": "science",
+      "name": "物理基礎 教科書",
+      "isDefault": true,
+      "materialCategory": "textbook"
+    },
+    {
+      "id": "m-sci-2",
+      "subjectId": "science",
+      "name": "化学基礎 教科書",
+      "isDefault": true,
+      "materialCategory": "textbook"
+    },
+    {
+      "id": "m-sci-3",
+      "subjectId": "science",
+      "name": "セミナー化学基礎＋化学",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-sci-4",
+      "subjectId": "science",
+      "name": "リードα 物理基礎",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-soc-1",
+      "subjectId": "social",
+      "name": "歴史総合 教科書＆用語集",
+      "isDefault": true,
+      "materialCategory": "textbook"
+    },
+    {
+      "id": "m-soc-2",
+      "subjectId": "social",
+      "name": "公共 ワークブック",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-inf-1",
+      "subjectId": "info",
+      "name": "情報I 教科書＆実習プリント",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-oth-1",
+      "subjectId": "other",
+      "name": "模試の解き直し・復習ノート",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    },
+    {
+      "id": "m-oth-2",
+      "subjectId": "other",
+      "name": "小テスト対策プリント",
+      "isDefault": true,
+      "materialCategory": "workbook"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "rtt-sample-1",
+      "teacherId": "teacher-001",
+      "teacherName": "山田 健一 教諭",
+      "title": "2学期期末考査",
+      "subjectId": "math",
+      "targetGrade": 2,
+      "targetClass": "全クラス",
+      "scope": "教科書 p.44〜p.88、青チャート 第2章 例題21〜35",
+      "deadline": "2026-12-14",
+      "notes": "ワークノートに途中式を必ず残すこと。テスト直前の授業で提出。",
+      "createdAt": "2026-12-04T00:01:53.846Z",
+      "materialIds": [
+        "m-math-2"
+      ],
+      "targetScopes": [
+        {
+          "materialId": "m-math-2",
+          "materialName": "チャート式 基礎からの数学I+A（青チャート）",
+          "chapterIds": [
+            "ch-m2-2"
+          ],
+          "sectionIds": [
+            "sec-m2-2-1"
+          ],
+          "rangeStart": 21,
+          "rangeEnd": 35,
+          "label": "第2章 2次関数（例題 21〜例題 35）"
+        }
+      ]
+    }
+  ],
+  "studentTasks": [
+    {
+      "id": "stask-sample-1",
+      "userId": "student-001",
+      "title": "2学期期末考査 青チャート 例題21〜35対策",
+      "subjectId": "math",
+      "materialId": "m-math-2",
+      "materialName": "チャート式 基礎からの数学I+A（青チャート）",
+      "regularTestTaskId": "rtt-sample-1",
+      "deadline": "2026-12-14",
+      "bufferDays": 2,
+      "items": [
+        {
+          "id": "item-21",
+          "materialItemId": "item-m2-21",
+          "label": "例題 21",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": true,
+          "completedAt": "2026-10-18T10:00:00.000Z"
+        },
+        {
+          "id": "item-22",
+          "materialItemId": "item-m2-22",
+          "label": "例題 22",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": true,
+          "completedAt": "2026-10-18T11:00:00.000Z"
+        },
+        {
+          "id": "item-23",
+          "materialItemId": "item-m2-23",
+          "label": "例題 23",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": true,
+          "completedAt": "2026-10-19T09:30:00.000Z"
+        },
+        {
+          "id": "item-24",
+          "materialItemId": "item-m2-24",
+          "label": "例題 24",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-25",
+          "materialItemId": "item-m2-25",
+          "label": "例題 25",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-26",
+          "materialItemId": "item-m2-26",
+          "label": "例題 26",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-27",
+          "materialItemId": "item-m2-27",
+          "label": "例題 27",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-28",
+          "materialItemId": "item-m2-28",
+          "label": "例題 28",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-29",
+          "materialItemId": "item-m2-29",
+          "label": "例題 29",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-30",
+          "materialItemId": "item-m2-30",
+          "label": "例題 30",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-31",
+          "materialItemId": "item-m2-31",
+          "label": "例題 31",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-32",
+          "materialItemId": "item-m2-32",
+          "label": "例題 32",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-33",
+          "materialItemId": "item-m2-33",
+          "label": "例題 33",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-34",
+          "materialItemId": "item-m2-34",
+          "label": "例題 34",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        },
+        {
+          "id": "item-35",
+          "materialItemId": "item-m2-35",
+          "label": "例題 35",
+          "chapterTitle": "第2章 2次関数",
+          "sectionTitle": "2次関数のグラフ・最大最小",
+          "isCompleted": false
+        }
+      ],
+      "createdAt": "2026-10-18T08:00:00.000Z",
+      "updatedAt": "2026-10-19T09:30:00.000Z"
+    }
+  ],
+  "records": []
+}

@@ -15,56 +15,77 @@ import {
   Save,
   CheckCircle,
   RefreshCw,
-  AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { AccountCreateModal } from '../auth/AccountCreateModal.tsx';
 
 export const SettingsView: React.FC = () => {
   const {
     currentUser,
     subjects,
     updateUserProfile,
-    switchUserRole,
     logout,
     theme,
     setTheme,
     accentColor,
     accentForeground,
     setAccentColor,
-    refreshData,
     setActiveTab,
   } = useApp();
 
   const [name, setName] = useState<string>(currentUser?.name || '');
   const [grade, setGrade] = useState<number>(currentUser?.grade || 2);
   const [classRoom, setClassRoom] = useState<string>(currentUser?.classRoom || '1組');
-  const [studentNumber, setStudentNumber] = useState<number>(currentUser?.studentNumber || 14);
+  const [studentNumber, setStudentNumber] = useState<number>(currentUser?.studentNumber || 1);
   const [weeklyGoalHours, setWeeklyGoalHours] = useState<number>(() =>
     Math.round((currentUser?.weeklyGoalMinutes || 900) / 60)
   );
   const [focusSubjectId, setFocusSubjectId] = useState<string>(currentUser?.focusSubjectId || 'math');
   const [customHex, setCustomHex] = useState<string>(accentColor);
   const [savedMessage, setSavedMessage] = useState<string>('');
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+  const [avatarBroken, setAvatarBroken] = useState<boolean>(false);
 
+  // アカウント切替・更新時にフォーム入力値を完全同期（前アカウントの値が残るバグを解消）
   useEffect(() => {
-    if (currentUser?.name) {
-      setName(currentUser.name);
-    }
-  }, [currentUser?.name]);
+    if (!currentUser) return;
+    setName(currentUser.name || '');
+    setGrade(currentUser.grade || 2);
+    setClassRoom(
+      currentUser.classRoom ||
+        (currentUser.role === 'teacher'
+          ? '担当教諭'
+          : currentUser.role === 'system'
+          ? 'システム管理'
+          : '1組')
+    );
+    setStudentNumber(currentUser.studentNumber || 1);
+    setWeeklyGoalHours(Math.round((currentUser.weeklyGoalMinutes || 900) / 60));
+    setFocusSubjectId(currentUser.focusSubjectId || 'math');
+    setAvatarBroken(false);
+  }, [
+    currentUser?.id,
+    currentUser?.name,
+    currentUser?.grade,
+    currentUser?.classRoom,
+    currentUser?.studentNumber,
+    currentUser?.weeklyGoalMinutes,
+    currentUser?.focusSubjectId,
+    currentUser?.role,
+    currentUser?.avatarUrl,
+  ]);
 
   const isTeacher = currentUser?.role === 'teacher';
+  const isSystem = currentUser?.role === 'system';
+  const isStaff = isTeacher || isSystem;
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
     await updateUserProfile({
       name: name.trim(),
-      grade: isTeacher ? undefined : Number(grade),
+      grade: isStaff ? undefined : Number(grade),
       classRoom: classRoom.trim(),
-      studentNumber: isTeacher ? undefined : Number(studentNumber),
-      weeklyGoalMinutes: isTeacher ? undefined : Math.max(1, weeklyGoalHours) * 60,
-      focusSubjectId: isTeacher ? undefined : focusSubjectId,
+      studentNumber: isStaff ? undefined : Number(studentNumber),
+      weeklyGoalMinutes: isStaff ? undefined : Math.max(1, weeklyGoalHours) * 60,
+      focusSubjectId: isStaff ? undefined : focusSubjectId,
     });
     setSavedMessage('アカウント設定を保存しました。');
     setTimeout(() => setSavedMessage(''), 3000);
@@ -316,47 +337,50 @@ export const SettingsView: React.FC = () => {
           </h2>
         </div>
 
-        {/* アカウント状態とロール管理 */}
+        {/* アカウント状態とGoogle連携情報 */}
         <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-full bg-white dark:bg-zinc-700 border border-zinc-300 dark:border-zinc-600 flex items-center justify-center font-bold text-sm text-zinc-700 dark:text-zinc-200 shadow-2xs shrink-0">
-              {currentUser?.role === 'system' ? '管' : isTeacher ? '教' : '生'}
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                  {currentUser?.role === 'system'
+          <div className="flex items-center space-x-3 min-w-0">
+            {currentUser?.avatarUrl && !avatarBroken ? (
+              <img
+                src={currentUser.avatarUrl}
+                alt={currentUser.name}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarBroken(true)}
+                className="w-9 h-9 rounded-full object-cover border border-zinc-300 dark:border-zinc-600 shrink-0"
+              />
+            ) : (
+              <div className="w-9 h-9 rounded-full bg-white dark:bg-zinc-700 border border-zinc-300 dark:border-zinc-600 flex items-center justify-center font-bold text-sm text-zinc-700 dark:text-zinc-200 shadow-2xs shrink-0">
+                {currentUser?.name ? currentUser.name.charAt(0) : isSystem ? '管' : isTeacher ? '教' : '生'}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center space-x-2 flex-wrap">
+                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                  {currentUser?.name || '名称未設定'}
+                </span>
+                <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                  ·{' '}
+                  {isSystem
                     ? 'システム管理者アカウント'
                     : isTeacher
                     ? '先生アカウント'
                     : '生徒アカウント'}
                 </span>
-                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  · 有効
-                </span>
               </div>
-              <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <div className="text-xs font-mono text-zinc-500 dark:text-zinc-400 mt-0.5 truncate">
                 {currentUser?.email ? currentUser.email : 'メールアドレス未設定'}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 self-end sm:self-auto flex-wrap gap-2">
+          <div className="flex items-center space-x-2 self-end sm:self-auto shrink-0">
             <button
               type="button"
               onClick={logout}
               className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center space-x-1.5 cursor-pointer transition-colors shadow-2xs"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>ロール変更（ログアウト）</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsCreateModalOpen(true)}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:border-emerald-700 dark:text-emerald-200 hover:bg-emerald-100 flex items-center space-x-1.5 cursor-pointer transition-colors shadow-2xs"
-            >
-              <span>+ アカウント新規作成</span>
+              <span>別アカウントに切替</span>
             </button>
           </div>
         </div>
@@ -364,7 +388,7 @@ export const SettingsView: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
-              氏名
+              氏名（表示名）
             </label>
             <input
               type="text"
@@ -383,11 +407,11 @@ export const SettingsView: React.FC = () => {
               type="email"
               value={currentUser?.email || ''}
               disabled
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/60 text-zinc-500 text-sm cursor-not-allowed"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/60 text-zinc-500 font-mono text-sm cursor-not-allowed"
             />
           </div>
 
-          {!isTeacher && (
+          {!isStaff && (
             <>
               <div>
                 <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
@@ -470,7 +494,7 @@ export const SettingsView: React.FC = () => {
             </>
           )}
 
-          {isTeacher && (
+          {isStaff && (
             <div>
               <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
                 担当学年・分掌・教科
@@ -479,7 +503,7 @@ export const SettingsView: React.FC = () => {
                 type="text"
                 value={classRoom}
                 onChange={(e) => setClassRoom(e.target.value)}
-                placeholder="例: 2学年団・数学科"
+                placeholder={isSystem ? '例: システム保守・運用管理' : '例: 2学年団・数学科'}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
               />
             </div>
@@ -514,13 +538,6 @@ export const SettingsView: React.FC = () => {
           <span>アプリ更新を確認</span>
         </button>
       </div>
-
-      {/* 新規アカウント作成モーダル（formタグの外側に配置） */}
-      <AccountCreateModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onCreated={() => {}}
-      />
     </div>
   );
 };

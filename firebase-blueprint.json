@@ -2,16 +2,20 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "User profile representation for students and teachers",
+      "description": "User profile representation for students, teachers, and system admins",
       "type": "object",
       "properties": {
-        "id": { "type": "string" },
+        "id": { "type": "string", "maxLength": 128 },
         "name": { "type": "string", "maxLength": 100 },
         "email": { "type": "string", "maxLength": 150 },
-        "role": { "type": "string", "enum": ["student", "teacher"] },
+        "authEmail": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["student", "teacher", "system"] },
         "grade": { "type": "number" },
         "classRoom": { "type": "string", "maxLength": 50 },
         "studentNumber": { "type": "number" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "isGoogleAccount": { "type": "boolean" },
+        "profileInitialized": { "type": "boolean" },
         "weeklyGoalMinutes": { "type": "number" },
         "focusSubjectId": { "type": "string", "maxLength": 50 }
       },

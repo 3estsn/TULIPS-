@@ -17,11 +17,15 @@ export class FirebaseAuthRepository implements IAuthRepository {
   }
 
   private init() {
+    if (typeof window !== 'undefined' && localStorage.getItem('tulips_logged_out') === 'true') {
+      this.currentUser = null;
+      return;
+    }
     const raw = localStorage.getItem(USER_STORAGE_KEY);
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') {
+        if (parsed && typeof parsed === 'object' && parsed.id) {
           this.currentUser = {
             ...INITIAL_USER,
             ...parsed,
@@ -34,16 +38,16 @@ export class FirebaseAuthRepository implements IAuthRepository {
         console.error('Failed to parse current user from localStorage', e);
       }
     }
-    // デフォルトは生徒アカウント
-    this.currentUser = { ...INITIAL_USER };
-    this.save();
+    this.currentUser = null;
   }
 
   private save() {
     try {
       if (this.currentUser) {
+        localStorage.removeItem('tulips_logged_out');
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(this.currentUser));
       } else {
+        localStorage.setItem('tulips_logged_out', 'true');
         localStorage.removeItem(USER_STORAGE_KEY);
       }
     } catch (e) {
@@ -56,8 +60,6 @@ export class FirebaseAuthRepository implements IAuthRepository {
   }
 
   async loginWithGoogle(intendedRole: UserRole = 'student'): Promise<User> {
-    // Firebase GoogleAuthProvider 連携対応設計
-    // 認証が成功した場合のユーザープロファイル更新
     if (intendedRole === 'teacher') {
       this.currentUser = {
         ...INITIAL_TEACHER,

@@ -8,7 +8,7 @@ import { BookOpen, GraduationCap, Sun, Moon, WifiOff } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 
 export const Header: React.FC = () => {
-  const { currentUser, switchUserRole, accentColor, accentForeground, theme, setTheme } = useApp();
+  const { currentUser, accentColor, accentForeground, theme, setTheme } = useApp();
   const isTeacher = currentUser?.role === 'teacher';
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
@@ -52,19 +52,25 @@ export const Header: React.FC = () => {
           </div>
         )}
         {currentUser?.role === 'system' ? (
-          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-indigo-700 dark:text-indigo-300 max-w-[180px] sm:max-w-[260px]">
             <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-            <span>管理者</span>
+            <span className="truncate">
+              管理者{currentUser?.name ? ` · ${currentUser.name}` : ''}
+            </span>
           </div>
         ) : isTeacher ? (
-          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-amber-700 dark:text-amber-300">
+          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-amber-700 dark:text-amber-300 max-w-[180px] sm:max-w-[260px]">
             <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-            <span>教員専用</span>
+            <span className="truncate">
+              教員専用{currentUser?.name ? ` · ${currentUser.name}` : ''}
+            </span>
           </div>
         ) : (
-          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 max-w-[180px] sm:max-w-[260px]">
             <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-            <span>生徒専用</span>
+            <span className="truncate">
+              生徒専用{currentUser?.name ? ` · ${currentUser.name}` : ''}
+            </span>
           </div>
         )}
 

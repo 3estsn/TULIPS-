@@ -12,10 +12,12 @@
 - **バックエンド**: Node.js + Express（`server.ts`, ポート `3000` 固定）
   - 開発時: Express 上に `vite.middlewares` を統合起動（`tsx server.ts`）
   - 本番時: `npm run build` 出力（`dist/`）をキャッシュ制御付きで静的配信
-- **データ永続化・同期**:
-  1. **ConoHa Express JSON DB + SSE**: `data/conoha_tulips_db.json` へのファイル永続化および `/api/events`（Server-Sent Events）による全端末即時更新通知
-  2. **Supabase (PostgreSQL & Realtime)**: `study_records` / `regular_test_tasks` / `student_tasks` / `users` テーブルを `useSupabaseRealtime` フックで自動購読
-  3. **オフラインフォールバック**: 通信断・オフライン時はブラウザの `localStorage` を参照・保持
+- **認証・データ永続化・同期**:
+  1. **Firebase Authentication & Cookieセッション**: Firebase Auth（`signInWithPopup` / GoogleAuthProvider）によるパスワード不要のGoogle連携ログイン、およびExpressサーバー発行のCookie（`tulips_session`）によるログイン状態維持。
+  2. **Firebase Firestore**: ユーザープロファイル（`users/{uid}`）の同期およびSecurity Rulesによる権限保護。
+  3. **ConoHa Express JSON DB + SSE**: `data/conoha_tulips_db.json` へのファイル永続化および `/api/events`（Server-Sent Events）による全端末即時更新通知。
+  4. **Supabase (PostgreSQL & Realtime)**: `study_records` / `regular_test_tasks` / `student_tasks` / `users` テーブルを `useSupabaseRealtime` フックで自動購読。
+  5. **オフラインフォールバック**: 通信断・オフライン時はブラウザの `localStorage` を参照・保持。
 
 ### 1.2 DDD レイヤー構造
 - **ドメイン層** (`src/domain/models/index.ts`, `src/domain/repositories/index.ts`):
@@ -58,9 +60,18 @@
 ## 3. システム全体の業務ワークフロー
 
 ### 3.1 認証・アカウントライフサイクル
-1. 未ログイン時は `LoginModal` を表示し、ロール（生徒 / 先生 / システム管理）を選択してログインする。
-2. 新規アカウント作成時は `AccountCreateModal`（設定画面）または `UserManagementView`（管理者画面）から作成する。
-3. Google アカウント連携等で仮ID（`student-001` 等）から実IDへ切り替わる場合、`/api/users/sync` および `/api/students` が学習記録・計画タスクを実IDへ自動統合し、デモ用サンプル生徒（`student-002`〜`006`）を名簿から除外する。
+1. **シングルGoogleログイン画面（`LoginModal`）**:
+   - 未ログイン時は既存見出しを維持した `LoginModal` を表示する。新規登録専用画面およびロール選択ボタン（先生・システム）は設けず、生徒向けの Google アカウント連携ボタン（`signInWithPopup`）のみを配置し、メールアドレス・パスワードの手入力を不要とする。
+2. **ログイン状態維持（Cookie セッション + Firebase Auth）**:
+   - Google 認証完了時に `POST /api/auth/session` へ認証結果を送信し、Cookie（`tulips_session`）を発行する。
+   - 再読込・再訪問時は `GET /api/auth/me` が Cookie 内のユーザーIDおよび認証状態を参照して本人アカウントのみを復元し、未指定時の `student-001` 誤上書きを防止する。ログアウト時は `POST /api/auth/logout` で Cookie を破棄し、Firebase `signOut` を実行する。
+3. **固定システムアカウント & ロール解決ルール**:
+   - 指定された固定メールアドレス（`3es.tsn@gmail.com`）で Google ログインしたアカウントは常に `system` ロールに固定され、従来通り「生徒画面」「教員画面」「システム管理画面」の3種類すべてを切り替え閲覧できる。
+   - 既存登録ユーザーはシステム管理者が設定したロール（`student` / `teacher` / `system`）・表示名・メールアドレスを UID（および初回照合時のみ `authEmail`）基準で引き継ぎ、再ログインで管理者の変更内容が上書きされないようにする。
+   - 初回ログインの個人生徒アカウントは A案として「表示名・学年・クラス・出席番号」の軽量初期確認（`profileInitialized`）を経て利用開始できる。
+4. **システム管理者によるアカウント編集（`UserManagementView`）**:
+   - システム管理アカウントはアカウント管理画面から、生徒・教員アカウントの「ロール」「メールアドレス」「表示名」「学年・クラス・出席番号・担当分掌」を編集でき、即時反映される。
+   - デモ用サンプル生徒（`student-002`〜`006`）や未記入ダミー行は名簿から除外し、複数の個人 Google アカウントが並存しても ID 統合誤爆が起きないよう保護する。
 
 ### 3.2 日常の学習記録・統計ワークフロー（生徒）
 1. **記録開始 (`RecordView`)**:
@@ -117,7 +128,7 @@
 ### 4.1 主要ドメインモデル（`src/domain/models/index.ts`）
 | モデル名 | 主な役割・主要フィールド |
 |---|---|
-| `User` | `id`, `name`, `email`, `role` (`student`/`teacher`/`system`), `grade`, `classRoom`, `studentNumber`, `weeklyGoalMinutes`, `focusSubjectId` |
+| `User` | `id`, `name`, `email`, `authEmail`, `role` (`student`/`teacher`/`system`), `grade`, `classRoom`, `studentNumber`, `avatarUrl`, `isGoogleAccount`, `profileInitialized`, `weeklyGoalMinutes`, `focusSubjectId` |
 | `Subject` | `id`, `name`, `category`, `color` |
 | `Material` | `id`, `subjectId`, `name`, `materialCategory` (`workbook`/`textbook`), `structure?: MaterialStructure` |
 | `StudyRecord` | `id`, `userId`, `subjectId`, `materialId`, `materialName`, `date` (`YYYY-MM-DD`), `durationMinutes`, `notes`, `method` (`manual`/`timer_countup`/`timer_countdown`) |
@@ -131,7 +142,7 @@
 - **定期テスト課題**: `GET|POST /api/tasks`, `PUT|DELETE /api/tasks/:id`
 - **生徒学習タスク**: `GET|POST /api/student-tasks`, `PUT|DELETE /api/student-tasks/:id`, `PATCH /api/student-tasks/:taskId/items/:itemId`
 - **学習記録**: `GET|POST /api/records`, `DELETE /api/records/:id`
-- **ユーザー・認証**: `GET /api/auth/me`, `PATCH /api/auth/profile`, `POST /api/users/sync`, `GET|POST /api/students`, `GET /api/users`, `PUT|DELETE /api/users/:id`
+- **ユーザー・認証**: `POST /api/auth/session`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/profile`, `POST /api/users/sync`, `GET|POST /api/students`, `GET /api/users`, `PUT|DELETE /api/users/:id`
 
 ---
 

@@ -5,16 +5,25 @@
 
 export type UserRole = 'student' | 'teacher' | 'system';
 
+export const FIXED_SYSTEM_ADMIN_EMAIL = '3es.tsn@gmail.com';
+
+export function isFixedSystemAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return email.trim().toLowerCase() === FIXED_SYSTEM_ADMIN_EMAIL.toLowerCase();
+}
+
 export interface User {
   id: string;
   name: string;
   email: string;
+  authEmail?: string; // Google認証時の実メールアドレス（管理者が表示用emailを変更しても識別可能にする）
   role: UserRole;
   grade?: number; // 1, 2, 3
   classRoom?: string; // "1組", "2組" など
   studentNumber?: number; // 出席番号
   avatarUrl?: string;
   isGoogleAccount?: boolean;
+  profileInitialized?: boolean; // 初回Googleログイン時のプロフィール初期確認済みフラグ
   weeklyGoalMinutes?: number; // 1週間の目標学習時間（分）
   focusSubjectId?: string; // 重視する科目ID
 }
