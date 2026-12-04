@@ -57,7 +57,7 @@ export const LoginModal: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
-                日々の学習記録の登録、タイマー計測、統計グラフ、日割り計画タスクのチェック
+                日々の学習記録、タイマー計測、統計、課題の確認
               </p>
             </div>
           </div>
@@ -115,9 +115,7 @@ export const LoginModal: React.FC = () => {
             )}
           </button>
 
-          <p className="text-[11px] text-center text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            ※ メールアドレス・パスワードを入力せず、Googleアカウントからそのままログインできます。
-          </p>
+          
         </div>
       </div>
     </div>

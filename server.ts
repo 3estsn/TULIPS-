@@ -4,6 +4,7 @@
  */
 
 import express, { Request, Response, NextFunction } from 'express';
+import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -869,6 +870,8 @@ app.post('/api/config', (req: Request, res: Response) => {
 });
 
 async function startServer() {
+  const httpServer = http.createServer(app);
+
   if (process.env.NODE_ENV === 'production') {
     // --- 本番環境静的ファイル配信 (Vite dist/) ---
     const distPath = path.join(process.cwd(), 'dist');
@@ -900,14 +903,17 @@ async function startServer() {
     // --- 開発環境 Vite ミドルウェア統合 ---
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        ws: { server: httpServer },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   }
 
   // サーバー起動
-  app.listen(PORT, HOST, () => {
+  httpServer.listen(PORT, HOST, () => {
     console.log(`[ConoHa Server] Server running on http://${HOST}:${PORT}`);
     console.log(`[ConoHa Server] Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`[ConoHa Server] Database storage: ${DB_FILE}`);

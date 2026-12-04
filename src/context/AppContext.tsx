@@ -18,6 +18,7 @@ import {
 import { services } from '../infrastructure/ServiceContainer.ts';
 import { subscribeToSupabaseRealtime, syncSupabaseConfigFromServer } from '../infrastructure/supabase.ts';
 import { useSupabaseRealtime } from '../hooks/useSupabaseRealtime.ts';
+import type { UxPreviewTarget } from '../components/preview/UxImprovementPreviewModal.tsx';
 
 export type NavTab =
   | 'home'
@@ -127,6 +128,10 @@ interface AppContextType {
   lastRecordedSubjectId: string;
   setLastRecordedSubjectId: (subjectId: string) => void;
 
+  // UX改善UIプレビュー表示状態
+  uxPreviewTarget: UxPreviewTarget | null;
+  setUxPreviewTarget: (target: UxPreviewTarget | null) => void;
+
   // タイマー状態（ページ遷移してもリセットされないグローバル保持）
   globalTimer: {
     timerType: 'countup' | 'countdown';
@@ -181,6 +186,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [materialEditorIntent, setMaterialEditorIntent] = useState<MaterialEditorIntent | null>(null);
   const [pendingRecordContext, setPendingRecordContext] = useState<PendingRecordContext | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [uxPreviewTarget, setUxPreviewTarget] = useState<UxPreviewTarget | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('preview') === 'ux') {
+        const scr = params.get('screen');
+        if (scr === 'student_scope' || scr === 'comparison' || scr === 'teacher_materials') {
+          return scr;
+        }
+        return 'teacher_materials';
+      }
+    } catch {}
+    return null;
+  });
 
   const setPendingRegularTaskForStudentPlan = React.useCallback((task: RegularTestTask | null) => {
     setPendingRegularTaskForStudentPlanState(task);
@@ -248,15 +266,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   // グローバルタイマー管理（画面遷移してもタイマーが継続動作）
-  const [timerType, setTimerType] = useState<'countup' | 'countdown'>('countup');
+  const [timerType, setTimerTypeState] = useState<'countup' | 'countdown'>('countup');
   const [timerSeconds, setTimerSeconds] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [targetMinutes, setTargetMinutes] = useState<number>(25);
+  const [targetMinutes, setTargetMinutesState] = useState<number>(25);
   const [countdownRemaining, setCountdownRemaining] = useState<number>(25 * 60);
   const [countdownFinished, setCountdownFinished] = useState<boolean>(false);
   const [timerSelectedMaterialId, setTimerSelectedMaterialId] = useState<string>('');
 
   const timerRef = React.useRef<any>(null);
+
+  const setTargetMinutes = React.useCallback((minutes: number) => {
+    const safeMinutes = Math.max(1, Math.floor(minutes));
+    setTargetMinutesState(safeMinutes);
+    setCountdownRemaining(safeMinutes * 60);
+    setCountdownFinished(false);
+  }, []);
+
+  const setTimerType = React.useCallback(
+    (nextType: 'countup' | 'countdown') => {
+      setTimerTypeState(nextType);
+      setIsRunning(false);
+      setTimerSeconds(0);
+      setCountdownRemaining(targetMinutes * 60);
+      setCountdownFinished(false);
+    },
+    [targetMinutes]
+  );
 
   useEffect(() => {
     if (isRunning) {
@@ -323,9 +359,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }),
     [
       timerType,
+      setTimerType,
       timerSeconds,
       isRunning,
       targetMinutes,
+      setTargetMinutes,
       countdownRemaining,
       countdownFinished,
       toggleTimer,
@@ -659,6 +697,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         navigateToRecordFromTask,
         lastRecordedSubjectId,
         setLastRecordedSubjectId,
+        uxPreviewTarget,
+        setUxPreviewTarget,
         globalTimer,
       }}
     >

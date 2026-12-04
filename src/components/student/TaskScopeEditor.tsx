@@ -11,6 +11,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Eye,
   FileText,
   MinusCircle,
   PlusCircle,
@@ -56,6 +57,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     accentForeground,
     addStudentTask,
     updateStudentTask,
+    setUxPreviewTarget,
   } = useApp();
 
   const isEditMode = intent.mode === 'edit' && !!intent.editingTask;
@@ -576,14 +578,24 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
           </h2>
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-          <span>閉じる</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setUxPreviewTarget('student_scope')}
+            className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>改善UIプレビュー</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap"
+          >
+            <X className="w-3.5 h-3.5" />
+            <span>閉じる</span>
+          </button>
+        </div>
       </div>
 
       {/* 教員配信課題の参照コンテキスト（教科書情報を含む全範囲案内） */}

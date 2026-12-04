@@ -20,9 +20,20 @@ import { LoginModal } from './components/auth/LoginModal.tsx';
 import { FirstLoginProfileModal } from './components/auth/FirstLoginProfileModal.tsx';
 import { SystemPortalView } from './components/system/SystemPortalView.tsx';
 import { UserManagementView } from './components/system/UserManagementView.tsx';
+import { UxImprovementPreviewModal } from './components/preview/UxImprovementPreviewModal.tsx';
 
 const AppContent: React.FC = () => {
-  const { activeTab, currentUser, isLoading } = useApp();
+  const { activeTab, currentUser, isLoading, uxPreviewTarget, setUxPreviewTarget } = useApp();
+
+  if (uxPreviewTarget) {
+    return (
+      <UxImprovementPreviewModal
+        isOpen={true}
+        initialTarget={uxPreviewTarget}
+        onClose={() => setUxPreviewTarget(null)}
+      />
+    );
+  }
 
   if (isLoading && !currentUser) {
     return (

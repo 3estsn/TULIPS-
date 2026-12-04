@@ -86,6 +86,7 @@ export const TeacherMaterialStructureEditor: React.FC<
     materialEditorIntent,
     setMaterialEditorIntent,
     setActiveTab,
+    setUxPreviewTarget,
   } = useApp();
 
   // 左レール絞り込み
@@ -673,7 +674,7 @@ export const TeacherMaterialStructureEditor: React.FC<
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {showReturnToTasksBtn && (
             <button
               type="button"
@@ -684,6 +685,14 @@ export const TeacherMaterialStructureEditor: React.FC<
               <span>課題配信へ戻る</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setUxPreviewTarget('teacher_materials')}
+            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>改善UIプレビュー</span>
+          </button>
           <button
             type="button"
             onClick={handleOpenCreateModal}

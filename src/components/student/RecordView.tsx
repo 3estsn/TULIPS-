@@ -57,10 +57,56 @@ export const RecordView: React.FC = () => {
   const [customMaterialName, setCustomMaterialName] = useState<string>('');
   const [isAddingNewMaterial, setIsAddingNewMaterial] = useState<boolean>(false);
 
-  // 手動入力フォーム
+  // 手動入力フォーム（時間は hh / mm の2欄で管理）
   const [recordDate, setRecordDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
-  const [durationMinutes, setDurationMinutes] = useState<number>(45);
+  const [durationHoursInput, setDurationHoursInput] = useState<string>('00');
+  const [durationMinutesInput, setDurationMinutesInput] = useState<string>('45');
   const [notes, setNotes] = useState<string>(() => pendingRecordContext?.suggestedNote || '');
+
+  const parsedHours = Math.min(24, Math.max(0, parseInt(durationHoursInput || '0', 10) || 0));
+  const parsedMinutes = Math.max(0, parseInt(durationMinutesInput || '0', 10) || 0);
+  const durationMinutes = Math.min(24 * 60, parsedHours * 60 + parsedMinutes);
+
+  const applyDurationMinutes = (totalMins: number) => {
+    const clamped = Math.min(24 * 60, Math.max(0, Math.floor(totalMins)));
+    const h = Math.floor(clamped / 60);
+    const m = clamped % 60;
+    setDurationHoursInput(String(h).padStart(2, '0'));
+    setDurationMinutesInput(String(m).padStart(2, '0'));
+  };
+
+  const handleHoursChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    if (digits === '') {
+      setDurationHoursInput('');
+      return;
+    }
+    const num = Math.min(24, parseInt(digits, 10));
+    setDurationHoursInput(num === 24 ? '24' : digits);
+    if (num === 24) {
+      setDurationMinutesInput('00');
+    }
+  };
+
+  const handleMinutesChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    if (digits === '') {
+      setDurationMinutesInput('');
+      return;
+    }
+    if (parsedHours >= 24) {
+      setDurationMinutesInput('00');
+      return;
+    }
+    setDurationMinutesInput(digits);
+  };
+
+  const normalizeDurationInputs = () => {
+    const h = Math.min(24, Math.max(0, parseInt(durationHoursInput || '0', 10) || 0));
+    const m = Math.max(0, parseInt(durationMinutesInput || '0', 10) || 0);
+    const total = Math.min(24 * 60, h * 60 + m);
+    applyDurationMinutes(total);
+  };
   const [sourceTaskTitle, setSourceTaskTitle] = useState<string>(
     () => pendingRecordContext?.sourceTaskTitle || ''
   );
@@ -435,35 +481,85 @@ export const RecordView: React.FC = () => {
       {/* 手動入力モードのUI */}
       {inputMode === 'manual' && (
         <form onSubmit={handleManualSubmit} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 shadow-xs space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2 gap-4 items-start">
             {/* 日付選択 */}
-            <div>
-              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
+            <div className="min-w-0">
+              <label
+                htmlFor="record-study-date"
+                className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5"
+              >
                 学習した日付
               </label>
               <input
+                id="record-study-date"
                 type="date"
                 value={recordDate}
                 onChange={(e) => setRecordDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums focus:outline-hidden"
+                className="block w-full min-w-0 max-w-full box-border h-[42px] px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums focus:outline-hidden focus:border-zinc-500 dark:focus:border-zinc-400"
               />
             </div>
 
-            {/* 学習時間入力 */}
-            <div>
+            {/* 学習時間入力（hh / mm 分割） */}
+            <div className="min-w-0">
               <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
-                学習時間（分）
+                学習時間（hh : mm）
               </label>
-              <input
-                type="number"
-                min="1"
-                max="720"
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Math.max(1, parseInt(e.target.value) || 0))}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums focus:outline-hidden"
-              />
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 block tabular-nums">
-                表示: {formatMinutes(durationMinutes)}
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex-1 min-w-0 h-[42px] flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
+                  <input
+                    id="record-duration-hours"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    placeholder="00"
+                    aria-label="学習時間（時間・hh）"
+                    value={durationHoursInput}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => handleHoursChange(e.target.value)}
+                    onBlur={normalizeDurationInputs}
+                    className="w-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
+                  />
+                  <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none">
+                    hh
+                  </span>
+                </div>
+                <span
+                  className="text-sm font-bold text-zinc-400 dark:text-zinc-500 shrink-0 select-none"
+                  aria-hidden="true"
+                >
+                  :
+                </span>
+                <div className="flex-1 min-w-0 h-[42px] flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
+                  <input
+                    id="record-duration-minutes"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    maxLength={2}
+                    placeholder="00"
+                    aria-label="学習時間（分・mm）"
+                    value={durationMinutesInput}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onChange={(e) => handleMinutesChange(e.target.value)}
+                    onBlur={normalizeDurationInputs}
+                    className="w-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
+                  />
+                  <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none">
+                    mm
+                  </span>
+                </div>
+              </div>
+              <span
+                className={`text-xs mt-1.5 block tabular-nums ${
+                  durationMinutes > 0
+                    ? 'text-zinc-500 dark:text-zinc-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {durationMinutes > 0
+                  ? `表示: ${formatMinutes(durationMinutes)}（計 ${durationMinutes}分）`
+                  : '1分以上を入力してください'}
               </span>
             </div>
           </div>
@@ -478,7 +574,7 @@ export const RecordView: React.FC = () => {
                 <button
                   key={mins}
                   type="button"
-                  onClick={() => setDurationMinutes(mins)}
+                  onClick={() => applyDurationMinutes(mins)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer ${
                     durationMinutes === mins
                       ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
@@ -526,13 +622,12 @@ export const RecordView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  if (!isRunning) {
+                  if (!isRunning && timerType !== 'countup') {
                     setTimerType('countup');
-                    resetTimer();
                   }
                 }}
                 disabled={isRunning}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed ${
                   timerType === 'countup'
                     ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
                     : 'text-zinc-500 dark:text-zinc-400'
@@ -543,13 +638,12 @@ export const RecordView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  if (!isRunning) {
+                  if (!isRunning && timerType !== 'countdown') {
                     setTimerType('countdown');
-                    resetTimer();
                   }
                 }}
                 disabled={isRunning}
-                className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed ${
                   timerType === 'countdown'
                     ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
                     : 'text-zinc-500 dark:text-zinc-400'
@@ -560,9 +654,16 @@ export const RecordView: React.FC = () => {
             </div>
           </div>
 
-          {/* カウントダウン用 目標分数プリセット */}
-          {timerType === 'countdown' && !isRunning && (
-            <div>
+          {/* 目標分数プリセット領域（同一グリッドセルに重ね、カウントアップ/ダウン切替・計測中も高さを完全一致） */}
+          <div className="grid">
+            <div
+              className={`col-start-1 row-start-1 flex flex-col items-center justify-center transition-opacity duration-150 ${
+                timerType === 'countdown' && !isRunning
+                  ? 'opacity-100'
+                  : 'opacity-0 invisible pointer-events-none select-none'
+              }`}
+              aria-hidden={!(timerType === 'countdown' && !isRunning)}
+            >
               <label className="block text-center text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-2">
                 タイマー時間を選択（高校1コマ: 45〜50分 / ポモドーロ: 25分）
               </label>
@@ -571,11 +672,12 @@ export const RecordView: React.FC = () => {
                   <button
                     key={mins}
                     type="button"
+                    tabIndex={timerType === 'countdown' && !isRunning ? 0 : -1}
                     onClick={() => setTargetMinutes(mins)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
                       targetMinutes === mins
                         ? 'shadow-xs'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
+                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
                     }`}
                     style={{
                       backgroundColor: targetMinutes === mins ? accentColor : undefined,
@@ -587,16 +689,26 @@ export const RecordView: React.FC = () => {
                 ))}
               </div>
             </div>
-          )}
+
+            {!(timerType === 'countdown' && !isRunning) && (
+              <div className="col-start-1 row-start-1 flex items-center justify-center text-center px-2">
+                <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                  {timerType === 'countup'
+                    ? '開始ボタンを押すと 00:00 から経過時間を計測します'
+                    : `目標 ${targetMinutes}分 のカウントダウンを計測中です`}
+                </p>
+              </div>
+            )}
+          </div>
 
           {/* タイマー大文字デジタル表示 */}
           <div className="text-center py-6">
-            <div className="font-mono tabular-nums text-5xl sm:text-7xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <div className="font-mono tabular-nums whitespace-nowrap text-[2.75rem] sm:text-7xl leading-none font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
               {timerType === 'countup'
                 ? formatTimerSeconds(timerSeconds)
                 : formatTimerSeconds(countdownRemaining)}
             </div>
-            <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mt-2 tabular-nums">
+            <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mt-3 tabular-nums">
               {timerType === 'countup'
                 ? isRunning
                   ? '計測中...'
@@ -605,7 +717,7 @@ export const RecordView: React.FC = () => {
                 ? '時間到達！学習完了です。'
                 : isRunning
                 ? `目標: ${targetMinutes}分`
-                : '目標時間を設定して開始'}
+                : `目標: ${targetMinutes}分（開始でカウントダウン）`}
             </div>
           </div>
 
