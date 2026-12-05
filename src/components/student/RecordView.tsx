@@ -18,6 +18,7 @@ import {
   AlertCircle,
   CalendarCheck,
   ArrowRight,
+  Trash2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { Material, StudyMethod, calculateTaskPace } from '../../domain/models/index.ts';
@@ -37,6 +38,8 @@ export const RecordView: React.FC = () => {
     accentColor,
     accentForeground,
     refreshData,
+    addMaterial,
+    deleteMaterial,
     lastRecordedSubjectId,
     setLastRecordedSubjectId,
     pendingRecordContext,
@@ -56,6 +59,12 @@ export const RecordView: React.FC = () => {
   );
   const [customMaterialName, setCustomMaterialName] = useState<string>('');
   const [isAddingNewMaterial, setIsAddingNewMaterial] = useState<boolean>(false);
+  const [isMutatingMaterial, setIsMutatingMaterial] = useState<boolean>(false);
+  const [confirmDeleteMaterialId, setConfirmDeleteMaterialId] = useState<string | null>(null);
+  const [materialErrorMsg, setMaterialErrorMsg] = useState<string>('');
+  const [materialFeedbackMsg, setMaterialFeedbackMsg] = useState<string>('');
+  const newMaterialInputRef = useRef<HTMLInputElement | null>(null);
+  const materialFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // 手動入力フォーム（時間は hh / mm の2欄で管理）
   const [recordDate, setRecordDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
@@ -166,23 +175,115 @@ export const RecordView: React.FC = () => {
     }
   }, [selectedSubjectId, materials, selectedMaterialId]);
 
+  // 教材追加フォーム表示時に自動フォーカス
+  useEffect(() => {
+    if (isAddingNewMaterial) {
+      newMaterialInputRef.current?.focus();
+    }
+  }, [isAddingNewMaterial]);
+
+  // フィードバック用タイマーのクリーンアップ
+  useEffect(() => {
+    return () => {
+      if (materialFeedbackTimerRef.current) {
+        clearTimeout(materialFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showMaterialFeedback = (msg: string) => {
+    setMaterialFeedbackMsg(msg);
+    if (materialFeedbackTimerRef.current) {
+      clearTimeout(materialFeedbackTimerRef.current);
+    }
+    materialFeedbackTimerRef.current = setTimeout(() => {
+      setMaterialFeedbackMsg('');
+    }, 3500);
+  };
+
   // 新規教材追加処理
   const handleAddNewMaterial = async () => {
-    if (!customMaterialName.trim()) return;
+    const trimmed = customMaterialName.trim();
+    if (!trimmed) {
+      setMaterialErrorMsg('教材名を入力してください。');
+      newMaterialInputRef.current?.focus();
+      return;
+    }
+    if (isMutatingMaterial) return;
+
+    const targetSubjectId = subjects.some((s) => s.id === selectedSubjectId)
+      ? selectedSubjectId
+      : subjects[0]?.id || 'math';
+
+    const duplicate = materials.find(
+      (m) => m.subjectId === targetSubjectId && m.name.trim() === trimmed
+    );
+    if (duplicate) {
+      setMaterialErrorMsg('同じ名前の教材がすでに登録されています。');
+      return;
+    }
+
+    setMaterialErrorMsg('');
+    setIsMutatingMaterial(true);
     try {
-      const created = await services.materialRepository.addMaterial({
-        name: customMaterialName.trim(),
-        subjectId: selectedSubjectId,
+      const created = await addMaterial({
+        name: trimmed,
+        subjectId: targetSubjectId,
         isDefault: false,
         materialCategory: 'workbook',
       });
       pendingMaterialOverrideRef.current = created.id;
-      await refreshData();
+      if (targetSubjectId !== selectedSubjectId) {
+        setSelectedSubjectId(targetSubjectId);
+      }
       setSelectedMaterialId(created.id);
       setCustomMaterialName('');
       setIsAddingNewMaterial(false);
+      setConfirmDeleteMaterialId(null);
+      showMaterialFeedback(`「${created.name}」を追加しました。`);
     } catch (e) {
-      console.error(e);
+      console.error('Failed to add material:', e);
+      setMaterialErrorMsg(
+        e instanceof Error && e.message
+          ? e.message
+          : '教材の追加に失敗しました。再度お試しください。'
+      );
+    } finally {
+      setIsMutatingMaterial(false);
+    }
+  };
+
+  // 選択中教材の削除処理（インライン2段階確認後に実行）
+  const handleDeleteSelectedMaterial = async () => {
+    if (!confirmDeleteMaterialId || isMutatingMaterial) return;
+    const target = materials.find((m) => m.id === confirmDeleteMaterialId);
+    if (!target) {
+      setConfirmDeleteMaterialId(null);
+      return;
+    }
+
+    setMaterialErrorMsg('');
+    setIsMutatingMaterial(true);
+    try {
+      const ok = await deleteMaterial(target.id);
+      if (!ok) {
+        setMaterialErrorMsg('教材の削除に失敗しました。再度お試しください。');
+        return;
+      }
+      if (pendingMaterialOverrideRef.current === target.id) {
+        pendingMaterialOverrideRef.current = null;
+      }
+      const remaining = materials.filter(
+        (m) => m.subjectId === selectedSubjectId && m.id !== target.id
+      );
+      setSelectedMaterialId(remaining.length > 0 ? remaining[0].id : '');
+      setConfirmDeleteMaterialId(null);
+      showMaterialFeedback(`「${target.name}」を削除しました。`);
+    } catch (e) {
+      console.error('Failed to delete material:', e);
+      setMaterialErrorMsg('教材の削除に失敗しました。再度お試しください。');
+    } finally {
+      setIsMutatingMaterial(false);
     }
   };
 
@@ -268,6 +369,7 @@ export const RecordView: React.FC = () => {
   };
 
   const filteredMaterials = materials.filter((m) => m.subjectId === selectedSubjectId);
+  const selectedMaterial = filteredMaterials.find((m) => m.id === selectedMaterialId) || null;
 
   // 選択中の教材または教科に紐づくアクティブな学習タスク
   const matchingActiveTasks = studentTasks
@@ -374,7 +476,11 @@ export const RecordView: React.FC = () => {
                 <button
                   key={sub.id}
                   type="button"
-                  onClick={() => setSelectedSubjectId(sub.id)}
+                  onClick={() => {
+                    setSelectedSubjectId(sub.id);
+                    setConfirmDeleteMaterialId(null);
+                    setMaterialErrorMsg('');
+                  }}
                   className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                     isSelected
                       ? 'shadow-xs'
@@ -392,16 +498,20 @@ export const RecordView: React.FC = () => {
           </div>
         </div>
 
-        {/* 教材選択ドロップダウン & 追加 */}
+        {/* 教材選択ドロップダウン & 追加・削除 */}
         <div>
-          <div className="flex items-center justify-between mb-1.5">
+          <div className="flex items-center justify-between mb-1.5 gap-2">
             <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
               使用教材
             </label>
             <button
               type="button"
-              onClick={() => setIsAddingNewMaterial(!isAddingNewMaterial)}
-              className="text-xs font-semibold hover:underline flex items-center space-x-1 cursor-pointer"
+              onClick={() => {
+                setIsAddingNewMaterial((prev) => !prev);
+                setConfirmDeleteMaterialId(null);
+                setMaterialErrorMsg('');
+              }}
+              className="text-xs font-semibold hover:underline flex items-center space-x-1 cursor-pointer shrink-0"
               style={{ color: accentColor }}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -410,39 +520,121 @@ export const RecordView: React.FC = () => {
           </div>
 
           {!isAddingNewMaterial ? (
-            <select
-              value={selectedMaterialId}
-              onChange={(e) => setSelectedMaterialId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium focus:outline-hidden focus:ring-2"
-              style={{ outlineColor: accentColor }}
-            >
-              {filteredMaterials.map((mat) => (
-                <option key={mat.id} value={mat.id}>
-                  {mat.name}
-                </option>
-              ))}
-              {filteredMaterials.length === 0 && (
-                <option value="">（登録された教材がありません。「新しい教材を追加」から登録してください）</option>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <select
+                  value={selectedMaterialId}
+                  onChange={(e) => {
+                    setSelectedMaterialId(e.target.value);
+                    setConfirmDeleteMaterialId(null);
+                    setMaterialErrorMsg('');
+                  }}
+                  className="flex-1 min-w-0 h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium focus:outline-hidden focus:border-zinc-500 dark:focus:border-zinc-400"
+                >
+                  {filteredMaterials.map((mat) => (
+                    <option key={mat.id} value={mat.id}>
+                      {mat.name}
+                    </option>
+                  ))}
+                  {filteredMaterials.length === 0 && (
+                    <option value="">（登録された教材がありません。「新しい教材を追加」から登録してください）</option>
+                  )}
+                </select>
+                {selectedMaterial && (
+                  <button
+                    type="button"
+                    disabled={isMutatingMaterial}
+                    onClick={() => {
+                      setMaterialErrorMsg('');
+                      setConfirmDeleteMaterialId((prev) =>
+                        prev === selectedMaterial.id ? null : selectedMaterial.id
+                      );
+                    }}
+                    aria-label="選択中の教材を削除"
+                    title="選択中の教材を削除"
+                    className={`h-[44px] px-3 rounded-xl border shrink-0 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 ${
+                      confirmDeleteMaterialId === selectedMaterial.id
+                        ? 'border-rose-400 bg-rose-50 text-rose-600 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-400'
+                        : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:text-rose-400 dark:hover:border-rose-800 dark:hover:bg-rose-950/40'
+                    }`}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              {confirmDeleteMaterialId === selectedMaterialId && selectedMaterial && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-rose-800 dark:text-rose-200 min-w-0 break-all">
+                    「{selectedMaterial.name}」を削除しますか？
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isMutatingMaterial}
+                      onClick={() => setConfirmDeleteMaterialId(null)}
+                      className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isMutatingMaterial}
+                      onClick={handleDeleteSelectedMaterial}
+                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer disabled:opacity-50"
+                    >
+                      {isMutatingMaterial ? '削除中...' : '削除確定'}
+                    </button>
+                  </div>
+                </div>
               )}
-            </select>
+            </div>
           ) : (
-            <div className="flex gap-2">
+            <div className="flex gap-2 min-w-0">
               <input
+                ref={newMaterialInputRef}
                 type="text"
                 placeholder="例: Focus Gold 数学II+B、古文単語帳など"
                 value={customMaterialName}
-                onChange={(e) => setCustomMaterialName(e.target.value)}
-                className="flex-1 px-3.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden focus:ring-2"
+                onChange={(e) => {
+                  setCustomMaterialName(e.target.value);
+                  if (materialErrorMsg) setMaterialErrorMsg('');
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleAddNewMaterial();
+                  } else if (e.key === 'Escape') {
+                    setIsAddingNewMaterial(false);
+                    setMaterialErrorMsg('');
+                  }
+                }}
+                disabled={isMutatingMaterial}
+                className="flex-1 min-w-0 h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden focus:border-zinc-500 dark:focus:border-zinc-400 disabled:opacity-60"
               />
               <button
                 type="button"
                 onClick={handleAddNewMaterial}
-                className="px-4 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer"
+                disabled={isMutatingMaterial || !customMaterialName.trim()}
+                className="h-[44px] px-4 rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed"
                 style={{ backgroundColor: accentColor, color: accentForeground }}
               >
-                登録
+                {isMutatingMaterial ? '登録中...' : '登録'}
               </button>
             </div>
+          )}
+
+          {materialErrorMsg && (
+            <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-1">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{materialErrorMsg}</span>
+            </p>
+          )}
+          {materialFeedbackMsg && !materialErrorMsg && (
+            <p className="mt-1.5 text-xs text-emerald-700 dark:text-emerald-400 flex items-center gap-1">
+              <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{materialFeedbackMsg}</span>
+            </p>
           )}
         </div>
       </div>
@@ -483,26 +675,28 @@ export const RecordView: React.FC = () => {
             <div className="min-w-0">
               <label
                 htmlFor="record-study-date"
-                className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5"
+                className="block text-xs leading-4 font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5 whitespace-nowrap"
               >
                 学習した日付
               </label>
-              <input
-                id="record-study-date"
-                type="date"
-                value={recordDate}
-                onChange={(e) => setRecordDate(e.target.value)}
-                className="block w-full min-w-0 max-w-full box-border h-[42px] px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums focus:outline-hidden focus:border-zinc-500 dark:focus:border-zinc-400"
-              />
+              <div className="relative h-[44px] min-h-[44px] box-border flex items-center justify-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400">
+                <input
+                  id="record-study-date"
+                  type="date"
+                  value={recordDate}
+                  onChange={(e) => setRecordDate(e.target.value)}
+                  className="block w-full h-full min-w-0 max-w-full box-border px-7 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums text-center focus:outline-hidden dark:[color-scheme:dark] [&::-webkit-date-and-time-value]:text-center [&::-webkit-date-and-time-value]:m-auto [&::-webkit-datetime-edit]:w-full [&::-webkit-datetime-edit]:text-center [&::-webkit-datetime-edit-fields-wrapper]:inline-flex [&::-webkit-datetime-edit-fields-wrapper]:justify-center [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-2.5 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                />
+              </div>
             </div>
 
-            {/* 学習時間入力（hh / mm 分割） */}
+            {/* 学習時間入力（h / m 分割） */}
             <div className="min-w-0">
-              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
-                学習時間（hh : mm）
+              <label className="block text-xs leading-4 font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5 whitespace-nowrap">
+                学習時間（h : m）
               </label>
               <div className="flex items-center gap-2 min-w-0">
-                <div className="flex-1 min-w-0 h-[42px] flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
+                <div className="flex-1 min-w-0 h-[44px] min-h-[44px] box-border flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
                   <input
                     id="record-duration-hours"
                     type="text"
@@ -510,12 +704,12 @@ export const RecordView: React.FC = () => {
                     pattern="[0-9]*"
                     maxLength={2}
                     placeholder="00"
-                    aria-label="学習時間（時間・hh）"
+                    aria-label="学習時間（時間・h）"
                     value={durationHoursInput}
                     onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) => handleHoursChange(e.target.value)}
                     onBlur={normalizeDurationInputs}
-                    className="w-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
+                    className="w-full h-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
                   />
                   <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none">
                     hh
@@ -527,7 +721,7 @@ export const RecordView: React.FC = () => {
                 >
                   :
                 </span>
-                <div className="flex-1 min-w-0 h-[42px] flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
+                <div className="flex-1 min-w-0 h-[44px] min-h-[44px] box-border flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
                   <input
                     id="record-duration-minutes"
                     type="text"
@@ -535,29 +729,23 @@ export const RecordView: React.FC = () => {
                     pattern="[0-9]*"
                     maxLength={2}
                     placeholder="00"
-                    aria-label="学習時間（分・mm）"
+                    aria-label="学習時間（分・m）"
                     value={durationMinutesInput}
                     onFocus={(e) => e.currentTarget.select()}
                     onChange={(e) => handleMinutesChange(e.target.value)}
                     onBlur={normalizeDurationInputs}
-                    className="w-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
+                    className="w-full h-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
                   />
                   <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none">
                     mm
                   </span>
                 </div>
               </div>
-              <span
-                className={`text-xs mt-1.5 block tabular-nums ${
-                  durationMinutes > 0
-                    ? 'text-zinc-500 dark:text-zinc-400'
-                    : 'text-amber-600 dark:text-amber-400'
-                }`}
-              >
-                {durationMinutes > 0
-                  ? `表示: ${formatMinutes(durationMinutes)}（計 ${durationMinutes}分）`
-                  : '1分以上を入力してください'}
-              </span>
+              {durationMinutes <= 0 && (
+                <span className="text-xs mt-1.5 block text-amber-600 dark:text-amber-400">
+                  1分以上を入力してください
+                </span>
+              )}
             </div>
           </div>
 

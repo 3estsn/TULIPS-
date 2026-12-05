@@ -583,6 +583,20 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
     return this.fallback.getSubjects();
   }
 
+  private hasSeededMaterials(): boolean {
+    try {
+      return localStorage.getItem('tulips_materials_seeded') === '1';
+    } catch {
+      return false;
+    }
+  }
+
+  private markMaterialsSeeded(): void {
+    try {
+      localStorage.setItem('tulips_materials_seeded', '1');
+    } catch {}
+  }
+
   async getMaterials(subjectId?: string): Promise<Material[]> {
     const client = getSupabaseClient();
     if (!client) return this.fallback.getMaterials(subjectId);
@@ -592,9 +606,15 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       if (subjectId) q = q.eq('subject_id', subjectId);
 
       const { data, error } = await q;
-      if (!error && data && data.length > 0) {
-        return data.map(toMaterial);
-      } else if (client) {
+      if (!error && Array.isArray(data)) {
+        if (data.length > 0) {
+          this.markMaterialsSeeded();
+          return data.map(toMaterial);
+        }
+        if (subjectId || this.hasSeededMaterials()) {
+          return [];
+        }
+        // 初回のみ初期シード投入（エラー時や削除後には再投入しない）
         for (const m of INITIAL_MATERIALS) {
           try {
             await client.from('materials').upsert({
@@ -606,9 +626,11 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
             });
           } catch {}
         }
-        return subjectId
-          ? INITIAL_MATERIALS.filter((m) => m.subjectId === subjectId)
-          : [...INITIAL_MATERIALS];
+        this.markMaterialsSeeded();
+        return [...INITIAL_MATERIALS];
+      }
+      if (error) {
+        console.warn('[Supabase] getMaterials error:', error.message);
       }
     } catch (err) {
       console.warn('[Supabase] getMaterials error:', err);
@@ -620,30 +642,62 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
     const id =
       (material as Partial<Material>).id ||
       `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    const resolvedCategory = material.materialCategory || material.structure?.materialCategory;
     const structureWithCategory = {
       ...(material.structure || { chapters: [] }),
-      materialCategory: material.materialCategory || material.structure?.materialCategory,
+      ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
     };
-    const created: Material = { ...material, id, structure: structureWithCategory };
+    const created: Material = {
+      ...material,
+      id,
+      ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
+      structure: structureWithCategory,
+    };
 
+    let supabaseSaved = false;
+    let supabasePostgrestError: string | null = null;
     const client = getSupabaseClient();
     if (client) {
       try {
-        await client.from('materials').insert({
-          id,
-          subject_id: material.subjectId,
-          name: material.name,
-          is_default: material.isDefault ?? false,
-          structure: structureWithCategory,
-        });
+        const { error } = await client.from('materials').upsert(
+          {
+            id,
+            subject_id: material.subjectId,
+            name: material.name,
+            is_default: material.isDefault ?? false,
+            structure: structureWithCategory,
+          },
+          { onConflict: 'id' }
+        );
+        if (error) {
+          console.warn('[Supabase] addMaterial error:', error.message);
+          if (error.code) {
+            supabasePostgrestError = error.message;
+          }
+        } else {
+          supabaseSaved = true;
+          this.markMaterialsSeeded();
+        }
       } catch (err) {
         console.warn('[Supabase] addMaterial error:', err);
       }
     }
 
+    if (supabasePostgrestError) {
+      throw new Error(`教材の保存に失敗しました: ${supabasePostgrestError}`);
+    }
+
+    let fallbackSaved = false;
     try {
       await this.fallback.addMaterial(created);
-    } catch {}
+      fallbackSaved = true;
+    } catch (err) {
+      console.warn('[Fallback] addMaterial error:', err);
+    }
+
+    if (!supabaseSaved && !fallbackSaved) {
+      throw new Error('教材の保存に失敗しました。通信状況をご確認ください。');
+    }
     return created;
   }
 
@@ -665,7 +719,10 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
         if (updates.isDefault !== undefined) payload.is_default = updates.isDefault;
         if (mergedStructure !== undefined) payload.structure = mergedStructure;
 
-        await client.from('materials').update(payload).eq('id', id);
+        const { error } = await client.from('materials').update(payload).eq('id', id);
+        if (error) {
+          console.warn('[Supabase] updateMaterial error:', error.message);
+        }
       } catch (err) {
         console.warn('[Supabase] updateMaterial error:', err);
       }
@@ -682,15 +739,32 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
   }
 
   async deleteMaterial(id: string): Promise<boolean> {
+    let deletedInSupabase = false;
     const client = getSupabaseClient();
     if (client) {
       try {
-        await client.from('materials').delete().eq('id', id);
+        const { error } = await client.from('materials').delete().eq('id', id);
+        if (error) {
+          console.warn('[Supabase] deleteMaterial error:', error.message);
+          if (error.code) {
+            return false;
+          }
+        } else {
+          deletedInSupabase = true;
+        }
       } catch (err) {
         console.warn('[Supabase] deleteMaterial error:', err);
       }
     }
-    return this.fallback.deleteMaterial(id);
+
+    let deletedInFallback = false;
+    try {
+      deletedInFallback = await this.fallback.deleteMaterial(id);
+    } catch (err) {
+      console.warn('[Fallback] deleteMaterial error:', err);
+    }
+
+    return deletedInSupabase || deletedInFallback;
   }
 }
 

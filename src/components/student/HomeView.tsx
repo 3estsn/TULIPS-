@@ -14,7 +14,6 @@ import {
   Target,
   Bookmark,
   Calendar,
-  Layers,
   Edit2,
   Check,
   CalendarCheck,
@@ -163,8 +162,8 @@ export const HomeView: React.FC = () => {
         </div>
       </div>
 
-      {/* ホーム主要指標カード（今週の合計、1週間の目標進捗円グラフ、今日、累計、連続日数） */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      {/* ホーム主要指標カード（今週の合計、1週間の目標進捗円グラフ、今日、連続日数） */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {/* 1: 今週の学習時間合計 */}
         <div className="col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-semibold">
@@ -179,30 +178,29 @@ export const HomeView: React.FC = () => {
           </div>
         </div>
 
-        {/* 2: 1週間の目標学習時間 & 円グラフ進捗率（カードタップで編集モーダルを開く、一行で表示） */}
+        {/* 2: 1週間の目標学習時間 & 円グラフ進捗率（カードタップで編集モーダルを開く） */}
         <div
           onClick={() => {
             setGoalHoursInput(Math.round(weeklyGoalMinutes / 60));
             setIsEditingGoal(true);
           }}
-          className="col-span-2 sm:col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex items-center justify-between cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 transition-all select-none group"
+          className="col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex items-center justify-between gap-2 cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 transition-all select-none group"
           title="タップして目標時間を編集"
         >
-          <div className="flex-1 pr-2 min-w-0">
+          <div className="flex-1 min-w-0">
             <div className="flex items-center space-x-1 text-zinc-500 dark:text-zinc-400 text-xs font-semibold whitespace-nowrap">
               <Target className="w-3.5 h-3.5 text-rose-500 shrink-0" />
               <span>週間目標</span>
-              <span className="text-[10px] text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-200 ml-1">
+              <span className="hidden sm:inline text-[10px] text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-200 ml-1">
                 (タップで編集)
               </span>
             </div>
 
             <div className="mt-1">
-              {/* 一行で目標時間と残り時間を表示 */}
-              <div className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap truncate tabular-nums">
+              <div className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 leading-tight sm:whitespace-nowrap sm:truncate tabular-nums">
                 <span>{formatMinutes(weeklyGoalMinutes)}</span>
-                <span className="text-xs font-normal text-zinc-400 ml-1.5">
-                  / 残り{formatMinutes(Math.max(0, weeklyGoalMinutes - thisWeekTotalMinutes))}
+                <span className="block sm:inline text-[10px] sm:text-xs font-normal text-zinc-400 sm:ml-1.5">
+                  <span className="hidden sm:inline">/ </span>残り{formatMinutes(Math.max(0, weeklyGoalMinutes - thisWeekTotalMinutes))}
                 </span>
               </div>
               <div className="text-[10px] text-zinc-400 mt-0.5 whitespace-nowrap truncate">
@@ -212,8 +210,8 @@ export const HomeView: React.FC = () => {
           </div>
 
           {/* 円グラフ（SVG ドーナツプログレス） */}
-          <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
-            <svg className="w-16 h-16 transform -rotate-90" viewBox="0 0 64 64">
+          <div className="relative w-12 h-12 sm:w-16 sm:h-16 shrink-0 flex items-center justify-center">
+            <svg className="w-12 h-12 sm:w-16 sm:h-16 transform -rotate-90" viewBox="0 0 64 64">
               {/* 背景トラック円 */}
               <circle
                 cx="32"
@@ -259,21 +257,7 @@ export const HomeView: React.FC = () => {
           </div>
         </div>
 
-        {/* 4: 累計学習時間（要件指定追加） */}
-        <div className="col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-semibold">
-            <span>累計学習時間</span>
-            <Layers className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-          </div>
-          <div className="mt-2">
-            <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight tabular-nums">
-              {formatMinutes(stats?.cumulative?.totalMinutes || 0)}
-            </div>
-            <div className="text-[11px] text-zinc-400 mt-0.5">全記録期間の総合計</div>
-          </div>
-        </div>
-
-        {/* 5: 連続記録日数 */}
+        {/* 4: 連続記録日数 */}
         <div className="col-span-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 dark:text-zinc-400 text-xs font-semibold">
             <span>連続記録日数</span>

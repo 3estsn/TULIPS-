@@ -417,9 +417,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAccentColorState(newColor);
   };
 
+  const refreshSeqRef = React.useRef<number>(0);
+
   const refreshData = React.useCallback(async () => {
+    const seq = ++refreshSeqRef.current;
     try {
       const user = await services.authRepository.getCurrentUser();
+      if (seq !== refreshSeqRef.current) return;
       setCurrentUser(user);
 
       if (user) {
@@ -436,6 +440,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           services.studentTaskRepository.getTasksByUser(studentId),
           isStaff ? services.studentTaskRepository.getAllTasks() : Promise.resolve([]),
         ]);
+        if (seq !== refreshSeqRef.current) return;
 
         setStats(statsData);
         setTasks(tasksData);
@@ -579,7 +584,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     materialData: Omit<Material, 'id'>
   ): Promise<Material> => {
     const created = await services.materialRepository.addMaterial(materialData);
-    setMaterials((prev) => [...prev, created]);
+    refreshSeqRef.current += 1;
+    setMaterials((prev) => (prev.some((m) => m.id === created.id) ? prev : [...prev, created]));
     return created;
   };
 
@@ -588,6 +594,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     updates: Partial<Omit<Material, 'id'>>
   ): Promise<Material> => {
     const updated = await services.materialRepository.updateMaterial(id, updates);
+    refreshSeqRef.current += 1;
     setMaterials((prev) => prev.map((m) => (m.id === id ? updated : m)));
     return updated;
   };
@@ -595,6 +602,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteMaterial = async (id: string): Promise<boolean> => {
     const ok = await services.materialRepository.deleteMaterial(id);
     if (ok) {
+      refreshSeqRef.current += 1;
       setMaterials((prev) => prev.filter((m) => m.id !== id));
     }
     return ok;
