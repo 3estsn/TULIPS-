@@ -106,6 +106,28 @@ export function isPracticeMaterial(material?: Partial<Material> | null): boolean
   return getMaterialCategory(material) === 'workbook';
 }
 
+export const USER_CATEGORY_COLOR_PALETTE = [
+  '#22c55e', // グリーン（参考画像のデフォルト風）
+  '#3b82f6', // ブルー
+  '#f59e0b', // アンバー
+  '#ef4444', // レッド
+  '#8b5cf6', // パープル
+  '#06b6d4', // シアン
+  '#ec4899', // ピンク
+  '#64748b', // スレート
+] as const;
+
+export interface UserMaterialCategory {
+  id: string;
+  userId: string;
+  name: string;
+  color: string; // #RRGGBB
+  sortOrder: number;
+  materialIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type StudyMethod = 'manual' | 'timer_countup' | 'timer_countdown';
 
 export interface StudyRecord {

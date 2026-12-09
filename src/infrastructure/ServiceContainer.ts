@@ -9,6 +9,7 @@ import {
   IStudentTaskRepository,
   IStudyRecordRepository,
   ITaskRepository,
+  IUserMaterialCategoryRepository,
 } from '../domain/repositories/index.ts';
 import {
   SupabaseAuthRepository,
@@ -17,6 +18,7 @@ import {
   SupabaseStudyRecordRepository,
   SupabaseTaskRepository,
 } from './repositories/SupabaseRepositories.ts';
+import { FirestoreUserMaterialCategoryRepository } from './repositories/UserMaterialCategoryRepository.ts';
 
 /**
  * ServiceContainer (DDD Dependency Injection Container)
@@ -31,6 +33,7 @@ export class ServiceContainer {
   public taskRepository: ITaskRepository;
   public studentTaskRepository: IStudentTaskRepository;
   public materialRepository: IMaterialRepository;
+  public userMaterialCategoryRepository: IUserMaterialCategoryRepository;
   public authRepository: IAuthRepository;
 
   private constructor() {
@@ -39,6 +42,7 @@ export class ServiceContainer {
     this.taskRepository = new SupabaseTaskRepository();
     this.studentTaskRepository = new SupabaseStudentTaskRepository();
     this.materialRepository = new SupabaseMaterialRepository();
+    this.userMaterialCategoryRepository = new FirestoreUserMaterialCategoryRepository();
     this.authRepository = new SupabaseAuthRepository();
   }
 

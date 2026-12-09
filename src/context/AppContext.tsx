@@ -12,6 +12,7 @@ import {
   Subject,
   TaskPaceInfo,
   User,
+  UserMaterialCategory,
   UserRole,
   calculateTaskPace,
 } from '../domain/models/index.ts';
@@ -106,6 +107,17 @@ interface AppContextType {
   updateMaterial: (id: string, updates: Partial<Omit<Material, 'id'>>) => Promise<Material>;
   deleteMaterial: (id: string) => Promise<boolean>;
 
+  // アカウント別ユーザー定義カテゴリ操作（複数所属対応）
+  userCategories: UserMaterialCategory[];
+  createUserCategory: (input: { name: string; color?: string; materialIds?: string[] }) => Promise<UserMaterialCategory>;
+  updateUserCategory: (
+    categoryId: string,
+    updates: Partial<Pick<UserMaterialCategory, 'name' | 'color' | 'sortOrder' | 'materialIds'>>
+  ) => Promise<UserMaterialCategory>;
+  deleteUserCategory: (categoryId: string) => Promise<boolean>;
+  setMaterialCategoriesForMaterial: (materialId: string, targetCategoryIds: string[]) => Promise<void>;
+  reorderUserCategory: (categoryId: string, direction: 'up' | 'down') => Promise<void>;
+
   // テスト課題からタスク作成・既存タスク編集の引き継ぎ状態
   pendingRegularTaskForStudentPlan: RegularTestTask | null;
   setPendingRegularTaskForStudentPlan: (task: RegularTestTask | null) => void;
@@ -179,6 +191,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [tasks, setTasks] = useState<RegularTestTask[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const [userCategories, setUserCategories] = useState<UserMaterialCategory[]>([]);
   const [studentTasks, setStudentTasks] = useState<StudentTask[]>([]);
   const [allStudentTasks, setAllStudentTasks] = useState<StudentTask[]>([]);
   const [pendingRegularTaskForStudentPlan, setPendingRegularTaskForStudentPlanState] = useState<RegularTestTask | null>(null);
@@ -429,7 +442,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (user) {
         const studentId = user.role === 'student' ? user.id : 'student-001';
         const isStaff = user.role === 'teacher' || user.role === 'system';
-        const [statsData, tasksData, subjectsData, materialsData, studentTasksData, allTasksData] = await Promise.all([
+        const [statsData, tasksData, subjectsData, materialsData, studentTasksData, allTasksData, userCategoriesData] = await Promise.all([
           services.studyRecordRepository.calculateStatistics(user.id),
           services.taskRepository.getTasks({
             grade: user.role === 'student' ? user.grade : undefined,
@@ -439,6 +452,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           services.materialRepository.getMaterials(),
           services.studentTaskRepository.getTasksByUser(studentId),
           isStaff ? services.studentTaskRepository.getAllTasks() : Promise.resolve([]),
+          services.userMaterialCategoryRepository.getCategories(user.id).catch(() => []),
         ]);
         if (seq !== refreshSeqRef.current) return;
 
@@ -446,10 +460,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setTasks(tasksData);
         setSubjects(subjectsData);
         setMaterials(materialsData);
+        setUserCategories(userCategoriesData);
         setStudentTasks(studentTasksData);
         setAllStudentTasks(isStaff ? allTasksData : studentTasksData);
       } else {
         setStats(null);
+        setUserCategories([]);
         setStudentTasks([]);
         setAllStudentTasks([]);
       }
@@ -604,8 +620,147 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (ok) {
       refreshSeqRef.current += 1;
       setMaterials((prev) => prev.filter((m) => m.id !== id));
+      if (currentUser?.id) {
+        const affected = userCategories.filter((c) => c.materialIds.includes(id));
+        if (affected.length > 0) {
+          setUserCategories((prev) =>
+            prev.map((c) =>
+              c.materialIds.includes(id)
+                ? { ...c, materialIds: c.materialIds.filter((mid) => mid !== id) }
+                : c
+            )
+          );
+          await Promise.all(
+            affected.map((c) =>
+              services.userMaterialCategoryRepository
+                .updateCategory(currentUser.id, c.id, {
+                  materialIds: c.materialIds.filter((mid) => mid !== id),
+                })
+                .catch(() => {})
+            )
+          );
+        }
+      }
     }
     return ok;
+  };
+
+  // アカウント別ユーザー定義カテゴリ操作
+  const createUserCategory = async (input: {
+    name: string;
+    color?: string;
+    materialIds?: string[];
+  }): Promise<UserMaterialCategory> => {
+    if (!currentUser?.id) {
+      throw new Error('ログインが必要です。');
+    }
+    const created = await services.userMaterialCategoryRepository.createCategory(currentUser.id, {
+      ...input,
+      sortOrder: userCategories.length,
+    });
+    refreshSeqRef.current += 1;
+    setUserCategories((prev) =>
+      [...prev, created].sort((a, b) => a.sortOrder - b.sortOrder)
+    );
+    return created;
+  };
+
+  const updateUserCategory = async (
+    categoryId: string,
+    updates: Partial<Pick<UserMaterialCategory, 'name' | 'color' | 'sortOrder' | 'materialIds'>>
+  ): Promise<UserMaterialCategory> => {
+    if (!currentUser?.id) {
+      throw new Error('ログインが必要です。');
+    }
+    const updated = await services.userMaterialCategoryRepository.updateCategory(
+      currentUser.id,
+      categoryId,
+      updates
+    );
+    refreshSeqRef.current += 1;
+    setUserCategories((prev) =>
+      prev
+        .map((c) => (c.id === categoryId ? updated : c))
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+    );
+    return updated;
+  };
+
+  const deleteUserCategory = async (categoryId: string): Promise<boolean> => {
+    if (!currentUser?.id) return false;
+    const ok = await services.userMaterialCategoryRepository.deleteCategory(
+      currentUser.id,
+      categoryId
+    );
+    if (ok) {
+      refreshSeqRef.current += 1;
+      setUserCategories((prev) => prev.filter((c) => c.id !== categoryId));
+    }
+    return ok;
+  };
+
+  const setMaterialCategoriesForMaterial = async (
+    materialId: string,
+    targetCategoryIds: string[]
+  ): Promise<void> => {
+    if (!currentUser?.id) return;
+    const targetSet = new Set(targetCategoryIds);
+    const changed = userCategories.filter((cat) => {
+      const currentlyHas = cat.materialIds.includes(materialId);
+      const shouldHave = targetSet.has(cat.id);
+      return currentlyHas !== shouldHave;
+    });
+    if (changed.length === 0) return;
+
+    const updatedList = await Promise.all(
+      changed.map((cat) => {
+        const nextIds = targetSet.has(cat.id)
+          ? [...cat.materialIds, materialId]
+          : cat.materialIds.filter((id) => id !== materialId);
+        return services.userMaterialCategoryRepository.updateCategory(
+          currentUser.id,
+          cat.id,
+          { materialIds: nextIds }
+        );
+      })
+    );
+    refreshSeqRef.current += 1;
+    const updatedMap = new Map(updatedList.map((u) => [u.id, u]));
+    setUserCategories((prev) =>
+      prev.map((c) => updatedMap.get(c.id) || c)
+    );
+  };
+
+  const reorderUserCategory = async (
+    categoryId: string,
+    direction: 'up' | 'down'
+  ): Promise<void> => {
+    if (!currentUser?.id) return;
+    const ordered = [...userCategories].sort((a, b) => a.sortOrder - b.sortOrder);
+    const idx = ordered.findIndex((c) => c.id === categoryId);
+    if (idx === -1) return;
+    const targetIdx = direction === 'up' ? idx - 1 : idx + 1;
+    if (targetIdx < 0 || targetIdx >= ordered.length) return;
+
+    const currentItem = ordered[idx];
+    const swapItem = ordered[targetIdx];
+    const nextOrderCurrent = targetIdx;
+    const nextOrderSwap = idx;
+
+    const [u1, u2] = await Promise.all([
+      services.userMaterialCategoryRepository.updateCategory(currentUser.id, currentItem.id, {
+        sortOrder: nextOrderCurrent,
+      }),
+      services.userMaterialCategoryRepository.updateCategory(currentUser.id, swapItem.id, {
+        sortOrder: nextOrderSwap,
+      }),
+    ]);
+    refreshSeqRef.current += 1;
+    setUserCategories((prev) =>
+      prev
+        .map((c) => (c.id === u1.id ? u1 : c.id === u2.id ? u2 : c))
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+    );
   };
 
   const switchUserRole = async (role: UserRole) => {
@@ -648,6 +803,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     await services.authRepository.logout();
     setCurrentUser(null);
     setStats(null);
+    setUserCategories([]);
     setStudentTasks([]);
     setAllStudentTasks([]);
   };
@@ -691,6 +847,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addMaterial,
         updateMaterial,
         deleteMaterial,
+        userCategories,
+        createUserCategory,
+        updateUserCategory,
+        deleteUserCategory,
+        setMaterialCategoriesForMaterial,
+        reorderUserCategory,
         pendingRegularTaskForStudentPlan,
         setPendingRegularTaskForStudentPlan,
         taskEditorIntent,

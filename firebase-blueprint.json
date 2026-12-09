@@ -87,12 +87,32 @@
         "isDefault": { "type": "boolean" }
       },
       "required": ["id", "subjectId", "name"]
+    },
+    "UserMaterialCategory": {
+      "title": "UserMaterialCategory",
+      "description": "Per-account user-defined category grouping materials (supports multi-category membership)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "sortOrder": { "type": "number" },
+        "materialIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "color", "sortOrder", "materialIds", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "User",
       "description": "User profile documents"
+    },
+    "/users/{userId}/materialCategories/{categoryId}": {
+      "schema": "UserMaterialCategory",
+      "description": "Per-user custom material categories with multi-material membership"
     },
     "/records/{recordId}": {
       "schema": "StudyRecord",

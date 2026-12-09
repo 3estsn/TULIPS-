@@ -11,6 +11,7 @@ import {
   StudyRecord,
   Subject,
   User,
+  UserMaterialCategory,
   UserRole,
 } from '../models/index.ts';
 
@@ -105,6 +106,31 @@ export interface IMaterialRepository {
 
   /** 教材を削除 */
   deleteMaterial(id: string): Promise<boolean>;
+}
+
+/**
+ * アカウント別ユーザー定義教材カテゴリリポジトリのインターフェイス
+ * 1つの教材を複数カテゴリ（教科自動分類＋ユーザー独自カテゴリ）へ同時所属可能。
+ */
+export interface IUserMaterialCategoryRepository {
+  /** 指定ユーザーの独自カテゴリ一覧を取得 */
+  getCategories(userId: string): Promise<UserMaterialCategory[]>;
+
+  /** 新しいユーザー定義カテゴリを作成 */
+  createCategory(
+    userId: string,
+    input: { name: string; color?: string; sortOrder?: number; materialIds?: string[] }
+  ): Promise<UserMaterialCategory>;
+
+  /** カテゴリ名・色・並び順・所属教材リストを更新 */
+  updateCategory(
+    userId: string,
+    categoryId: string,
+    updates: Partial<Pick<UserMaterialCategory, 'name' | 'color' | 'sortOrder' | 'materialIds'>>
+  ): Promise<UserMaterialCategory>;
+
+  /** ユーザー定義カテゴリを削除（教材本体は保持） */
+  deleteCategory(userId: string, categoryId: string): Promise<boolean>;
 }
 
 /**
