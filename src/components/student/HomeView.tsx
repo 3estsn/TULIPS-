@@ -82,11 +82,6 @@ export const HomeView: React.FC = () => {
 
   const nearestTasks = tasks.slice(0, 2);
 
-  // デスクトップ表示用コンパクト円グラフ計算 (半径 r=20)
-  const radius = 20;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (progressPercent / 100) * circumference;
-
   const handleSaveGoal = async () => {
     try {
       await updateUserProfile({
@@ -167,225 +162,197 @@ export const HomeView: React.FC = () => {
         </div>
       </div>
 
-      {/* 主要KPI 4カード（モバイル2x2でも文字折り返し・高さズレを起こさない統一レイアウト） */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        {/* 1: 今週の学習時間 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex flex-col justify-between min-h-[92px] sm:min-h-[104px]">
-          <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
-            <span className="truncate">今週の学習時間</span>
-            <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
-          </div>
-          <div className="mt-2">
-            <div className="text-[17px] sm:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
-              {formatMinutes(thisWeekTotalMinutes)}
+      {/* 学習統計サマリー＆週間推移グラフ（モバイルは縦積み、タブレット・PCは左2×2正方形＋右グラフ） */}
+      <div className="@container">
+        <div className="grid grid-cols-1 @[640px]:grid-cols-[292px_minmax(0,1fr)] @[960px]:grid-cols-[324px_minmax(0,1fr)] gap-3.5 items-stretch">
+          {/* 左：主要KPI 4カード（タブレット・PCでは2×2の正方形配置） */}
+          <div className="grid grid-cols-2 auto-rows-fr gap-2.5 sm:gap-3 @[640px]:aspect-square">
+            {/* 1: 今週の学習時間 */}
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex flex-col justify-between min-h-[96px]">
+              <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
+                <span className="truncate">今週の学習時間</span>
+                <Clock className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+              </div>
+              <div className="mt-2">
+                <div className="text-[17px] @[960px]:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
+                  {formatMinutes(thisWeekTotalMinutes)}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
+                  月〜日 合計
+                </div>
+              </div>
             </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
-              月〜日 合計
-            </div>
-          </div>
-        </div>
 
-        {/* 2: 週間目標（モバイルは横バー統一、PC幅はコンパクト円グラフ併用） */}
-        <div
-          onClick={() => {
-            setGoalHoursInput(Math.round(weeklyGoalMinutes / 60));
-            setIsEditingGoal(true);
-          }}
-          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex items-stretch justify-between gap-2 cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors select-none min-h-[92px] sm:min-h-[104px]"
-          title="タップして週間目標を編集"
-        >
-          <div className="flex-1 min-w-0 flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
-              <span className="truncate">週間目標</span>
-              <span
-                className="sm:hidden font-mono font-bold tabular-nums shrink-0"
+            {/* 2: 週間目標 */}
+            <div
+              onClick={() => {
+                setGoalHoursInput(Math.round(weeklyGoalMinutes / 60));
+                setIsEditingGoal(true);
+              }}
+              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex flex-col justify-between cursor-pointer hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors select-none min-h-[96px]"
+              title="タップして週間目標を編集"
+            >
+              <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
+                <span className="truncate">週間目標</span>
+                <span
+                  className="font-mono font-bold tabular-nums shrink-0"
+                  style={{ color: accentColor }}
+                >
+                  {progressPercent}%
+                </span>
+              </div>
+
+              <div className="mt-2">
+                <div className="text-[17px] @[960px]:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
+                  {formatMinutes(weeklyGoalMinutes)}
+                </div>
+
+                <div className="w-full h-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden mt-1.5">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{ width: `${progressPercent}%`, backgroundColor: accentColor }}
+                  />
+                </div>
+
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate font-mono tabular-nums">
+                  残り {formatMinutes(remainingGoalMinutes)}
+                </div>
+              </div>
+            </div>
+
+            {/* 3: 今日の学習時間 */}
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex flex-col justify-between min-h-[96px]">
+              <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
+                <span className="truncate">今日の学習時間</span>
+                <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              </div>
+              <div className="mt-2">
+                <div className="text-[17px] @[960px]:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
+                  {formatMinutes(stats?.today?.totalMinutes || 0)}
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
+                  本日分の実績
+                </div>
+              </div>
+            </div>
+
+            {/* 4: 連続記録日数 */}
+            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex flex-col justify-between min-h-[96px]">
+              <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
+                <span className="truncate">連続記録日数</span>
+                <Flame className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              </div>
+              <div className="mt-2">
+                <div className="text-[17px] @[960px]:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
+                  {stats?.streakDays || 0}日
+                </div>
+                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
+                  継続中 · 連続記録
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 右：今週の教科別 学習時間推移グラフ */}
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between mb-3 shrink-0">
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                今週の教科別 学習時間推移
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('stats')}
+                className="text-xs font-semibold flex items-center hover:underline cursor-pointer shrink-0"
                 style={{ color: accentColor }}
               >
-                {progressPercent}%
-              </span>
-              <Target className="hidden sm:block w-3.5 h-3.5 text-zinc-400 shrink-0 sm:hidden" />
+                <span>統計詳細</span>
+                <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
+              </button>
             </div>
 
-            <div className="mt-2">
-              <div className="text-[17px] sm:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
-                {formatMinutes(weeklyGoalMinutes)}
-              </div>
+            <div className="flex-1 min-h-[144px] grid grid-cols-7 gap-1.5 sm:gap-2.5 pt-3 border-b border-zinc-200 dark:border-zinc-800 pb-2">
+              {weekBreakdown.map((item) => {
+                const isToday = item.date === new Date().toISOString().split('T')[0];
+                const hasData = item.minutes > 0;
 
-              {/* モバイル用コンパクト進捗バー */}
-              <div className="sm:hidden w-full h-1 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden mt-1.5">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${progressPercent}%`, backgroundColor: accentColor }}
-                />
-              </div>
+                return (
+                  <div
+                    key={item.date}
+                    className="flex flex-col items-center h-full justify-end group relative min-w-0"
+                  >
+                    <div className="absolute -top-12 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[10px] py-1 px-2 rounded-md pointer-events-none whitespace-nowrap font-mono tabular-nums border border-zinc-700 dark:border-zinc-300">
+                      <div className="font-bold">
+                        {item.day}曜日: {formatMinutes(item.minutes)}
+                      </div>
+                      {item.subjectsBreakdown?.map((s) => (
+                        <div key={s.subjectId} className="flex items-center space-x-1">
+                          <span
+                            className="w-1.5 h-1.5 rounded-xs"
+                            style={{ backgroundColor: s.color }}
+                          />
+                          <span>
+                            {s.subjectName}: {formatMinutes(s.minutes)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
 
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate font-mono tabular-nums">
-                残り {formatMinutes(remainingGoalMinutes)}
-              </div>
-            </div>
-          </div>
+                    <div className="flex-1 w-full relative flex justify-center min-h-0">
+                      <div className="absolute inset-y-0 w-full max-w-[30px] bg-zinc-100 dark:bg-zinc-800 rounded-t-xs flex flex-col-reverse justify-start overflow-hidden">
+                        {hasData ? (
+                          item.subjectsBreakdown?.map((sub) => {
+                            const subPercent =
+                              maxMinutesInWeek > 0 ? (sub.minutes / maxMinutesInWeek) * 100 : 0;
+                            return (
+                              <div
+                                key={sub.subjectId}
+                                title={`${sub.subjectName}: ${formatMinutes(sub.minutes)}`}
+                                style={{
+                                  height: `${Math.max(2, subPercent)}%`,
+                                  backgroundColor: sub.color,
+                                }}
+                                className="w-full transition-all duration-300 hover:brightness-110"
+                              />
+                            );
+                          })
+                        ) : (
+                          <div className="w-full h-1 bg-transparent" />
+                        )}
+                      </div>
+                    </div>
 
-          {/* デスクトップ用ドーナツ進捗 */}
-          <div className="hidden sm:flex relative w-12 h-12 shrink-0 self-center items-center justify-center">
-            <svg className="w-12 h-12 transform -rotate-90" viewBox="0 0 48 48">
-              <circle
-                cx="24"
-                cy="24"
-                r={radius}
-                className="stroke-zinc-100 dark:stroke-zinc-800"
-                strokeWidth="4"
-                fill="transparent"
-              />
-              <circle
-                cx="24"
-                cy="24"
-                r={radius}
-                stroke={accentColor}
-                strokeWidth="4"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                strokeLinecap="round"
-                fill="transparent"
-                className="transition-all duration-700 ease-out"
-              />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-[11px] font-bold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">
-                {progressPercent}%
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3: 今日の学習時間 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex flex-col justify-between min-h-[92px] sm:min-h-[104px]">
-          <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
-            <span className="truncate">今日の学習時間</span>
-            <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-          </div>
-          <div className="mt-2">
-            <div className="text-[17px] sm:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
-              {formatMinutes(stats?.today?.totalMinutes || 0)}
-            </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
-              本日分の実績
-            </div>
-          </div>
-        </div>
-
-        {/* 4: 連続記録日数 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 sm:p-3.5 flex flex-col justify-between min-h-[92px] sm:min-h-[104px]">
-          <div className="flex items-center justify-between gap-1 text-zinc-500 dark:text-zinc-400 text-[11px] font-semibold">
-            <span className="truncate">連続記録日数</span>
-            <Flame className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-          </div>
-          <div className="mt-2">
-            <div className="text-[17px] sm:text-xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums whitespace-nowrap tracking-tight">
-              {stats?.streakDays || 0}日
-            </div>
-            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 truncate">
-              継続中 · 連続記録
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 今週の教科別 学習時間推移グラフ */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-            今週の教科別 学習時間推移
-          </h2>
-          <button
-            type="button"
-            onClick={() => setActiveTab('stats')}
-            className="text-xs font-semibold flex items-center hover:underline cursor-pointer"
-            style={{ color: accentColor }}
-          >
-            <span>統計詳細</span>
-            <ChevronRight className="w-3.5 h-3.5 ml-0.5" />
-          </button>
-        </div>
-
-        <div className="h-36 sm:h-40 flex items-end justify-between gap-1.5 sm:gap-3 pt-3 border-b border-zinc-200 dark:border-zinc-800 pb-2">
-          {weekBreakdown.map((item) => {
-            const isToday = item.date === new Date().toISOString().split('T')[0];
-            const hasData = item.minutes > 0;
-
-            return (
-              <div
-                key={item.date}
-                className="flex-1 flex flex-col items-center h-full justify-end group relative"
-              >
-                <div className="absolute -top-12 z-20 opacity-0 group-hover:opacity-100 transition-opacity bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-[10px] py-1 px-2 rounded-md pointer-events-none whitespace-nowrap font-mono tabular-nums border border-zinc-700 dark:border-zinc-300">
-                  <div className="font-bold">
-                    {item.day}曜日: {formatMinutes(item.minutes)}
-                  </div>
-                  {item.subjectsBreakdown?.map((s) => (
-                    <div key={s.subjectId} className="flex items-center space-x-1">
+                    <div className="mt-1.5 text-center shrink-0">
                       <span
-                        className="w-1.5 h-1.5 rounded-xs"
-                        style={{ backgroundColor: s.color }}
-                      />
-                      <span>
-                        {s.subjectName}: {formatMinutes(s.minutes)}
+                        className={`text-[11px] font-semibold font-mono ${
+                          isToday
+                            ? 'font-bold px-1.5 py-0.5 rounded-md'
+                            : 'text-zinc-500 dark:text-zinc-400'
+                        }`}
+                        style={{
+                          backgroundColor: isToday ? accentColor : undefined,
+                          color: isToday ? accentForeground : undefined,
+                        }}
+                      >
+                        {item.day}
                       </span>
                     </div>
-                  ))}
-                </div>
-
-                <div className="w-full max-w-[30px] bg-zinc-100 dark:bg-zinc-800 rounded-t-xs h-full flex flex-col-reverse justify-start overflow-hidden">
-                  {hasData ? (
-                    item.subjectsBreakdown?.map((sub) => {
-                      const subPercent =
-                        maxMinutesInWeek > 0 ? (sub.minutes / maxMinutesInWeek) * 100 : 0;
-                      return (
-                        <div
-                          key={sub.subjectId}
-                          title={`${sub.subjectName}: ${formatMinutes(sub.minutes)}`}
-                          style={{
-                            height: `${Math.max(2, subPercent)}%`,
-                            backgroundColor: sub.color,
-                          }}
-                          className="w-full transition-all duration-300 hover:brightness-110"
-                        />
-                      );
-                    })
-                  ) : (
-                    <div className="w-full h-1 bg-transparent" />
-                  )}
-                </div>
-
-                <div className="mt-1.5 text-center">
-                  <span
-                    className={`text-[11px] font-semibold font-mono ${
-                      isToday
-                        ? 'font-bold px-1.5 py-0.5 rounded-md'
-                        : 'text-zinc-500 dark:text-zinc-400'
-                    }`}
-                    style={{
-                      backgroundColor: isToday ? accentColor : undefined,
-                      color: isToday ? accentForeground : undefined,
-                    }}
-                  >
-                    {item.day}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600 dark:text-zinc-400 mt-2.5">
-          {INITIAL_SUBJECTS.map((sub) => (
-            <div key={sub.id} className="flex items-center space-x-1">
-              <span
-                className="w-2 h-2 rounded-xs shrink-0"
-                style={{ backgroundColor: sub.color }}
-              />
-              <span>{sub.name}</span>
+                  </div>
+                );
+              })}
             </div>
-          ))}
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-600 dark:text-zinc-400 mt-2.5 shrink-0">
+              {INITIAL_SUBJECTS.map((sub) => (
+                <div key={sub.id} className="flex items-center space-x-1">
+                  <span
+                    className="w-2 h-2 rounded-xs shrink-0"
+                    style={{ backgroundColor: sub.color }}
+                  />
+                  <span>{sub.name}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
