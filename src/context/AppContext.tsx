@@ -19,7 +19,6 @@ import {
 import { services } from '../infrastructure/ServiceContainer.ts';
 import { subscribeToSupabaseRealtime, syncSupabaseConfigFromServer } from '../infrastructure/supabase.ts';
 import { useSupabaseRealtime } from '../hooks/useSupabaseRealtime.ts';
-import type { UxPreviewTarget } from '../components/preview/UxImprovementPreviewModal.tsx';
 
 export type NavTab =
   | 'home'
@@ -140,10 +139,6 @@ interface AppContextType {
   lastRecordedSubjectId: string;
   setLastRecordedSubjectId: (subjectId: string) => void;
 
-  // UX改善UIプレビュー表示状態
-  uxPreviewTarget: UxPreviewTarget | null;
-  setUxPreviewTarget: (target: UxPreviewTarget | null) => void;
-
   // 全画面学習記録入力シートの表示状態（背景Sidebar/Header抑止用）
   isRecordSheetOpen: boolean;
   setIsRecordSheetOpen: (open: boolean) => void;
@@ -204,19 +199,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [pendingRecordContext, setPendingRecordContext] = useState<PendingRecordContext | null>(null);
   const [isRecordSheetOpen, setIsRecordSheetOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [uxPreviewTarget, setUxPreviewTarget] = useState<UxPreviewTarget | null>(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('preview') === 'ux') {
-        const scr = params.get('screen');
-        if (scr === 'student_scope' || scr === 'comparison' || scr === 'teacher_materials') {
-          return scr;
-        }
-        return 'teacher_materials';
-      }
-    } catch {}
-    return null;
-  });
 
   useEffect(() => {
     if (activeTab !== 'record') {
@@ -879,8 +861,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         navigateToRecordFromTask,
         lastRecordedSubjectId,
         setLastRecordedSubjectId,
-        uxPreviewTarget,
-        setUxPreviewTarget,
         isRecordSheetOpen,
         setIsRecordSheetOpen,
         globalTimer,

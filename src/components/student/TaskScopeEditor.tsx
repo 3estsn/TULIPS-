@@ -30,6 +30,7 @@ import {
   calculateTaskPace,
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
+import { splitItemLabelForResponsive } from '../../utils/materialStructureUtils.ts';
 import {
   buildDefaultSelectedItemsForMaterial,
   buildSelectedMapFromExistingTask,
@@ -800,6 +801,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   const isCompleted = !!draftItem?.isCompleted;
                   const flatIdx = entryIndexByItemId.get(item.id) ?? 0;
                   const isAnchor = rangeAnchorIndex === flatIdx;
+                  const parts = splitItemLabelForResponsive(item.label);
 
                   return (
                     <button
@@ -808,10 +810,10 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                       onClick={() =>
                         handleClickUnitItem(flatIdx, item, ch.title, sectionTitle)
                       }
-                      title={`${ch.title} › ${sectionTitle}${
+                      title={`${ch.title} › ${sectionTitle} · ${item.label}${
                         isCompleted ? '（完了済）' : ''
                       }`}
-                      className={`min-h-[38px] px-2 py-1.5 rounded-md border text-xs font-semibold font-mono transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                      className={`relative h-[38px] w-full min-w-0 px-5 py-1.5 rounded-md border text-xs font-semibold font-mono transition-colors cursor-pointer flex items-center justify-center overflow-hidden whitespace-nowrap ${
                         isAnchor
                           ? 'border-amber-500 ring-2 ring-amber-400/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
                           : isSel
@@ -830,10 +832,26 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                           : undefined
                       }
                     >
-                      {isSel && <Check className="w-3 h-3 shrink-0" />}
-                      <span className="truncate">{item.label}</span>
+                      {isSel && (
+                        <Check className="w-3 h-3 absolute left-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      )}
+                      <span className="truncate">
+                        {parts.hasPrefix ? (
+                          <>
+                            <span className="hidden sm:inline">{parts.prefix}</span>
+                            <span>{parts.core}</span>
+                            {parts.suffix && (
+                              <span className="hidden sm:inline">{parts.suffix}</span>
+                            )}
+                          </>
+                        ) : (
+                          item.label
+                        )}
+                      </span>
                       {isCompleted && (
-                        <span className="text-[9px] opacity-90 shrink-0">済</span>
+                        <span className="text-[9px] opacity-90 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                          済
+                        </span>
                       )}
                     </button>
                   );
@@ -1266,36 +1284,52 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   </span>
                 </div>
                 <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto font-mono tabular-nums">
-                  {extraPageKeys.map(([key, item]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        setSelectedItemsMap((prev) => {
-                          const next = { ...prev };
-                          delete next[key];
-                          return next;
-                        })
-                      }
-                      className={`min-h-[36px] px-2 py-1 rounded-md text-xs font-semibold border cursor-pointer flex items-center justify-center gap-1 ${
-                        item.isCompleted
-                          ? 'bg-emerald-600 text-white border-emerald-600'
-                          : ''
-                      }`}
-                      style={
-                        !item.isCompleted
-                          ? {
-                              backgroundColor: accentColor,
-                              color: accentForeground,
-                              borderColor: accentColor,
-                            }
-                          : undefined
-                      }
-                    >
-                      <Check className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  ))}
+                  {extraPageKeys.map(([key, item]) => {
+                    const parts = splitItemLabelForResponsive(item.label);
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() =>
+                          setSelectedItemsMap((prev) => {
+                            const next = { ...prev };
+                            delete next[key];
+                            return next;
+                          })
+                        }
+                        title={item.label}
+                        className={`relative h-[38px] w-full min-w-0 px-5 py-1.5 rounded-md text-xs font-semibold border cursor-pointer flex items-center justify-center overflow-hidden whitespace-nowrap ${
+                          item.isCompleted
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : ''
+                        }`}
+                        style={
+                          !item.isCompleted
+                            ? {
+                                backgroundColor: accentColor,
+                                color: accentForeground,
+                                borderColor: accentColor,
+                              }
+                            : undefined
+                        }
+                      >
+                        <Check className="w-3 h-3 absolute left-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <span className="truncate">
+                          {parts.hasPrefix ? (
+                            <>
+                              <span className="hidden sm:inline">{parts.prefix}</span>
+                              <span>{parts.core}</span>
+                              {parts.suffix && (
+                                <span className="hidden sm:inline">{parts.suffix}</span>
+                              )}
+                            </>
+                          ) : (
+                            item.label
+                          )}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
