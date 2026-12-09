@@ -31,7 +31,8 @@ export type NavTab =
   | 'teacher_tasks'
   | 'teacher_materials'
   | 'system_portal'
-  | 'system_users';
+  | 'system_users'
+  | 'design_preview';
 
 export const LIGHT_DEFAULT_ACCENT = '#219134';
 export const DARK_DEFAULT_ACCENT = '#e3fff2';
@@ -144,6 +145,10 @@ interface AppContextType {
   uxPreviewTarget: UxPreviewTarget | null;
   setUxPreviewTarget: (target: UxPreviewTarget | null) => void;
 
+  // 全画面学習記録入力シートの表示状態（背景Sidebar/Header抑止用）
+  isRecordSheetOpen: boolean;
+  setIsRecordSheetOpen: (open: boolean) => void;
+
   // タイマー状態（ページ遷移してもリセットされないグローバル保持）
   globalTimer: {
     timerType: 'countup' | 'countdown';
@@ -198,6 +203,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [taskEditorIntent, setTaskEditorIntent] = useState<TaskEditorIntent | null>(null);
   const [materialEditorIntent, setMaterialEditorIntent] = useState<MaterialEditorIntent | null>(null);
   const [pendingRecordContext, setPendingRecordContext] = useState<PendingRecordContext | null>(null);
+  const [isRecordSheetOpen, setIsRecordSheetOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [uxPreviewTarget, setUxPreviewTarget] = useState<UxPreviewTarget | null>(() => {
     try {
@@ -212,6 +218,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {}
     return null;
   });
+
+  useEffect(() => {
+    if (activeTab !== 'record') {
+      setIsRecordSheetOpen(false);
+    }
+  }, [activeTab]);
 
   const setPendingRegularTaskForStudentPlan = React.useCallback((task: RegularTestTask | null) => {
     setPendingRegularTaskForStudentPlanState(task);
@@ -801,6 +813,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = async () => {
     await services.authRepository.logout();
+    setIsRecordSheetOpen(false);
     setCurrentUser(null);
     setStats(null);
     setUserCategories([]);
@@ -869,6 +882,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLastRecordedSubjectId,
         uxPreviewTarget,
         setUxPreviewTarget,
+        isRecordSheetOpen,
+        setIsRecordSheetOpen,
         globalTimer,
       }}
     >

@@ -17,7 +17,6 @@ import {
   CalendarCheck,
   Award,
   ArrowRight,
-  Eye,
   FileText,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
@@ -40,7 +39,6 @@ export const PlannedView: React.FC = () => {
     navigateToRecordFromTask,
     pendingRegularTaskForStudentPlan,
     setPendingRegularTaskForStudentPlan,
-    setUxPreviewTarget,
   } = useApp();
 
   const [selectedTaskId, setSelectedTaskId] = useState<string>('');
@@ -124,14 +122,6 @@ export const PlannedView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setUxPreviewTarget('student_scope')}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 font-semibold text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
-          >
-            <Eye className="w-4 h-4" />
-            <span>改善UIプレビュー</span>
-          </button>
           <button
             type="button"
             onClick={() => {

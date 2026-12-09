@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertCircle,
   ArrowRight,
@@ -28,29 +29,58 @@ import { services } from '../../../infrastructure/ServiceContainer.ts';
 import { formatMinutes, formatTimerSeconds } from '../../../utils/timeFormat.ts';
 import { MaterialCover } from './MaterialCover.tsx';
 
-type InputMode = 'manual' | 'timer';
+export type RecordInputMode = 'manual' | 'timer';
+
+export interface RecordDraft {
+  inputMode: RecordInputMode;
+  recordDate: string;
+  durationHoursInput: string;
+  durationMinutesInput: string;
+  notes: string;
+}
+
+export function getLocalTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatJapaneseDateLabel(isoDate: string): string {
+  const parts = isoDate.split('-').map((n) => parseInt(n, 10));
+  if (parts.length !== 3 || parts.some((n) => isNaN(n))) {
+    return isoDate;
+  }
+  const [y, m, d] = parts;
+  const dt = new Date(y, m - 1, d);
+  const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+  const w = weekdays[dt.getDay()] || '';
+  return `${y}年${m}月${d}日（${w}）`;
+}
 
 interface RecordEntrySheetProps {
   material: Material;
-  initialSuggestedNote?: string;
+  draft: RecordDraft;
+  onChangeDraft: (updater: (prev: RecordDraft) => RecordDraft) => void;
   sourceTaskTitle?: string;
-  onSelectMaterial: (material: Material) => void;
+  onRequestChangeMaterial: () => void;
   onClose: () => void;
   onSaved: (message: string) => void;
 }
 
 export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
   material,
-  initialSuggestedNote = '',
+  draft,
+  onChangeDraft,
   sourceTaskTitle = '',
-  onSelectMaterial,
+  onRequestChangeMaterial,
   onClose,
   onSaved,
 }) => {
   const {
     currentUser,
     subjects,
-    materials,
     userCategories,
     studentTasks,
     setActiveTab,
@@ -75,51 +105,26 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     setSelectedMaterialId: setGlobalTimerMaterialId,
   } = globalTimer;
 
-  const [inputMode, setInputMode] = useState<InputMode>(() =>
-    globalTimer.isRunning ||
-    globalTimer.timerSeconds > 0 ||
-    (globalTimer.timerType === 'countdown' &&
-      globalTimer.countdownRemaining < globalTimer.targetMinutes * 60) ||
-    globalTimer.countdownFinished
-      ? 'timer'
-      : 'manual'
-  );
-  const [recordDate, setRecordDate] = useState<string>(
-    () => new Date().toISOString().split('T')[0]
-  );
-  const [durationHoursInput, setDurationHoursInput] = useState<string>('00');
-  const [durationMinutesInput, setDurationMinutesInput] = useState<string>('45');
-  const [notes, setNotes] = useState<string>(initialSuggestedNote);
+  const { inputMode, recordDate, durationHoursInput, durationMinutesInput, notes } = draft;
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitErrorMsg, setSubmitErrorMsg] = useState<string>('');
-  const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
 
   // タイマーが参照する現在教材IDを同期
   useEffect(() => {
     setGlobalTimerMaterialId(material.id);
   }, [material.id, setGlobalTimerMaterialId]);
 
-  // 初回タスク引継ぎメモ反映
-  useEffect(() => {
-    if (initialSuggestedNote) {
-      setNotes(initialSuggestedNote);
-    }
-  }, [initialSuggestedNote]);
-
-  // Esc キーで閉じる（ピッカー表示時はピッカーを閉じる）
+  // Esc キーで閉じる
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (isPickerOpen) {
-          setIsPickerOpen(false);
-        } else {
-          onClose();
-        }
+        onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isPickerOpen, onClose]);
+  }, [onClose]);
 
   const parsedHours = Math.min(24, Math.max(0, parseInt(durationHoursInput || '0', 10) || 0));
   const parsedMinutes = Math.max(0, parseInt(durationMinutesInput || '0', 10) || 0);
@@ -129,34 +134,38 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     const clamped = Math.min(24 * 60, Math.max(0, Math.floor(totalMins)));
     const h = Math.floor(clamped / 60);
     const m = clamped % 60;
-    setDurationHoursInput(String(h).padStart(2, '0'));
-    setDurationMinutesInput(String(m).padStart(2, '0'));
+    onChangeDraft((prev) => ({
+      ...prev,
+      durationHoursInput: String(h).padStart(2, '0'),
+      durationMinutesInput: String(m).padStart(2, '0'),
+    }));
   };
 
   const handleHoursChange = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 2);
     if (digits === '') {
-      setDurationHoursInput('');
+      onChangeDraft((prev) => ({ ...prev, durationHoursInput: '' }));
       return;
     }
     const num = Math.min(24, parseInt(digits, 10));
-    setDurationHoursInput(num === 24 ? '24' : digits);
-    if (num === 24) {
-      setDurationMinutesInput('00');
-    }
+    onChangeDraft((prev) => ({
+      ...prev,
+      durationHoursInput: num === 24 ? '24' : digits,
+      durationMinutesInput: num === 24 ? '00' : prev.durationMinutesInput,
+    }));
   };
 
   const handleMinutesChange = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 2);
     if (digits === '') {
-      setDurationMinutesInput('');
+      onChangeDraft((prev) => ({ ...prev, durationMinutesInput: '' }));
       return;
     }
     if (parsedHours >= 24) {
-      setDurationMinutesInput('00');
+      onChangeDraft((prev) => ({ ...prev, durationMinutesInput: '00' }));
       return;
     }
-    setDurationMinutesInput(digits);
+    onChangeDraft((prev) => ({ ...prev, durationMinutesInput: digits }));
   };
 
   const normalizeDurationInputs = () => {
@@ -193,12 +202,12 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     try {
       let finalMinutes = durationMinutes;
       let method: StudyMethod = 'manual';
-      let dateToSave = recordDate || new Date().toISOString().split('T')[0];
+      let dateToSave = recordDate || getLocalTodayIso();
 
       if (inputMode === 'timer') {
         finalMinutes = Math.max(1, Math.round(timerElapsedSeconds / 60));
         method = timerType === 'countup' ? 'timer_countup' : 'timer_countdown';
-        dateToSave = new Date().toISOString().split('T')[0];
+        dateToSave = getLocalTodayIso();
       }
 
       setLastRecordedSubjectId(material.subjectId);
@@ -227,16 +236,30 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     }
   };
 
-  const todayIso = new Date().toISOString().split('T')[0];
+  const handleOpenDatePicker = () => {
+    const el = dateInputRef.current;
+    if (!el) return;
+    try {
+      if (typeof el.showPicker === 'function') {
+        el.showPicker();
+      } else {
+        el.focus();
+      }
+    } catch {
+      el.focus();
+    }
+  };
 
-  return (
+  const todayIso = getLocalTodayIso();
+
+  const sheetNode = (
     <div
-      className="fixed inset-0 z-50 bg-zinc-100 dark:bg-zinc-950 flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[100] bg-zinc-100 dark:bg-zinc-950 flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="記録の入力"
     >
-      {/* 上部固定バー（添付画像1準拠：× / 記録の入力 / 記録 ＆ 2分割タブ） */}
+      {/* 上部固定バー（× / 記録の入力 / 記録 ＆ 2分割タブ） */}
       <header className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 shrink-0 pt-[env(safe-area-inset-top,0px)]">
         <div className="max-w-3xl mx-auto px-2 sm:px-4 h-13 flex items-center justify-between gap-2">
           <div className="flex items-center gap-1 min-w-0">
@@ -271,7 +294,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
               type="button"
               onClick={() => {
                 setSubmitErrorMsg('');
-                setInputMode('manual');
+                onChangeDraft((prev) => ({ ...prev, inputMode: 'manual' }));
               }}
               className={`min-h-[36px] py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 inputMode === 'manual'
@@ -285,7 +308,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
               type="button"
               onClick={() => {
                 setSubmitErrorMsg('');
-                setInputMode('timer');
+                onChangeDraft((prev) => ({ ...prev, inputMode: 'timer' }));
               }}
               className={`min-h-[36px] py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 inputMode === 'timer'
@@ -341,10 +364,10 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
         {/* Band 1: 教材 / 日付 / 時間（またはストップウォッチ） */}
         <section className="bg-white dark:bg-zinc-900 border-y border-zinc-200 dark:border-zinc-800">
           <div className="max-w-3xl mx-auto divide-y divide-zinc-200 dark:divide-zinc-800">
-            {/* 教材行（タップで教材変更ピッカーを開く） */}
+            {/* 教材行（タップで通常の教材一覧画面を教材選択モードで起動） */}
             <button
               type="button"
-              onClick={() => setIsPickerOpen(true)}
+              onClick={onRequestChangeMaterial}
               className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
             >
               <div className="flex items-center gap-3.5 min-w-0">
@@ -372,32 +395,43 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
 
             {inputMode === 'manual' ? (
               <>
-                {/* 日付行 */}
-                <div className="px-4 py-2.5 flex items-center justify-between gap-3 min-h-[56px]">
+                {/* 日付行（枠線なしの日本語日付行タップでカレンダー起動 ＋ 右端「今日」ボタン） */}
+                <div className="px-4 py-2 flex items-center justify-between gap-3 min-h-[56px]">
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     <Calendar className="w-5 h-5 text-zinc-400 dark:text-zinc-500 shrink-0" />
-                    <div className="flex-1 max-w-[230px] relative h-[44px] min-h-[44px] box-border flex items-center justify-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400">
+                    <div
+                      onClick={handleOpenDatePicker}
+                      className="relative flex-1 min-h-[44px] flex items-center cursor-pointer group rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800/50 px-1.5 -mx-1.5 transition-colors"
+                    >
+                      <span className="text-sm sm:text-base font-medium text-zinc-900 dark:text-zinc-100 tabular-nums tracking-tight select-none truncate">
+                        {formatJapaneseDateLabel(recordDate)}
+                      </span>
                       <input
+                        ref={dateInputRef}
                         id="record-study-date"
                         type="date"
                         aria-label="学習した日付"
                         value={recordDate}
-                        onChange={(e) => setRecordDate(e.target.value)}
-                        className="block w-full h-full min-w-0 max-w-full box-border px-7 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-medium tabular-nums text-center focus:outline-hidden dark:[color-scheme:dark] [&::-webkit-date-and-time-value]:text-center [&::-webkit-date-and-time-value]:m-auto [&::-webkit-datetime-edit]:w-full [&::-webkit-datetime-edit]:text-center [&::-webkit-datetime-edit-fields-wrapper]:inline-flex [&::-webkit-datetime-edit-fields-wrapper]:justify-center [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:right-2.5 [&::-webkit-calendar-picker-indicator]:top-1/2 [&::-webkit-calendar-picker-indicator]:-translate-y-1/2 [&::-webkit-calendar-picker-indicator]:m-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            onChangeDraft((prev) => ({ ...prev, recordDate: e.target.value }));
+                          }
+                        }}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer dark:[color-scheme:dark]"
                       />
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setRecordDate(todayIso)}
-                    className="min-h-[40px] px-2.5 rounded-lg text-xs font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
+                    onClick={() => onChangeDraft((prev) => ({ ...prev, recordDate: todayIso }))}
+                    className="min-h-[44px] px-3 rounded-lg text-xs font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
                     style={{ color: accentColor }}
                   >
                     今日
                   </button>
                 </div>
 
-                {/* 学習時間行（hh / mm 分割・日付と同高44px・サマリー非表示・0分警告維持） */}
+                {/* 学習時間行（hh / mm 分割・サマリー非表示・0分警告維持） */}
                 <div className="px-4 py-3 space-y-2.5">
                   <div className="flex items-center gap-3">
                     <Clock className="w-5 h-5 text-zinc-400 dark:text-zinc-500 shrink-0" />
@@ -631,91 +665,14 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
               rows={7}
               placeholder="要点・ひとことメモ"
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => onChangeDraft((prev) => ({ ...prev, notes: e.target.value }))}
               className="w-full min-h-[180px] sm:min-h-[220px] resize-y bg-transparent text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 text-sm leading-relaxed focus:outline-hidden"
             />
           </div>
         </section>
       </div>
-
-      {/* 教材切り替えピッカーモーダル */}
-      {isPickerOpen && (
-        <div
-          className="fixed inset-0 z-60 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setIsPickerOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="教材を変更"
-            className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden max-h-[85dvh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
-              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-                教材を変更
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsPickerOpen(false)}
-                aria-label="閉じる"
-                className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="p-4 overflow-y-auto space-y-4">
-              {subjects.map((sub) => {
-                const subMats = materials.filter((m) => m.subjectId === sub.id);
-                if (subMats.length === 0) return null;
-                return (
-                  <div key={sub.id} className="space-y-1.5">
-                    <div className="text-xs font-bold text-zinc-600 dark:text-zinc-400 flex items-center gap-1.5">
-                      <span
-                        className="w-2 h-2 rounded-xs shrink-0"
-                        style={{ backgroundColor: sub.color }}
-                      />
-                      <span>{sub.name}</span>
-                    </div>
-                    <div className="divide-y divide-zinc-100 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
-                      {subMats.map((m) => {
-                        const isCurrent = m.id === material.id;
-                        return (
-                          <button
-                            key={m.id}
-                            type="button"
-                            onClick={() => {
-                              onSelectMaterial(m);
-                              setIsPickerOpen(false);
-                            }}
-                            className={`w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
-                              isCurrent
-                                ? 'bg-zinc-100 dark:bg-zinc-800 font-bold'
-                                : 'bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800/50'
-                            }`}
-                          >
-                            <span className="text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 truncate">
-                              {m.name}
-                            </span>
-                            {isCurrent && (
-                              <span
-                                className="text-[11px] font-bold shrink-0 whitespace-nowrap"
-                                style={{ color: accentColor }}
-                              >
-                                選択中
-                              </span>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(sheetNode, document.body) : sheetNode;
 };

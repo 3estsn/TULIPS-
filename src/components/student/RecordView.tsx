@@ -28,7 +28,11 @@ import {
   ManageCategoriesModal,
   MaterialCategoryMembershipModal,
 } from './record/CategoryModals.tsx';
-import { RecordEntrySheet } from './record/RecordEntrySheet.tsx';
+import {
+  RecordDraft,
+  RecordEntrySheet,
+  getLocalTodayIso,
+} from './record/RecordEntrySheet.tsx';
 
 interface CatalogSection {
   key: string;
@@ -59,18 +63,45 @@ export const RecordView: React.FC = () => {
     lastRecordedSubjectId,
     pendingRecordContext,
     setPendingRecordContext,
+    setIsRecordSheetOpen,
     globalTimer,
   } = useApp();
+
+  const buildDefaultDraft = React.useCallback(
+    (suggestedNote = ''): RecordDraft => ({
+      inputMode:
+        globalTimer.isRunning ||
+        globalTimer.timerSeconds > 0 ||
+        (globalTimer.timerType === 'countdown' &&
+          globalTimer.countdownRemaining < globalTimer.targetMinutes * 60) ||
+        globalTimer.countdownFinished
+          ? 'timer'
+          : 'manual',
+      recordDate: getLocalTodayIso(),
+      durationHoursInput: '00',
+      durationMinutesInput: '45',
+      notes: suggestedNote,
+    }),
+    [
+      globalTimer.isRunning,
+      globalTimer.timerSeconds,
+      globalTimer.timerType,
+      globalTimer.countdownRemaining,
+      globalTimer.targetMinutes,
+      globalTimer.countdownFinished,
+    ]
+  );
 
   // 全画面記録入力シート状態
   const [activeEntryMaterialId, setActiveEntryMaterialId] = useState<string | null>(
     () => pendingRecordContext?.materialId || null
   );
-  const [entrySuggestedNote, setEntrySuggestedNote] = useState<string>(
-    () => pendingRecordContext?.suggestedNote || ''
-  );
   const [entrySourceTaskTitle, setEntrySourceTaskTitle] = useState<string>(
     () => pendingRecordContext?.sourceTaskTitle || ''
+  );
+  const [isChangingMaterial, setIsChangingMaterial] = useState<boolean>(false);
+  const [recordDraft, setRecordDraft] = useState<RecordDraft>(() =>
+    buildDefaultDraft(pendingRecordContext?.suggestedNote || '')
   );
 
   // 一覧フィルター（'all' | `user:${catId}` | `subject:${subId}` | 'uncategorized'）
@@ -103,12 +134,13 @@ export const RecordView: React.FC = () => {
         ? pendingRecordContext.materialId
         : fallbackBySubject?.id || materials[0]?.id || null;
 
+      setIsChangingMaterial(false);
       setActiveEntryMaterialId(resolvedId);
-      setEntrySuggestedNote(pendingRecordContext.suggestedNote || '');
       setEntrySourceTaskTitle(pendingRecordContext.sourceTaskTitle || '');
+      setRecordDraft(buildDefaultDraft(pendingRecordContext.suggestedNote || ''));
       setPendingRecordContext(null);
     }
-  }, [pendingRecordContext, materials, setPendingRecordContext]);
+  }, [pendingRecordContext, materials, setPendingRecordContext, buildDefaultDraft]);
 
   // 外側クリックでカードメニューやヘッダーメニューを閉じる
   useEffect(() => {
@@ -211,6 +243,15 @@ export const RecordView: React.FC = () => {
     ? materialMap.get(activeEntryMaterialId) || null
     : null;
 
+  const isSheetVisible = Boolean(activeEntryMaterial && !isChangingMaterial);
+
+  useEffect(() => {
+    setIsRecordSheetOpen(isSheetVisible);
+    return () => {
+      setIsRecordSheetOpen(false);
+    };
+  }, [isSheetVisible, setIsRecordSheetOpen]);
+
   const hasActiveTimer =
     globalTimer.isRunning ||
     globalTimer.timerSeconds > 0 ||
@@ -223,8 +264,13 @@ export const RecordView: React.FC = () => {
 
   const openEntryForMaterial = (mat: Material) => {
     setOpenCardMenuKey(null);
-    setEntrySuggestedNote('');
+    if (isChangingMaterial) {
+      setActiveEntryMaterialId(mat.id);
+      setIsChangingMaterial(false);
+      return;
+    }
     setEntrySourceTaskTitle('');
+    setRecordDraft(buildDefaultDraft(''));
     setActiveEntryMaterialId(mat.id);
   };
 
@@ -286,11 +332,35 @@ export const RecordView: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4 text-xs sm:text-sm pb-6">
-      {/* 上部バー（添付画像2準拠：記録する ＋ 右上 教材追加 / メニュー） */}
+      {/* 教材変更モード案内バー（通常の教材カタログ画面上で切り替え） */}
+      {isChangingMaterial && activeEntryMaterial && (
+        <div
+          className="px-4 py-3 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-zinc-900 shadow-xs"
+          style={{ borderColor: accentColor }}
+        >
+          <div className="min-w-0">
+            <div className="text-xs sm:text-sm font-bold text-zinc-900 dark:text-zinc-100">
+              変更先の教材を選択してください
+            </div>
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+              元の教材「{activeEntryMaterial.name}」の入力内容（日付・時間・メモ）は保持されています
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsChangingMaterial(false)}
+            className="min-h-[38px] px-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            元の教材で入力に戻る
+          </button>
+        </div>
+      )}
+
+      {/* 上部バー（記録する ＋ 右上 教材追加 / メニュー） */}
       <div className="flex items-center justify-between gap-2 pb-1">
         <div className="flex items-center gap-3 min-w-0">
           <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 whitespace-nowrap">
-            記録する
+            {isChangingMaterial ? '教材を選択' : '記録する'}
           </h1>
           <button
             type="button"
@@ -715,21 +785,23 @@ export const RecordView: React.FC = () => {
       </div>
 
       {/* 全画面学習記録シート */}
-      {activeEntryMaterial && (
+      {isSheetVisible && activeEntryMaterial && (
         <RecordEntrySheet
           material={activeEntryMaterial}
-          initialSuggestedNote={entrySuggestedNote}
+          draft={recordDraft}
+          onChangeDraft={setRecordDraft}
           sourceTaskTitle={entrySourceTaskTitle}
-          onSelectMaterial={(nextMat) => setActiveEntryMaterialId(nextMat.id)}
+          onRequestChangeMaterial={() => setIsChangingMaterial(true)}
           onClose={() => {
+            setIsChangingMaterial(false);
             setActiveEntryMaterialId(null);
-            setEntrySuggestedNote('');
             setEntrySourceTaskTitle('');
           }}
           onSaved={(msg) => {
+            setIsChangingMaterial(false);
             setActiveEntryMaterialId(null);
-            setEntrySuggestedNote('');
             setEntrySourceTaskTitle('');
+            setRecordDraft(buildDefaultDraft(''));
             showBanner(msg);
           }}
         />

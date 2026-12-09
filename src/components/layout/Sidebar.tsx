@@ -18,6 +18,7 @@ import {
   Layers,
   ShieldCheck,
   UserCog,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import { NavTab, useApp } from '../../context/AppContext.tsx';
@@ -48,6 +49,7 @@ export const Sidebar: React.FC = () => {
     { id: 'stats', label: '統計', icon: BarChart3 },
     { id: 'schedule', label: '計画・タスク', icon: CalendarCheck },
     { id: 'settings', label: '設定', icon: Settings },
+    { id: 'design_preview', label: 'デザイン案プレビュー', icon: Sparkles },
   ];
 
   const teacherMenuItems: { id: NavTab; label: string; icon: LucideIcon }[] = [
@@ -55,6 +57,7 @@ export const Sidebar: React.FC = () => {
     { id: 'teacher_tasks', label: '課題配信', icon: ClipboardList },
     { id: 'teacher_materials', label: '教材構造マスター', icon: Layers },
     { id: 'settings', label: '設定', icon: Settings },
+    { id: 'design_preview', label: 'デザイン案プレビュー', icon: Sparkles },
   ];
 
   const systemMenuItems: { id: NavTab; label: string; icon: LucideIcon }[] = [
@@ -63,6 +66,7 @@ export const Sidebar: React.FC = () => {
     { id: 'teacher_stats', label: '教員画面プレビュー', icon: Users },
     { id: 'home', label: '生徒画面プレビュー', icon: Home },
     { id: 'settings', label: 'システム設定', icon: Settings },
+    { id: 'design_preview', label: 'デザイン案プレビュー', icon: Sparkles },
   ];
 
   const menuItems = isSystem ? systemMenuItems : isTeacher ? teacherMenuItems : studentMenuItems;

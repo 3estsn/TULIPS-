@@ -15,6 +15,8 @@ import {
   Save,
   CheckCircle,
   RefreshCw,
+  Sparkles,
+  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 
@@ -325,6 +327,27 @@ export const SettingsView: React.FC = () => {
               HEX色を適用
             </button>
           </div>
+        </div>
+
+        {/* 一時的なデザイン案 A / B / C プレビューへの導線（モバイル対応） */}
+        <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center space-x-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+              <span>全体UIデザイン案（A / B / C）プレビュー</span>
+            </div>
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+              アプリ全体に適用するデザイン方向性を比較・確認できます。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('design_preview')}
+            className="shrink-0 inline-flex items-center space-x-1 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <span>プレビューを開く</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 

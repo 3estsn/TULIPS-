@@ -21,9 +21,17 @@ import { FirstLoginProfileModal } from './components/auth/FirstLoginProfileModal
 import { SystemPortalView } from './components/system/SystemPortalView.tsx';
 import { UserManagementView } from './components/system/UserManagementView.tsx';
 import { UxImprovementPreviewModal } from './components/preview/UxImprovementPreviewModal.tsx';
+import { DesignProposalsPreviewView } from './components/preview/DesignProposalsPreviewView.tsx';
 
 const AppContent: React.FC = () => {
-  const { activeTab, currentUser, isLoading, uxPreviewTarget, setUxPreviewTarget } = useApp();
+  const {
+    activeTab,
+    currentUser,
+    isLoading,
+    uxPreviewTarget,
+    setUxPreviewTarget,
+    isRecordSheetOpen,
+  } = useApp();
 
   if (uxPreviewTarget) {
     return (
@@ -65,6 +73,8 @@ const AppContent: React.FC = () => {
           return <PlannedView />;
         case 'settings':
           return <SettingsView />;
+        case 'design_preview':
+          return <DesignProposalsPreviewView />;
         default:
           return <HomeView />;
       }
@@ -81,6 +91,8 @@ const AppContent: React.FC = () => {
           return <TeacherMaterialStructureEditor />;
         case 'settings':
           return <SettingsView />;
+        case 'design_preview':
+          return <DesignProposalsPreviewView />;
         default:
           return <TeacherDashboardView />;
       }
@@ -108,6 +120,8 @@ const AppContent: React.FC = () => {
         return <UserManagementView />;
       case 'settings':
         return <SettingsView />;
+      case 'design_preview':
+        return <DesignProposalsPreviewView />;
       default:
         return <SystemPortalView />;
     }
@@ -116,16 +130,18 @@ const AppContent: React.FC = () => {
   return (
     <div className="h-[100dvh] max-h-[100dvh] min-h-[100svh] w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col md:flex-row overflow-hidden">
 
-      {/* デスクトップ用サイドバー（画面左側に固定・スクロール対象外） */}
-      <Sidebar />
+      {/* デスクトップ用サイドバー（全画面記録シート表示時は非表示にして優越を防ぐ） */}
+      {!isRecordSheetOpen && <Sidebar />}
 
       {/* メインコンテンツエリア（独立スクロール領域） */}
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
-        <Header />
+        {!isRecordSheetOpen && <Header />}
         <main
           id="main-scroll-container"
           className={`flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 mx-auto w-full pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 overscroll-contain ${
-            activeTab === 'teacher_materials' || activeTab === 'teacher_tasks'
+            activeTab === 'teacher_materials' ||
+            activeTab === 'teacher_tasks' ||
+            activeTab === 'design_preview'
               ? 'max-w-7xl'
               : 'max-w-6xl'
           }`}
@@ -134,8 +150,8 @@ const AppContent: React.FC = () => {
         </main>
       </div>
 
-      {/* モバイル用ボトムナビゲーション（中央に「記録する」ボタン） */}
-      <BottomNav />
+      {/* モバイル用ボトムナビゲーション（全画面記録シート表示時は非表示） */}
+      {!isRecordSheetOpen && <BottomNav />}
 
       {/* 初回Googleログイン生徒向けプロフィール確認モーダル */}
       <FirstLoginProfileModal />
