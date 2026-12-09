@@ -332,7 +332,7 @@ export const TeacherTasksView: React.FC = () => {
         >
           <ClipboardList className="w-4 h-4" />
           <span>課題配信・進捗管理</span>
-          <span className="text-[11px] text-zinc-500 tabular-nums">({tasks.length})</span>
+          <span className="text-[11px] text-zinc-500 font-mono tabular-nums">({tasks.length})</span>
         </button>
 
         <button
@@ -352,7 +352,7 @@ export const TeacherTasksView: React.FC = () => {
         >
           <Layers className="w-4 h-4" />
           <span>教材構造・種別マスター管理</span>
-          <span className="text-[11px] text-zinc-500 tabular-nums">({materials.length})</span>
+          <span className="text-[11px] text-zinc-500 font-mono tabular-nums">({materials.length})</span>
         </button>
       </div>
 
@@ -381,7 +381,7 @@ export const TeacherTasksView: React.FC = () => {
             <button
               type="button"
               onClick={openCreateForm}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg font-semibold text-xs transition-opacity hover:opacity-95 cursor-pointer shrink-0"
+              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-md font-semibold text-xs transition-opacity hover:opacity-95 cursor-pointer shrink-0"
               style={{ backgroundColor: accentColor, color: accentForeground }}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -390,7 +390,7 @@ export const TeacherTasksView: React.FC = () => {
           </div>
 
           {successMessage && (
-            <div className="p-3 rounded-lg bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 flex items-center space-x-2 text-xs font-medium">
+            <div className="p-3 rounded-md bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 flex items-center space-x-2 text-xs font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>{successMessage}</span>
             </div>
@@ -400,7 +400,7 @@ export const TeacherTasksView: React.FC = () => {
           {isFormOpen && (
             <form
               onSubmit={handleSubmitTask}
-              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4"
+              className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-4"
             >
               <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
                 <div className="flex items-center space-x-2">
@@ -432,7 +432,7 @@ export const TeacherTasksView: React.FC = () => {
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="例: 2学期期末考査"
                     required
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                   />
                 </div>
 
@@ -447,7 +447,7 @@ export const TeacherTasksView: React.FC = () => {
                       setRangeMaterialId('');
                       setTextbookMaterialId('');
                     }}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                   >
                     {subjects.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -464,7 +464,7 @@ export const TeacherTasksView: React.FC = () => {
                   <select
                     value={targetGrade}
                     onChange={(e) => setTargetGrade(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                   >
                     <option value={1}>1年生</option>
                     <option value={2}>2年生</option>
@@ -479,7 +479,7 @@ export const TeacherTasksView: React.FC = () => {
                   <select
                     value={targetClass}
                     onChange={(e) => setTargetClass(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                   >
                     <option value="全クラス">学年全クラス</option>
                     <option value="1組">1組</option>
@@ -491,7 +491,7 @@ export const TeacherTasksView: React.FC = () => {
               </div>
 
               {/* 演習教材の範囲設定（生徒タスクの初期選択範囲になる） */}
-              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-700/70 space-y-3">
+              <div className="p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center space-x-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -513,7 +513,7 @@ export const TeacherTasksView: React.FC = () => {
                         setMaterialEditorIntent({ returnToTab: 'teacher_tasks' });
                         setActiveSubTab('materials');
                       }}
-                      className="px-3 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                      className="px-3 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
                     >
                       教材を登録する
                     </button>
@@ -525,7 +525,7 @@ export const TeacherTasksView: React.FC = () => {
                       <select
                         value={rangeMaterialId || subjectPracticeMaterials[0]?.id || ''}
                         onChange={(e) => setRangeMaterialId(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 font-medium text-xs max-w-xs"
+                        className="px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 font-medium text-xs max-w-xs"
                       >
                         {subjectPracticeMaterials.map((m) => (
                           <option key={m.id} value={m.id}>
@@ -541,7 +541,7 @@ export const TeacherTasksView: React.FC = () => {
                           placeholder="例: 21"
                           value={rangeStartNum}
                           onChange={(e) => setRangeStartNum(e.target.value)}
-                          className="w-16 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-center tabular-nums"
+                          className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
                         />
                         <span className="text-zinc-400">〜</span>
                         <span className="text-zinc-500 text-[11px]">終了:</span>
@@ -550,14 +550,14 @@ export const TeacherTasksView: React.FC = () => {
                           placeholder="例: 35"
                           value={rangeEndNum}
                           onChange={(e) => setRangeEndNum(e.target.value)}
-                          className="w-16 px-2 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-center tabular-nums"
+                          className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
                         />
                       </div>
 
                       <button
                         type="button"
                         onClick={handleAppendPracticeRange}
-                        className="px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs cursor-pointer"
+                        className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs cursor-pointer"
                       >
                         ＋ 演習範囲を追加
                       </button>
@@ -575,7 +575,7 @@ export const TeacherTasksView: React.FC = () => {
                           return (
                             <div
                               key={sm.id}
-                              className="flex flex-wrap items-center justify-between gap-2 text-[11px] p-2 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700"
+                              className="flex flex-wrap items-center justify-between gap-2 text-[11px] p-2 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700"
                             >
                               <div className="flex items-center space-x-1.5 text-zinc-600 dark:text-zinc-300">
                                 <BookOpen className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
@@ -593,7 +593,7 @@ export const TeacherTasksView: React.FC = () => {
                                   });
                                   setActiveSubTab('materials');
                                 }}
-                                className="px-2.5 py-1 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
+                                className="px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
                               >
                                 この教材の構造を登録する
                               </button>
@@ -701,14 +701,14 @@ export const TeacherTasksView: React.FC = () => {
 
               {/* 教科書（案内テキストのみ、生徒のタスク対象外） */}
               {subjectTextbooks.length > 0 && (
-                <div className="p-3 rounded-xl bg-zinc-50/60 dark:bg-zinc-800/20 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center gap-2 text-xs">
+                <div className="p-3 rounded-lg bg-zinc-50/60 dark:bg-zinc-800/20 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
                     教科書範囲の追記（案内専用・タスク外）:
                   </span>
                   <select
                     value={textbookMaterialId || subjectTextbooks[0]?.id || ''}
                     onChange={(e) => setTextbookMaterialId(e.target.value)}
-                    className="px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs"
+                    className="px-2 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs"
                   >
                     {subjectTextbooks.map((tb) => (
                       <option key={tb.id} value={tb.id}>
@@ -721,7 +721,7 @@ export const TeacherTasksView: React.FC = () => {
                     placeholder="開始p"
                     value={textbookStartPage}
                     onChange={(e) => setTextbookStartPage(e.target.value)}
-                    className="w-16 px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-center tabular-nums"
+                    className="w-16 px-2 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-mono text-center tabular-nums"
                   />
                   <span className="text-zinc-400">〜</span>
                   <input
@@ -729,12 +729,12 @@ export const TeacherTasksView: React.FC = () => {
                     placeholder="終了p"
                     value={textbookEndPage}
                     onChange={(e) => setTextbookEndPage(e.target.value)}
-                    className="w-16 px-2 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-center tabular-nums"
+                    className="w-16 px-2 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-mono text-center tabular-nums"
                   />
                   <button
                     type="button"
                     onClick={handleAppendTextbookScope}
-                    className="px-2.5 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-semibold hover:bg-zinc-100 cursor-pointer"
+                    className="px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-semibold hover:bg-zinc-100 cursor-pointer"
                   >
                     + 案内文に追加
                   </button>
@@ -751,7 +751,7 @@ export const TeacherTasksView: React.FC = () => {
                   onChange={(e) => setScope(e.target.value)}
                   placeholder="例: 教科書 p.48〜p.85、チャート式 例題21〜35"
                   required
-                  className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
+                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                 />
               </div>
 
@@ -765,7 +765,7 @@ export const TeacherTasksView: React.FC = () => {
                     value={deadline}
                     onChange={(e) => setDeadline(e.target.value)}
                     required
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm tabular-nums"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm font-mono tabular-nums"
                   />
                 </div>
 
@@ -778,13 +778,13 @@ export const TeacherTasksView: React.FC = () => {
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="例: 別冊解答で丸付けし間違えた問題は解き直すこと"
-                    className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                   />
                 </div>
               </div>
 
               {formError && (
-                <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200">
+                <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200">
                   {formError}
                 </div>
               )}
@@ -796,13 +796,13 @@ export const TeacherTasksView: React.FC = () => {
                     setIsFormOpen(false);
                     resetForm();
                   }}
-                  className="px-4 py-2 rounded-lg text-xs font-semibold border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="px-4 py-2 rounded-md text-xs font-semibold border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   キャンセル
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-lg text-xs font-bold transition-opacity hover:opacity-95 cursor-pointer"
+                  className="px-5 py-2 rounded-md text-xs font-bold transition-opacity hover:opacity-95 cursor-pointer"
                   style={{ backgroundColor: accentColor, color: accentForeground }}
                 >
                   {editingTaskId ? '変更内容を保存する' : '生徒に課題範囲を配信する'}
@@ -812,18 +812,18 @@ export const TeacherTasksView: React.FC = () => {
           )}
 
           {/* 登録済み定期テスト課題一覧 & 生徒進捗 */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3.5">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-3.5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
+              <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
                 配信中の定期テスト課題一覧（{tasks.length}件）
               </h2>
-              <span className="text-xs text-zinc-400">
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 タスク作成状況と完了進捗を自動集計
               </span>
             </div>
 
             {tasks.length === 0 ? (
-              <div className="p-8 text-center text-sm text-zinc-500 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+              <div className="p-8 text-center text-sm text-zinc-500 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg">
                 現在登録されている課題はありません。「新規テスト課題を追加」から入力してください。
               </div>
             ) : (
@@ -857,21 +857,26 @@ export const TeacherTasksView: React.FC = () => {
                   return (
                     <div
                       key={task.id}
-                      className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/30 flex flex-col justify-between space-y-3"
+                      className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 divide-y divide-zinc-200 dark:divide-zinc-800 flex flex-col justify-between"
                     >
-                      <div>
+                      <div className="p-4 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center space-x-2 min-w-0">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: sub?.color || '#3b82f6' }}
-                            />
-                            <span className="text-xs font-semibold text-zinc-500 shrink-0">
-                              {sub?.name || '教科'}
-                            </span>
-                            <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                          <div className="min-w-0">
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+                              <span
+                                className="font-sans font-semibold"
+                                style={{ color: sub?.color || undefined }}
+                              >
+                                {sub?.name || '教科'}
+                              </span>
+                              <span className="mx-1.5">·</span>
+                              <span>
+                                {task.targetGrade}年 {task.targetClass}
+                              </span>
+                            </div>
+                            <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate mt-0.5">
                               {task.title}
-                            </span>
+                            </div>
                           </div>
 
                           <div className="flex items-center space-x-1 shrink-0">
@@ -915,21 +920,21 @@ export const TeacherTasksView: React.FC = () => {
                         </div>
 
                         <div className="mt-2.5">
-                          <div className="text-[11px] text-zinc-400 font-medium">課題範囲:</div>
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">課題範囲</div>
                           <div className="text-xs sm:text-sm font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
                             {task.scope}
                           </div>
                         </div>
 
                         {task.notes && (
-                          <div className="mt-2 text-xs text-zinc-600 dark:text-zinc-400 bg-white dark:bg-zinc-900 p-2 rounded-lg border border-zinc-200/70 dark:border-zinc-800">
+                          <div className="mt-2 text-xs text-zinc-600 dark:text-zinc-400 pt-2 border-t border-zinc-100 dark:border-zinc-800/70">
                             指示: {task.notes}
                           </div>
                         )}
                       </div>
 
                       {/* 生徒タスク化率 & 平均進捗率サマリー */}
-                      <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2 tabular-nums">
+                      <div className="p-3.5 bg-zinc-50/50 dark:bg-zinc-900 space-y-2 font-mono tabular-nums">
                         <div className="flex items-center justify-between text-[11px]">
                           <div className="flex items-center space-x-1.5 text-zinc-600 dark:text-zinc-300 font-semibold">
                             <Users className="w-3.5 h-3.5 text-zinc-400" />
@@ -943,7 +948,7 @@ export const TeacherTasksView: React.FC = () => {
                           </span>
                         </div>
 
-                        <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                        <div className="w-full bg-zinc-200 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full transition-all duration-300"
                             style={{
@@ -958,7 +963,7 @@ export const TeacherTasksView: React.FC = () => {
                           onClick={() =>
                             setExpandedProgressTaskId(isExpanded ? null : task.id)
                           }
-                          className="w-full flex items-center justify-between text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer pt-0.5"
+                          className="w-full flex items-center justify-between font-sans text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-200 cursor-pointer pt-0.5"
                         >
                           <span>生徒別の取り組み状況を見る</span>
                           {isExpanded ? (
@@ -969,9 +974,9 @@ export const TeacherTasksView: React.FC = () => {
                         </button>
 
                         {isExpanded && (
-                          <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 space-y-1.5 max-h-40 overflow-y-auto">
+                          <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 space-y-1.5 max-h-40 overflow-y-auto">
                             {targetStudents.length === 0 ? (
-                              <div className="text-[11px] text-zinc-400">
+                              <div className="text-[11px] font-sans text-zinc-400">
                                 対象生徒の登録がありません
                               </div>
                             ) : (
@@ -991,7 +996,7 @@ export const TeacherTasksView: React.FC = () => {
                                     key={stUser.id}
                                     className="flex items-center justify-between text-[11px] py-0.5"
                                   >
-                                    <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate pr-2">
+                                    <span className="font-sans font-medium text-zinc-800 dark:text-zinc-200 truncate pr-2">
                                       {stUser.name}
                                       {stUser.classRoom ? ` (${stUser.classRoom})` : ''}
                                     </span>
@@ -1000,7 +1005,7 @@ export const TeacherTasksView: React.FC = () => {
                                         {pace.completedItems}/{pace.totalItems} ({pct}%)
                                       </span>
                                     ) : (
-                                      <span className="text-zinc-400 shrink-0">未着手</span>
+                                      <span className="font-sans text-zinc-400 shrink-0">未着手</span>
                                     )}
                                   </div>
                                 );
@@ -1010,7 +1015,7 @@ export const TeacherTasksView: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="pt-2 border-t border-zinc-200/60 dark:border-zinc-700/60 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+                      <div className="px-4 py-2.5 flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                         <span>
                           対象: {task.targetGrade}年 {task.targetClass}
                         </span>

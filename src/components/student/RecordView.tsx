@@ -335,7 +335,7 @@ export const RecordView: React.FC = () => {
       {/* 教材変更モード案内バー（通常の教材カタログ画面上で切り替え） */}
       {isChangingMaterial && activeEntryMaterial && (
         <div
-          className="px-4 py-3 rounded-xl border flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-zinc-900 shadow-xs"
+          className="px-4 py-3 rounded-lg border flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-zinc-900"
           style={{ borderColor: accentColor }}
         >
           <div className="min-w-0">
@@ -349,7 +349,7 @@ export const RecordView: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsChangingMaterial(false)}
-            className="min-h-[38px] px-3.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[38px] px-3.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap shrink-0"
           >
             元の教材で入力に戻る
           </button>
@@ -379,7 +379,7 @@ export const RecordView: React.FC = () => {
             onClick={handleOpenAddMaterial}
             title="教材を追加"
             aria-label="教材を追加"
-            className="min-w-[42px] min-h-[42px] rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="min-w-[42px] min-h-[42px] rounded-md flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <BookPlus className="w-5 h-5" />
           </button>
@@ -393,7 +393,7 @@ export const RecordView: React.FC = () => {
             }}
             title="カテゴリ管理・メニュー"
             aria-label="カテゴリ管理・メニュー"
-            className="min-w-[42px] min-h-[42px] rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            className="min-w-[42px] min-h-[42px] rounded-md flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           >
             <MoreHorizontal className="w-5 h-5" />
           </button>
@@ -401,7 +401,7 @@ export const RecordView: React.FC = () => {
           {openHeaderMenu && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="absolute right-0 top-11 z-30 w-52 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-lg py-1.5"
+              className="absolute right-0 top-11 z-30 w-52 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-1.5"
             >
               <button
                 type="button"
@@ -443,10 +443,10 @@ export const RecordView: React.FC = () => {
 
       {/* 計測中タイマー復帰バー */}
       {hasActiveTimer && timerResumeMaterial && !activeEntryMaterial && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+        <div className="px-3.5 py-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <Timer className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
-            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate tabular-nums">
+            <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-100 truncate font-mono tabular-nums">
               {globalTimer.isRunning ? '計測中' : 'タイマー停止中'}：{timerResumeMaterial.name} ·{' '}
               {globalTimer.timerType === 'countup'
                 ? formatTimerSeconds(globalTimer.timerSeconds)
@@ -467,7 +467,7 @@ export const RecordView: React.FC = () => {
 
       {/* 完了・エラー通知 */}
       {bannerMessage && (
-        <div className="p-3 rounded-xl bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3 rounded-lg bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             <span className="text-xs font-medium">{bannerMessage}</span>
@@ -486,7 +486,7 @@ export const RecordView: React.FC = () => {
       )}
 
       {errorMessage && (
-        <div className="p-3 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-xs">
+        <div className="p-3 rounded-lg bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-xs">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{errorMessage}</span>
         </div>
@@ -498,10 +498,10 @@ export const RecordView: React.FC = () => {
           <button
             type="button"
             onClick={() => setSelectedFilter('all')}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
               selectedFilter === 'all'
-                ? 'shadow-xs'
-                : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                ? ''
+                : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
             }`}
             style={{
               backgroundColor: selectedFilter === 'all' ? accentColor : undefined,
@@ -519,10 +519,10 @@ export const RecordView: React.FC = () => {
                 key={cat.id}
                 type="button"
                 onClick={() => setSelectedFilter(key)}
-                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
                   active
-                    ? 'shadow-xs'
-                    : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    ? ''
+                    : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                 }`}
                 style={{
                   backgroundColor: active ? accentColor : undefined,
@@ -546,10 +546,10 @@ export const RecordView: React.FC = () => {
                 key={sub.id}
                 type="button"
                 onClick={() => setSelectedFilter(key)}
-                className={`min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+                className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
                   active
-                    ? 'shadow-xs'
-                    : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                    ? ''
+                    : 'bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
                 }`}
                 style={{
                   backgroundColor: active ? accentColor : undefined,
@@ -569,7 +569,7 @@ export const RecordView: React.FC = () => {
         <button
           type="button"
           onClick={() => setIsManageCategoriesOpen(true)}
-          className="hidden sm:inline-flex items-center gap-1 min-h-[36px] px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
+          className="hidden sm:inline-flex items-center gap-1 min-h-[36px] px-3 rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>カテゴリ作成・管理</span>
@@ -578,7 +578,7 @@ export const RecordView: React.FC = () => {
 
       {/* 削除2段階確認バー */}
       {confirmDeleteMaterial && (
-        <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold text-rose-900 dark:text-rose-200">
             「{confirmDeleteMaterial.name}」を削除しますか？
           </span>
@@ -587,7 +587,7 @@ export const RecordView: React.FC = () => {
               type="button"
               disabled={isDeletingMaterial}
               onClick={() => setConfirmDeleteMaterial(null)}
-              className="min-h-[36px] px-3 rounded-lg text-xs font-semibold border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 cursor-pointer whitespace-nowrap"
+              className="min-h-[36px] px-3 rounded-md text-xs font-semibold border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 cursor-pointer whitespace-nowrap"
             >
               取消
             </button>
@@ -595,7 +595,7 @@ export const RecordView: React.FC = () => {
               type="button"
               disabled={isDeletingMaterial}
               onClick={handleConfirmDeleteMaterial}
-              className="min-h-[36px] px-3.5 rounded-lg text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer whitespace-nowrap"
+              className="min-h-[36px] px-3.5 rounded-md text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white cursor-pointer whitespace-nowrap"
             >
               {isDeletingMaterial ? '削除中...' : '削除確定'}
             </button>
@@ -607,7 +607,7 @@ export const RecordView: React.FC = () => {
       <div className="space-y-6 pt-1">
         {visibleSections.map((section) => (
           <section key={section.key} className="space-y-3">
-            {/* カテゴリ見出し（添付画像2準拠：ブックマークアイコン＋カテゴリ名＋冊数） */}
+            {/* カテゴリ見出し */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Bookmark
@@ -617,7 +617,7 @@ export const RecordView: React.FC = () => {
                 <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
                   {section.title}
                 </h2>
-                <span className="text-xs text-zinc-400 dark:text-zinc-500 tabular-nums shrink-0">
+                <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono tabular-nums shrink-0">
                   {section.materials.length}冊
                 </span>
               </div>
@@ -635,7 +635,7 @@ export const RecordView: React.FC = () => {
             </div>
 
             {section.materials.length === 0 ? (
-              <div className="py-6 px-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900/50 text-center space-y-2">
+              <div className="py-6 px-4 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-center space-y-2">
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
                   {section.kind === 'user'
                     ? `「${section.title}」にはまだ教材が登録されていません。`
@@ -645,7 +645,7 @@ export const RecordView: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setAssignTargetCategory(section.userCategory!)}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>教材を割り当てる</span>
@@ -654,7 +654,7 @@ export const RecordView: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleOpenAddMaterial}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>教材を追加</span>
@@ -669,7 +669,6 @@ export const RecordView: React.FC = () => {
                   const isMenuOpen = openCardMenuKey === cardMenuKey;
                   const assignedCats = categoriesByMaterialId.get(mat.id) || [];
 
-                  // サブ情報（ピルなし・プレーンテキストのみ）
                   const secondaryLabel =
                     section.kind === 'user'
                       ? sub?.name || 'その他'
@@ -689,7 +688,7 @@ export const RecordView: React.FC = () => {
                           openEntryForMaterial(mat);
                         }
                       }}
-                      className="group relative bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 rounded-2xl p-3 flex flex-col justify-between gap-2.5 text-left hover:border-zinc-300 dark:hover:border-zinc-700 hover:shadow-sm transition-all cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-zinc-400"
+                      className="group relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 flex flex-col justify-between gap-2.5 text-left hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-zinc-400"
                     >
                       {/* カード右上 … メニュー */}
                       <div className="flex justify-end -mt-1 -mr-1">
@@ -703,7 +702,7 @@ export const RecordView: React.FC = () => {
                               prev === cardMenuKey ? null : cardMenuKey
                             );
                           }}
-                          className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                          className="w-8 h-8 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                         >
                           <MoreHorizontal className="w-4 h-4" />
                         </button>
@@ -712,7 +711,7 @@ export const RecordView: React.FC = () => {
                       {isMenuOpen && (
                         <div
                           onClick={(e) => e.stopPropagation()}
-                          className="absolute right-2 top-10 z-20 w-48 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-lg py-1.5"
+                          className="absolute right-2 top-10 z-20 w-48 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-1.5"
                         >
                           <button
                             type="button"
@@ -772,12 +771,12 @@ export const RecordView: React.FC = () => {
         ))}
       </div>
 
-      {/* 下部中央「教材を追加」ボタン（添付画像2準拠） */}
+      {/* 下部中央「教材を追加」ボタン */}
       <div className="pt-4 flex justify-center">
         <button
           type="button"
           onClick={handleOpenAddMaterial}
-          className="min-h-[44px] px-6 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 text-sm font-semibold shadow-2xs hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+          className="min-h-[44px] px-6 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 text-sm font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
         >
           <BookPlus className="w-4 h-4 text-zinc-600 dark:text-zinc-300" />
           <span>教材を追加</span>

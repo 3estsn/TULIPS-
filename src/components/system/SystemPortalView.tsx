@@ -96,28 +96,28 @@ export const SystemPortalView: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 text-xs sm:text-sm">
-      {/* ヘッダー */}
-      <div className="bg-slate-900 border border-slate-800 text-white rounded-xl p-5 sm:p-6 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* ヘッダー（Proposal B 統一モノクロームヘッダー） */}
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center space-x-4">
-          <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-indigo-300 shrink-0">
+          <div className="w-10 h-10 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-700 dark:text-zinc-200 shrink-0">
             <Shield className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-[11px] font-bold text-indigo-300">
+            <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
               システム管理ポータル
             </div>
-            <h1 className="text-lg sm:text-xl font-extrabold text-white">
+            <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
               システム管理・同期テスト
             </h1>
           </div>
         </div>
-        <div className="text-xs bg-white/10 px-3 py-1.5 rounded-lg border border-white/15 self-start sm:self-auto">
+        <div className="text-xs text-zinc-600 dark:text-zinc-300 font-mono self-start sm:self-auto">
           管理者: {currentUser?.name || 'システム管理者'} ({currentUser?.email || '未設定'})
         </div>
       </div>
 
       {/* Supabase リアルタイム同期テスト欄 */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-3">
           <div className="flex items-center space-x-2.5">
             <Radio className="w-5 h-5 text-emerald-500 shrink-0" />
@@ -144,7 +144,7 @@ export const SystemPortalView: React.FC = () => {
         </div>
 
         {/* 自動リンク告知メッセージ */}
-        <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 flex items-start space-x-2.5">
+        <div className="p-3.5 rounded-md bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 flex items-start space-x-2.5">
           <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
           <div className="space-y-1">
             <p className="font-bold">
@@ -159,7 +159,7 @@ export const SystemPortalView: React.FC = () => {
         </div>
 
         {/* useSupabaseRealtime リアルタイム受信モニター */}
-        <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700/60 space-y-2">
+        <div className="p-3 bg-zinc-50 dark:bg-zinc-800/40 rounded-md border border-zinc-200 dark:border-zinc-800 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-bold text-zinc-700 dark:text-zinc-300">
               useSupabaseRealtime('study_records') 状態
@@ -169,11 +169,11 @@ export const SystemPortalView: React.FC = () => {
             </span>
           </div>
           {realtimeLastEvent ? (
-            <div className="text-[11px] font-mono tabular-nums bg-zinc-900 text-emerald-400 p-2.5 rounded-lg overflow-x-auto">
+            <div className="text-[11px] font-mono tabular-nums bg-zinc-900 text-emerald-400 p-2.5 rounded-md overflow-x-auto">
               [最新受信イベント] {realtimeLastEvent.eventType} on {realtimeLastEvent.table} ({new Date().toLocaleTimeString()})
             </div>
           ) : (
-            <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
+            <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
               テーブル変更のイベント待機中... 生徒側で学習記録を保存するとここに即時通知されます。
             </div>
           )}
@@ -189,7 +189,7 @@ export const SystemPortalView: React.FC = () => {
               value={supabaseUrl}
               onChange={(e) => setSupabaseUrl(e.target.value)}
               placeholder="https://your-project.supabase.co"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
+              className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
             />
           </div>
 
@@ -202,7 +202,7 @@ export const SystemPortalView: React.FC = () => {
               value={supabaseAnonKey}
               onChange={(e) => setSupabaseAnonKey(e.target.value)}
               placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
+              className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
             />
           </div>
         </div>
@@ -212,7 +212,7 @@ export const SystemPortalView: React.FC = () => {
             type="button"
             onClick={() => runSupabaseTest(supabaseUrl, supabaseAnonKey)}
             disabled={supabaseStatus === 'checking'}
-            className="px-5 py-2.5 rounded-xl bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs shadow-md hover:opacity-90 cursor-pointer flex items-center space-x-2 transition-all"
+            className="px-5 py-2.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs hover:opacity-90 cursor-pointer flex items-center space-x-2 transition-opacity"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${supabaseStatus === 'checking' ? 'animate-spin' : ''}`} />
             <span>手動接続テストを実行</span>
@@ -221,7 +221,7 @@ export const SystemPortalView: React.FC = () => {
           <button
             type="button"
             onClick={handleResetToDefault}
-            className="px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-750 text-zinc-700 dark:text-zinc-300 font-semibold text-xs border border-zinc-200 dark:border-zinc-700 cursor-pointer transition-colors"
+            className="px-4 py-2.5 rounded-md bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-750 text-zinc-700 dark:text-zinc-300 font-semibold text-xs border border-zinc-200 dark:border-zinc-700 cursor-pointer transition-colors"
           >
             既定のURL/キー設定に戻す
           </button>
@@ -229,7 +229,7 @@ export const SystemPortalView: React.FC = () => {
 
         {supabaseStatusDetail && (
           <div
-            className={`p-3 rounded-xl text-xs flex items-start space-x-2 ${
+            className={`p-3 rounded-md text-xs flex items-start space-x-2 ${
               supabaseStatus === 'connected'
                 ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800'
                 : supabaseStatus === 'error'
@@ -250,30 +250,30 @@ export const SystemPortalView: React.FC = () => {
       </div>
 
       {/* サーバー環境ステータス */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex items-center space-x-2.5 border-b border-zinc-200 dark:border-zinc-800 pb-3">
-          <Server className="w-5 h-5 text-indigo-500" />
+          <Server className="w-5 h-5 text-zinc-600 dark:text-zinc-400" />
           <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
             バックエンドサーバー稼働状況 (ConoHa VPS)
           </h2>
         </div>
 
         {serverHealth ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700">
-              <span className="text-zinc-400 block mb-1 font-medium">サーバーソフトウェア</span>
+          <div className="border border-zinc-200 dark:border-zinc-800 rounded-md grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800 text-xs">
+            <div className="p-3 sm:border-b sm:border-zinc-200 dark:sm:border-zinc-800">
+              <span className="text-zinc-500 dark:text-zinc-400 block mb-1 font-medium">サーバーソフトウェア</span>
               <span className="font-bold text-zinc-900 dark:text-zinc-100">{serverHealth.server}</span>
             </div>
-            <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700">
-              <span className="text-zinc-400 block mb-1 font-medium">稼働時間</span>
-              <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">{Math.floor(serverHealth.uptimeSeconds / 60)} 分</span>
+            <div className="p-3 sm:border-b sm:border-zinc-200 dark:sm:border-zinc-800">
+              <span className="text-zinc-500 dark:text-zinc-400 block mb-1 font-medium">稼働時間</span>
+              <span className="font-bold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">{Math.floor(serverHealth.uptimeSeconds / 60)} 分</span>
             </div>
-            <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700">
-              <span className="text-zinc-400 block mb-1 font-medium">データ保存先</span>
+            <div className="p-3">
+              <span className="text-zinc-500 dark:text-zinc-400 block mb-1 font-medium">データ保存先</span>
               <span className="font-bold text-zinc-900 dark:text-zinc-100 font-mono text-[11px]">{serverHealth.dataDirectory}</span>
             </div>
-            <div className="p-3 bg-zinc-50 dark:bg-zinc-800/60 rounded-xl border border-zinc-200 dark:border-zinc-700">
-              <span className="text-zinc-400 block mb-1 font-medium">Firebaseプロジェクト</span>
+            <div className="p-3">
+              <span className="text-zinc-500 dark:text-zinc-400 block mb-1 font-medium">Firebaseプロジェクト</span>
               <span className="font-bold text-zinc-900 dark:text-zinc-100 font-mono text-[11px]">{serverHealth.firebaseProject}</span>
             </div>
           </div>
@@ -283,7 +283,7 @@ export const SystemPortalView: React.FC = () => {
       </div>
 
       {/* データベース初期化・全データ削除 */}
-      <div className="bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/60 rounded-xl p-5 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/60 rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex items-center space-x-2.5 border-b border-rose-100 dark:border-rose-950 pb-3">
           <AlertCircle className="w-5 h-5 text-rose-500" />
           <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -319,12 +319,12 @@ export const SystemPortalView: React.FC = () => {
               setResetMessage(null);
               setConfirmReset(true);
             }}
-            className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition-colors cursor-pointer"
+            className="px-5 py-2.5 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors cursor-pointer"
           >
             全データを削除して初期化する
           </button>
         ) : (
-          <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 space-y-3">
+          <div className="p-3.5 rounded-md bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 space-y-3">
             <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
               本当にすべての登録データ・アカウントを削除して初期化しますか？この操作は元に戻せません。
             </p>
@@ -356,7 +356,7 @@ export const SystemPortalView: React.FC = () => {
                     setIsResetting(false);
                   }
                 }}
-                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
               >
                 {isResetting ? '初期化中...' : '本当に削除して初期化'}
               </button>
@@ -364,7 +364,7 @@ export const SystemPortalView: React.FC = () => {
                 type="button"
                 disabled={isResetting}
                 onClick={() => setConfirmReset(false)}
-                className="px-4 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold text-xs hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
+                className="px-4 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold text-xs hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer"
               >
                 取消
               </button>

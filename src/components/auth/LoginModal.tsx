@@ -26,11 +26,11 @@ export const LoginModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-zinc-50/95 dark:bg-zinc-950/95 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-6 my-auto">
+    <div className="fixed inset-0 z-50 bg-white dark:bg-zinc-950 flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full p-6 sm:p-8 space-y-6 my-auto">
         {/* 見出し（既存の見出しを維持） */}
         <div className="text-center space-y-1.5">
-          <h1 className="text-2xl sm:text-3xl font-black text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-zinc-100 tracking-tight">
             おかえりなさい！
           </h1>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 font-medium">
@@ -42,9 +42,9 @@ export const LoginModal: React.FC = () => {
         </div>
 
         {/* 生徒アカウント（単一選択カード・他ロール選択ボタンは非表示） */}
-        <div className="p-4 rounded-xl border border-emerald-500 ring-2 ring-emerald-500/20 bg-emerald-50/70 dark:bg-emerald-950/30 shadow-xs flex items-start justify-between gap-3">
+        <div className="p-4 rounded-md border border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/30 flex items-start justify-between gap-3">
           <div className="flex items-start space-x-3.5">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-2xs mt-0.5 bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400">
+            <div className="w-10 h-10 rounded-md flex items-center justify-center shrink-0 mt-0.5 bg-emerald-100 dark:bg-emerald-900/50 text-emerald-600 dark:text-emerald-400">
               <UserIcon className="w-5 h-5" />
             </div>
             <div>
@@ -70,7 +70,7 @@ export const LoginModal: React.FC = () => {
         </div>
 
         {errorMessage && (
-          <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-medium flex items-start space-x-2">
+          <div className="p-3 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs font-medium flex items-start space-x-2">
             <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
             <span>{errorMessage}</span>
           </div>
@@ -82,14 +82,14 @@ export const LoginModal: React.FC = () => {
             type="button"
             onClick={handleGoogleLogin}
             disabled={isLoading}
-            className="w-full py-3.5 px-5 rounded-xl font-bold text-sm shadow-md hover:opacity-95 transition-all cursor-pointer flex items-center justify-center space-x-2.5 disabled:opacity-50"
+            className="w-full py-3.5 px-5 rounded-md font-bold text-sm hover:opacity-95 transition-opacity cursor-pointer flex items-center justify-center space-x-2.5 disabled:opacity-50"
             style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             {isLoading ? (
               <RefreshCw className="w-5 h-5 animate-spin" />
             ) : (
               <>
-                <span className="w-5 h-5 rounded-full bg-white text-zinc-900 flex items-center justify-center shrink-0 shadow-2xs">
+                <span className="w-5 h-5 rounded-full bg-white text-zinc-900 flex items-center justify-center shrink-0">
                   <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" aria-hidden="true">
                     <path
                       fill="#4285F4"

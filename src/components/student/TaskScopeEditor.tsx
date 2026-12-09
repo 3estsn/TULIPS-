@@ -641,11 +641,11 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   return (
     <form onSubmit={handleSubmit} className="space-y-3 text-xs">
       {/* 1行折りたたみヘッダーカード */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 sm:p-4 space-y-3">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-              <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+              <span className="font-semibold text-zinc-700 dark:text-zinc-300 font-sans">
                 {isEditMode
                   ? '登録済みタスクの編集'
                   : regularTask
@@ -653,7 +653,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   : '新規学習タスク作成'}
               </span>
               <span aria-hidden="true">·</span>
-              <span>{activeSubject?.name || '教科未選択'}</span>
+              <span className="font-sans">{activeSubject?.name || '教科未選択'}</span>
               <span aria-hidden="true">·</span>
               <span>
                 期日 {deadline}（残り {previewCalculation.days}日）
@@ -671,7 +671,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
             <button
               type="button"
               onClick={() => setShowMetaEdit((v) => !v)}
-              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>{showMetaEdit ? '基本設定を閉じる' : 'タスク名・教科・期日を変更'}</span>
@@ -679,7 +679,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap"
             >
               <X className="w-3.5 h-3.5" />
               <span>閉じる</span>
@@ -703,7 +703,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                 }}
                 placeholder="例: 2学期期末考査（チャート式 数学II+B）"
                 required
-                className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100"
+                className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100"
               />
             </div>
 
@@ -715,7 +715,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                 value={selectedSubjectId}
                 disabled={isEditMode}
                 onChange={(e) => handleSelectSubject(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 disabled:opacity-60"
+                className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 disabled:opacity-60"
               >
                 {subjects.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -734,7 +734,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                 value={deadline}
                 onChange={(e) => setDeadline(e.target.value)}
                 required
-                className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 tabular-nums"
+                className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 font-mono tabular-nums"
               />
             </div>
 
@@ -749,7 +749,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                 value={activeMaterial?.id || ''}
                 disabled={isEditMode || subjectPracticeMaterials.length === 0}
                 onChange={(e) => handleSelectMaterial(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 disabled:opacity-60"
+                className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-medium text-zinc-900 dark:text-zinc-100 disabled:opacity-60"
               >
                 {subjectPracticeMaterials.length === 0 ? (
                   <option value="">（この教科に演習教材がありません）</option>
@@ -767,7 +767,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
         {/* 定期テスト課題コンテキスト & 複数演習教材の目立つタブ切替 */}
         {regularTask && (
-          <div className="pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 space-y-2">
+          <div className="pt-2.5 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
               <div className="flex items-center gap-1.5 min-w-0">
                 <FileText className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
@@ -807,7 +807,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                         key={mat.id}
                         type="button"
                         onClick={() => handleSelectMaterial(mat.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`px-3 py-1.5 rounded-md text-xs font-bold border transition-colors cursor-pointer whitespace-nowrap font-mono tabular-nums ${
                           isSel
                             ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                             : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700'
@@ -826,7 +826,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
       {/* 教材未選択時 */}
       {!activeMaterial ? (
-        <div className="p-6 rounded-xl bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-1.5 text-xs text-zinc-500">
+        <div className="p-6 rounded-lg bg-white dark:bg-zinc-900 border border-dashed border-zinc-300 dark:border-zinc-700 text-center space-y-1.5 text-xs text-zinc-500">
           <div className="font-semibold text-zinc-700 dark:text-zinc-300">
             この教科には登録済みの演習教材（参考書・問題集）がありません
           </div>
@@ -838,19 +838,19 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
         /* 2カラムメイン：左＝直感的範囲引き算 / 右＝ライブ日割り負荷 */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
           {/* 左：問題範囲選択エリア */}
-          <div className="lg:col-span-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 sm:p-4 space-y-3">
+          <div className="lg:col-span-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3.5 sm:p-4 space-y-3">
             {/* 操作モード＆除外表示・リセットバー */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px]">
+              <div className="flex items-center gap-1 p-1 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
                 <button
                   type="button"
                   onClick={() => {
                     setSelectionMode('range');
                     setRangeAnchorIndex(null);
                   }}
-                  className={`px-2.5 py-1.5 rounded-md font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1.5 rounded font-bold cursor-pointer whitespace-nowrap ${
                     selectionMode === 'range'
-                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                       : 'text-zinc-500 dark:text-zinc-400'
                   }`}
                 >
@@ -862,9 +862,9 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                     setSelectionMode('single');
                     setRangeAnchorIndex(null);
                   }}
-                  className={`px-2.5 py-1.5 rounded-md font-bold cursor-pointer whitespace-nowrap ${
+                  className={`px-2.5 py-1.5 rounded font-bold cursor-pointer whitespace-nowrap ${
                     selectionMode === 'single'
-                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                       : 'text-zinc-500 dark:text-zinc-400'
                   }`}
                 >
@@ -877,7 +877,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   <button
                     type="button"
                     onClick={() => setHideExcluded((v) => !v)}
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
                       hideExcluded
                         ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                         : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
@@ -891,7 +891,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   <button
                     type="button"
                     onClick={handleResetToTeacherScope}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>配信範囲に戻す</span>
@@ -902,7 +902,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   <button
                     type="button"
                     onClick={handleSelectAllStructured}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
                   >
                     <RotateCcw className="w-3 h-3" />
                     <span>全選択に戻す</span>
@@ -916,7 +916,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                       setRangeAnchorIndex(null);
                       setSelectedItemsMap({});
                     }}
-                    className="px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-500 hover:text-rose-600 cursor-pointer whitespace-nowrap"
+                    className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-500 hover:text-rose-600 cursor-pointer whitespace-nowrap"
                   >
                     すべて解除
                   </button>
@@ -925,7 +925,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
             </div>
 
             {/* 連続範囲ガイダンス & 事前件数プレビュー付きクイック番号指定 */}
-            <div className="p-2.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="p-2.5 rounded-md bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
               <div className="text-[11px] text-zinc-600 dark:text-zinc-300 flex items-center gap-2 flex-wrap">
                 {chapters.length === 0 ? (
                   <span>
@@ -955,7 +955,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+              <div className="flex flex-wrap items-center gap-1.5 font-mono tabular-nums">
                 <input
                   type="number"
                   min={1}
@@ -992,7 +992,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
             {/* 章ごとの問題グリッド */}
             {chapters.length === 0 ? (
-              <div className="p-5 text-center text-xs text-zinc-600 dark:text-zinc-400 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl space-y-1.5">
+              <div className="p-5 text-center text-xs text-zinc-600 dark:text-zinc-400 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-lg space-y-1.5">
                 <BookOpen className="w-5 h-5 text-zinc-400 mx-auto" />
                 <div className="font-semibold text-zinc-800 dark:text-zinc-200">
                   『{activeMaterial.name}』には章・節の構成がまだ登録されていません
@@ -1023,7 +1023,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   return (
                     <div
                       key={ch.id}
-                      className="border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden"
+                      className="border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden"
                     >
                       <div className="px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800/40 flex flex-wrap items-center justify-between gap-2">
                         <button
@@ -1096,7 +1096,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                                     title={`${ch.title} › ${sectionTitle}${
                                       isCompleted ? '（完了済）' : ''
                                     }`}
-                                    className={`min-h-[38px] px-2 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                                    className={`min-h-[38px] px-2 py-1.5 rounded-md border text-xs font-semibold font-mono transition-all cursor-pointer flex items-center justify-center gap-1 ${
                                       isAnchor
                                         ? 'border-amber-500 ring-2 ring-amber-400/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
                                         : isSel
@@ -1135,13 +1135,13 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
             {/* ページ範囲などで生成された構造外アイテム */}
             {extraPageKeys.length > 0 && (
-              <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800/30 border border-zinc-200 dark:border-zinc-800 space-y-2">
+              <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800/30 border border-zinc-200 dark:border-zinc-800 space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-semibold text-zinc-700 dark:text-zinc-300">
                     ページ指定などで追加された項目（{extraPageKeys.length}件・タップで除外）
                   </span>
                 </div>
-                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto tabular-nums">
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto font-mono tabular-nums">
                   {extraPageKeys.map(([key, item]) => (
                     <button
                       key={key}
@@ -1153,7 +1153,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                           return next;
                         })
                       }
-                      className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold border cursor-pointer flex items-center justify-center gap-1 ${
+                      className={`min-h-[36px] px-2 py-1 rounded-md text-xs font-semibold border cursor-pointer flex items-center justify-center gap-1 ${
                         item.isCompleted
                           ? 'bg-emerald-600 text-white border-emerald-600'
                           : ''
@@ -1178,7 +1178,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
           </div>
 
           {/* 右：リアルタイム日割り負荷シミュレーター */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 space-y-4">
+          <aside className="lg:col-span-4 lg:sticky lg:top-4 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 space-y-4">
             <div>
               <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
                 リアルタイム計画シミュレーション
@@ -1187,12 +1187,12 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                 <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
                   1日あたりの目標
                 </span>
-                <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
                   {previewCalculation.quota}{' '}
-                  <span className="text-xs font-medium text-zinc-500">問(頁) / 日</span>
+                  <span className="text-xs font-medium text-zinc-500 font-sans">問(頁) / 日</span>
                 </div>
               </div>
-              <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                 {totalStructureItemCount > 0 ? (
                   <>
                     やる問題 {previewCalculation.remainingCount}問（全{totalStructureItemCount}問中{' '}
@@ -1206,23 +1206,23 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
             {/* 予備日クイック選択 */}
             <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
-              <div className="flex items-center justify-between text-[11px] tabular-nums">
-                <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+              <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
+                <span className="font-semibold text-zinc-700 dark:text-zinc-300 font-sans">
                   予備日（見直し・調整）
                 </span>
                 <span className="text-zinc-500">
                   実質学習日 {previewCalculation.effDays}日 / {previewCalculation.days}日
                 </span>
               </div>
-              <div className="grid grid-cols-4 gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-[11px] tabular-nums">
+              <div className="grid grid-cols-4 gap-1 p-1 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px] font-mono tabular-nums">
                 {[0, 1, 2, 3].map((d) => (
                   <button
                     key={d}
                     type="button"
                     onClick={() => setBufferDays(d)}
-                    className={`py-1.5 rounded-md font-bold cursor-pointer ${
+                    className={`py-1.5 rounded font-bold cursor-pointer ${
                       bufferDays === d
-                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                         : 'text-zinc-500 dark:text-zinc-400'
                     }`}
                   >
@@ -1258,12 +1258,12 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                     return (
                       <div
                         key={dayIdx}
-                        className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-2"
+                        className="px-2.5 py-1.5 rounded-md bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-2"
                       >
                         <span className="font-bold text-zinc-700 dark:text-zinc-300 shrink-0">
                           {dayLabel}
                         </span>
-                        <span className="text-zinc-600 dark:text-zinc-400 truncate">
+                        <span className="text-zinc-600 dark:text-zinc-400 truncate font-mono">
                           {slice[0].label}
                           {slice.length > 1 ? ` 〜 ${slice[slice.length - 1].label}` : ''}（
                           {slice.length}問）
@@ -1276,7 +1276,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
             </div>
 
             {validationError && (
-              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-[11px] text-rose-800 dark:text-rose-200">
+              <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 flex items-center gap-2 text-[11px] text-rose-800 dark:text-rose-200">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{validationError}</span>
               </div>
@@ -1285,7 +1285,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
             <button
               type="submit"
               disabled={isSaving || previewCalculation.totalCount === 0 || !activeMaterial}
-              className="w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5 transition-opacity hover:opacity-95"
+              className="w-full min-h-[44px] py-2.5 px-4 rounded-md text-xs font-bold cursor-pointer disabled:opacity-40 flex items-center justify-center gap-1.5 transition-opacity hover:opacity-95"
               style={{ backgroundColor: accentColor, color: accentForeground }}
             >
               <span>

@@ -26,7 +26,7 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
   if (size === 'sm') {
     return (
       <div
-        className="w-11 h-14 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 relative overflow-hidden shrink-0 flex flex-col justify-between p-1.5 select-none shadow-2xs"
+        className="w-11 h-14 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 relative overflow-hidden shrink-0 flex flex-col justify-between p-1.5 select-none"
         aria-hidden="true"
       >
         <span
@@ -55,7 +55,7 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
 
   return (
     <div
-      className="w-20 h-26 sm:w-22 sm:h-28 mx-auto rounded-lg border border-zinc-200/90 dark:border-zinc-700/80 bg-zinc-50 dark:bg-zinc-800/90 relative overflow-hidden flex flex-col justify-between p-2.5 shadow-xs select-none"
+      className="w-20 h-26 sm:w-22 sm:h-28 mx-auto rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/90 relative overflow-hidden flex flex-col justify-between p-2.5 select-none"
       aria-hidden="true"
     >
       {/* 背表紙カラーライン */}
@@ -75,7 +75,7 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
 
       {/* 中央アクセントアイコン */}
       <div
-        className="ml-2 my-auto w-9 h-9 rounded-lg flex items-center justify-center"
+        className="ml-2 my-auto w-9 h-9 rounded-md flex items-center justify-center"
         style={{ backgroundColor: `${color}1A`, color }}
       >
         {isTextbook ? <BookOpen className="w-4.5 h-4.5" /> : <FileText className="w-4.5 h-4.5" />}

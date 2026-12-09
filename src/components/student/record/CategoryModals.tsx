@@ -117,7 +117,7 @@ export const MaterialCategoryMembershipModal: React.FC<MaterialCategoryMembershi
         role="dialog"
         aria-modal="true"
         aria-labelledby="membership-modal-title"
-        className="w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
+        className="w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-lg sm:rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
@@ -176,7 +176,7 @@ export const MaterialCategoryMembershipModal: React.FC<MaterialCategoryMembershi
                       key={cat.id}
                       type="button"
                       onClick={() => toggleId(cat.id)}
-                      className={`w-full min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                      className={`w-full min-h-[44px] px-3 py-2 rounded-md border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                         checked
                           ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-50 dark:bg-zinc-800/80'
                           : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
@@ -232,13 +232,13 @@ export const MaterialCategoryMembershipModal: React.FC<MaterialCategoryMembershi
                     handleQuickAddCategory();
                   }
                 }}
-                className="flex-1 min-w-0 h-[42px] px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
+                className="flex-1 min-w-0 h-[42px] px-3 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
               />
               <button
                 type="button"
                 disabled={isCreatingCat || !newCategoryName.trim()}
                 onClick={handleQuickAddCategory}
-                className="h-[42px] px-3.5 rounded-xl text-xs font-bold border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                className="h-[42px] px-3.5 rounded-md text-xs font-bold border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 {isCreatingCat ? '作成中...' : '追加'}
               </button>
@@ -273,7 +273,7 @@ export const MaterialCategoryMembershipModal: React.FC<MaterialCategoryMembershi
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-4 rounded-md text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
           >
             キャンセル
           </button>
@@ -281,7 +281,7 @@ export const MaterialCategoryMembershipModal: React.FC<MaterialCategoryMembershi
             type="button"
             disabled={isSaving}
             onClick={handleSave}
-            className="min-h-[40px] px-5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="min-h-[40px] px-5 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
             style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             {isSaving ? '保存中...' : '保存する'}
@@ -405,7 +405,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="manage-categories-title"
-        className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
+        className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-lg sm:rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
@@ -424,7 +424,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
+            className="min-w-[40px] min-h-[40px] rounded-md flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -452,13 +452,13 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                     handleCreate();
                   }
                 }}
-                className="flex-1 min-w-0 h-[42px] px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
+                className="flex-1 min-w-0 h-[42px] px-3 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
               />
               <button
                 type="button"
                 disabled={isBusy || !newName.trim()}
                 onClick={handleCreate}
-                className="h-[42px] px-4 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 flex items-center gap-1"
+                className="h-[42px] px-4 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 flex items-center gap-1"
                 style={{ backgroundColor: accentColor, color: accentForeground }}
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -485,16 +485,16 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
 
           {/* 既存カテゴリリスト */}
           <div className="space-y-2">
-            <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+            <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 font-mono tabular-nums">
               登録済みマイカテゴリ（{userCategories.length}件）
             </div>
 
             {userCategories.length === 0 ? (
-              <div className="py-6 text-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-xl">
+              <div className="py-6 text-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg">
                 まだマイカテゴリがありません
               </div>
             ) : (
-              <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+              <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden">
                 {userCategories.map((cat, index) => {
                   const isEditing = editingId === cat.id;
                   const isConfirmingDelete = confirmDeleteId === cat.id;
@@ -752,7 +752,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-material-title"
-        className="w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
+        className="w-full sm:max-w-md bg-white dark:bg-zinc-900 rounded-t-lg sm:rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
@@ -766,7 +766,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
+            className="min-w-[40px] min-h-[40px] rounded-md flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -796,7 +796,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
                   handleSubmit();
                 }
               }}
-              className="w-full h-[44px] px-3.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
+              className="w-full h-[44px] px-3.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
             />
           </div>
 
@@ -812,9 +812,9 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
                     key={sub.id}
                     type="button"
                     onClick={() => setSubjectId(sub.id)}
-                    className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'shadow-xs'
+                        ? ''
                         : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
                     }`}
                     style={{
@@ -842,7 +842,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
                       key={cat.id}
                       type="button"
                       onClick={() => toggleCategory(cat.id)}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                      className={`min-h-[38px] px-3 py-1.5 rounded-md border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                         selected
                           ? 'border-zinc-800 dark:border-zinc-200 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                           : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700'
@@ -872,7 +872,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-4 rounded-md text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
           >
             キャンセル
           </button>
@@ -880,7 +880,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
             type="button"
             disabled={isSubmitting || !name.trim()}
             onClick={handleSubmit}
-            className="min-h-[40px] px-5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="min-h-[40px] px-5 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
             style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             {isSubmitting ? '登録中...' : '登録する'}
@@ -948,7 +948,7 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
         role="dialog"
         aria-modal="true"
         aria-labelledby="assign-materials-title"
-        className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-2xl sm:rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-xl overflow-hidden max-h-[90dvh] flex flex-col"
+        className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-lg sm:rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden max-h-[90dvh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2">
@@ -968,7 +968,7 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] rounded-md flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -995,7 +995,7 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
                         key={mat.id}
                         type="button"
                         onClick={() => toggleMaterial(mat.id)}
-                        className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                        className={`w-full min-h-[42px] px-3 py-2 rounded-md border text-left flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                           checked
                             ? 'border-zinc-400 dark:border-zinc-500 bg-zinc-50 dark:bg-zinc-800/80'
                             : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
@@ -1030,7 +1030,7 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+            className="min-h-[40px] px-4 rounded-md text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
           >
             キャンセル
           </button>
@@ -1038,7 +1038,7 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
             type="button"
             disabled={isSaving}
             onClick={handleSave}
-            className="min-h-[40px] px-5 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="min-h-[40px] px-5 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
             style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             {isSaving ? '保存中...' : '保存する'}

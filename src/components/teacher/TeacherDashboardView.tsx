@@ -196,49 +196,49 @@ export const TeacherDashboardView: React.FC = () => {
         </div>
       </div>
 
-      {/* サマリーカード */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-xs">
+      {/* サマリーカード（単一エレベーション・ヘアライン分割） */}
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
+        <div className="p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>生徒1人あたりの今週平均時間</span>
             <TrendingUp className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5">
+          <div className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-1.5">
             {formatMinutes(avgClassWeekMinutes)}
           </div>
-          <span className="text-[11px] text-zinc-400 mt-0.5 block">今週の学年平均学習量</span>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 block">今週の学年平均学習量</span>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-xs">
+        <div className="p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>本日の学習記録 提出生徒</span>
-            <Users className="w-3.5 h-3.5 text-emerald-500" />
+            <Users className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5">
+          <div className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-1.5">
             {activeTodayCount} / {summaries.length}
-            <span className="text-xs font-semibold text-zinc-500 ml-1">名</span>
+            <span className="text-xs font-sans font-semibold text-zinc-500 ml-1">名</span>
           </div>
-          <span className="text-[11px] text-zinc-400 mt-0.5 block">
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 block">
             本日すでに学習を記録した生徒数
           </span>
         </div>
 
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-xs">
+        <div className="p-4">
           <div className="flex items-center justify-between text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <span>学年全体の総学習時間（今週）</span>
-            <Clock className="w-3.5 h-3.5 text-amber-500" />
+            <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
           </div>
-          <div className="text-xl sm:text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 mt-1.5">
+          <div className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-1.5">
             {formatMinutes(totalClassWeekMinutes)}
           </div>
-          <span className="text-[11px] text-zinc-400 mt-0.5 block">今週の学年総勉強時間</span>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 block">今週の学年総勉強時間</span>
         </div>
       </div>
 
       {/* 絞り込み & 生徒一覧テーブル */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 shadow-xs space-y-3.5">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-          <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+          <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
             生徒別 学習進捗一覧（{filteredSummaries.length}名）
           </h2>
 
@@ -249,7 +249,7 @@ export const TeacherDashboardView: React.FC = () => {
               <select
                 value={selectedClass}
                 onChange={(e) => setSelectedClass(e.target.value)}
-                className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
+                className="text-xs font-semibold px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
               >
                 <option value="all">全クラス</option>
                 <option value="1組">1組</option>
@@ -265,7 +265,7 @@ export const TeacherDashboardView: React.FC = () => {
                 placeholder="生徒名で検索..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8 pr-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden"
+                className="pl-8 pr-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 focus:outline-hidden"
               />
             </div>
           </div>
@@ -321,15 +321,15 @@ export const TeacherDashboardView: React.FC = () => {
                           {s.user.email ? s.user.email : 'メール未設定'}
                         </div>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap font-medium">
+                      <td className="py-3 px-3 whitespace-nowrap font-medium font-mono tabular-nums">
                         {s.user.grade}年 {s.user.classRoom} {s.user.studentNumber ? `${s.user.studentNumber}番` : ''}
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-3 whitespace-nowrap font-mono tabular-nums">
                         <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
                           {formatMinutes(s.weekMinutes)}
                         </span>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-3 whitespace-nowrap font-mono tabular-nums">
                         <span
                           className={`font-semibold ${
                             s.todayMinutes > 0
@@ -340,13 +340,13 @@ export const TeacherDashboardView: React.FC = () => {
                           {s.todayMinutes > 0 ? formatMinutes(s.todayMinutes) : '未記録'}
                         </span>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-3 whitespace-nowrap font-mono tabular-nums">
                         <span className="inline-flex items-center space-x-1 text-xs font-semibold text-orange-700 dark:text-orange-300">
                           <Flame className="w-3 h-3 text-orange-500" />
                           <span>{s.streakDays}日</span>
                         </span>
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-3 whitespace-nowrap font-mono tabular-nums">
                         {stuTasks.length > 0 ? (
                           <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                             {stuTasks.length}件 · {taskPct}%
@@ -361,7 +361,7 @@ export const TeacherDashboardView: React.FC = () => {
                       <td className="py-3 px-3 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          className="p-1 rounded-lg text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                          className="p-1 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                         >
                           <ChevronRight className="w-4 h-4" />
                         </button>
@@ -383,12 +383,12 @@ export const TeacherDashboardView: React.FC = () => {
             if (e.target === e.currentTarget) setSelectedStudent(null);
           }}
         >
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl relative">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-2xl w-full max-h-[92vh] overflow-hidden flex flex-col relative">
             {/* モーダルヘッダー */}
             <div className="p-4 sm:p-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
                 <div className="flex items-center space-x-2">
-                  <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 tabular-nums">
+                  <span className="text-xs font-semibold font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
                     {selectedStudent.user.grade}年 {selectedStudent.user.classRoom} {selectedStudent.user.studentNumber ? `${selectedStudent.user.studentNumber}番` : ''}
                   </span>
                 </div>
@@ -402,7 +402,7 @@ export const TeacherDashboardView: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedStudent(null)}
-                className="p-2 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                className="p-2 rounded-md text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                 aria-label="閉じる"
               >
                 <X className="w-5 h-5" />
@@ -411,21 +411,21 @@ export const TeacherDashboardView: React.FC = () => {
 
             {/* モーダル本文 */}
             <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 tabular-nums">
-                <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl">
-                  <div className="text-[10px] sm:text-[11px] text-zinc-400 font-semibold">今週の学習時間</div>
+              <div className="border border-zinc-200 dark:border-zinc-800 rounded-lg grid grid-cols-3 divide-x divide-zinc-200 dark:divide-zinc-800 font-mono tabular-nums">
+                <div className="p-3">
+                  <div className="text-[10px] sm:text-[11px] font-sans text-zinc-500 dark:text-zinc-400 font-semibold">今週の学習時間</div>
                   <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                     {formatMinutes(selectedStudent.weekMinutes)}
                   </div>
                 </div>
-                <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl">
-                  <div className="text-[10px] sm:text-[11px] text-zinc-400 font-semibold">本日の記録</div>
+                <div className="p-3">
+                  <div className="text-[10px] sm:text-[11px] font-sans text-zinc-500 dark:text-zinc-400 font-semibold">本日の記録</div>
                   <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                     {formatMinutes(selectedStudent.todayMinutes)}
                   </div>
                 </div>
-                <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 rounded-xl">
-                  <div className="text-[10px] sm:text-[11px] text-zinc-400 font-semibold">累計学習時間</div>
+                <div className="p-3">
+                  <div className="text-[10px] sm:text-[11px] font-sans text-zinc-500 dark:text-zinc-400 font-semibold">累計学習時間</div>
                   <div className="text-sm sm:text-base font-bold text-zinc-900 dark:text-zinc-100 mt-1">
                     {formatMinutes(selectedStudent.cumulativeMinutes)}
                   </div>
@@ -503,24 +503,24 @@ export const TeacherDashboardView: React.FC = () => {
                 <h4 className="text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-2">
                   直近の学習記録一覧
                 </h4>
-                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              <div className="border border-zinc-200 dark:border-zinc-800 rounded-lg divide-y divide-zinc-200 dark:divide-zinc-800 max-h-60 overflow-y-auto">
                   {studentDetailRecords.length === 0 ? (
                     <div className="text-xs text-zinc-500 text-center py-4">記録はありません</div>
                   ) : (
                     studentDetailRecords.slice(0, 15).map((r) => (
                       <div
                         key={r.id}
-                        className="p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs"
+                        className="p-2.5 flex items-center justify-between text-xs"
                       >
                         <div>
                           <div className="font-semibold text-zinc-900 dark:text-zinc-100">
                             {r.materialName}
                           </div>
-                          <div className="text-[11px] text-zinc-400">
-                            {r.date} • {r.method === 'manual' ? '手動' : 'タイマー'} {r.notes ? `• ${r.notes}` : ''}
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+                            {r.date} · {r.method === 'manual' ? '手動' : 'タイマー'} {r.notes ? `· ${r.notes}` : ''}
                           </div>
                         </div>
-                        <span className="font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                        <span className="font-bold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
                           {formatMinutes(r.durationMinutes)}
                         </span>
                       </div>
@@ -530,11 +530,11 @@ export const TeacherDashboardView: React.FC = () => {
               </div>
             </div>
 
-            <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50 flex justify-end">
+            <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 flex justify-end">
               <button
                 type="button"
                 onClick={() => setSelectedStudent(null)}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 cursor-pointer shadow-xs"
+                className="px-4 py-2 rounded-md text-xs font-bold bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 cursor-pointer"
               >
                 閉じる
               </button>

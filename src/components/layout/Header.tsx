@@ -4,12 +4,24 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { BookOpen, GraduationCap, Sun, Moon, WifiOff } from 'lucide-react';
-import { useApp } from '../../context/AppContext.tsx';
+import { BookOpen, Sun, Moon, WifiOff } from 'lucide-react';
+import { NavTab, useApp } from '../../context/AppContext.tsx';
+
+const TAB_LABELS: Record<NavTab, string> = {
+  home: 'ホーム',
+  record: '記録する',
+  stats: '統計',
+  schedule: '計画・タスク',
+  settings: '設定',
+  teacher_stats: '生徒学習統計',
+  teacher_tasks: '課題配信',
+  teacher_materials: '教材構造マスター',
+  system_portal: 'システム管理',
+  system_users: 'アカウント管理',
+};
 
 export const Header: React.FC = () => {
-  const { currentUser, accentColor, accentForeground, theme, setTheme } = useApp();
-  const isTeacher = currentUser?.role === 'teacher';
+  const { currentUser, activeTab, accentColor, accentForeground, theme, setTheme } = useApp();
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   useEffect(() => {
@@ -23,61 +35,46 @@ export const Header: React.FC = () => {
     };
   }, []);
 
+  const currentTabLabel = TAB_LABELS[activeTab] || 'ホーム';
+  const roleLabel =
+    currentUser?.role === 'system'
+      ? '管理者'
+      : currentUser?.role === 'teacher'
+      ? '教員'
+      : '生徒';
+
   return (
-    <header className="h-14 sm:h-16 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md sticky top-0 z-20 px-4 sm:px-6 flex items-center justify-between">
-      {/* モバイル用ブランド表示 */}
-      <div className="flex items-center space-x-2 md:hidden">
+    <header className="h-13 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-sm sticky top-0 z-20 px-4 sm:px-6 flex items-center justify-between shrink-0">
+      {/* 左側：モバイル用アイコン＋パンくずタイトル */}
+      <div className="flex items-center space-x-2.5 min-w-0">
         <div
-          className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-sm shadow-xs"
+          className="w-6 h-6 rounded-md flex items-center justify-center md:hidden shrink-0"
           style={{ backgroundColor: accentColor, color: accentForeground }}
         >
-          <BookOpen className="w-4 h-4" />
+          <BookOpen className="w-3.5 h-3.5" />
         </div>
-        <span className="font-extrabold text-base tracking-tight text-zinc-900 dark:text-zinc-100">
-          TULIPS
+        <span className="text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
+          TULIPS <span className="text-zinc-400 dark:text-zinc-500 font-normal mx-0.5">/</span> {currentTabLabel}
         </span>
       </div>
 
-      <div className="hidden md:block">
-        <span className="text-xs font-semibold text-zinc-400">高校生向け学習記録システム</span>
-      </div>
-
-      {/* 右側アクション：ロール表示・切替 ＆ テーマ切替 */}
-      <div className="flex items-center space-x-2 sm:space-x-3">
+      {/* 右側：控えめなユーザー表示 ＆ テーマ切替 */}
+      <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
         {isOffline && (
-          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800">
+          <div className="flex items-center space-x-1.5 px-2 py-1 rounded-md text-[11px] font-semibold bg-zinc-100 text-zinc-800 border border-zinc-300 dark:bg-zinc-900 dark:text-zinc-200 dark:border-zinc-700">
             <WifiOff className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden sm:inline">オフライン（ローカル保存）</span>
+            <span className="hidden sm:inline">オフライン保存</span>
             <span className="sm:hidden">オフライン</span>
           </div>
         )}
-        {currentUser?.role === 'system' ? (
-          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-indigo-700 dark:text-indigo-300 max-w-[180px] sm:max-w-[260px]">
-            <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              管理者{currentUser?.name ? ` · ${currentUser.name}` : ''}
-            </span>
-          </div>
-        ) : isTeacher ? (
-          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-amber-700 dark:text-amber-300 max-w-[180px] sm:max-w-[260px]">
-            <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              教員{currentUser?.name ? ` · ${currentUser.name}` : ''}
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center space-x-1.5 px-1 text-xs font-bold text-emerald-700 dark:text-emerald-300 max-w-[180px] sm:max-w-[260px]">
-            <GraduationCap className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">
-              生徒{currentUser?.name ? ` · ${currentUser.name}` : ''}
-            </span>
-          </div>
-        )}
 
-        {/* テーマ切替アイコン */}
+        <span className="hidden sm:inline text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate max-w-[220px]">
+          {roleLabel}{currentUser?.name ? ` · ${currentUser.name}` : ''}
+        </span>
+
         <button
           onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-          className="p-2 rounded-xl text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           title={theme === 'light' ? 'ダークモードへ' : 'ライトモードへ'}
           aria-label="テーマ切替"
         >

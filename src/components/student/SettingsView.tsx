@@ -15,8 +15,6 @@ import {
   Save,
   CheckCircle,
   RefreshCw,
-  Sparkles,
-  ChevronRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 
@@ -46,7 +44,6 @@ export const SettingsView: React.FC = () => {
   const [savedMessage, setSavedMessage] = useState<string>('');
   const [avatarBroken, setAvatarBroken] = useState<boolean>(false);
 
-  // アカウント切替・更新時にフォーム入力値を完全同期（前アカウントの値が残るバグを解消）
   useEffect(() => {
     if (!currentUser) return;
     setName(currentUser.name || '');
@@ -106,7 +103,7 @@ export const SettingsView: React.FC = () => {
           設定
         </h1>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          アカウント情報、生徒・教員モードの切替、目標時間、重視する科目、UI外観をカスタマイズできます。
+          アカウント情報、目標時間、重視する科目、UI外観をカスタマイズできます。
         </p>
       </div>
 
@@ -117,11 +114,11 @@ export const SettingsView: React.FC = () => {
         </div>
       )}
 
-      {/* 画面モード切替（システム管理者のみ切替可能。生徒・教員は自身の固定ロールを表示） */}
+      {/* 画面モード情報 */}
       {currentUser?.role === 'system' ? (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-3">
           <div className="flex items-center space-x-2 border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
-            <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <GraduationCap className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
             <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               画面モードの切替（システム管理者権限）
             </h2>
@@ -131,29 +128,29 @@ export const SettingsView: React.FC = () => {
             システムアカウントは生徒画面・教員画面・システム管理画面の3種類全てを切り替えて点検・操作できます。
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => setActiveTab('home')}
-              className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 text-left transition-all cursor-pointer"
+              className="p-3 rounded-md border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 text-left transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">生徒画面をプレビュー</span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                学習記録表・統計・スケジュール
+              <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">
+                生徒画面へ移動
+              </span>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                学習記録・統計・計画
               </p>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('teacher_stats')}
-              className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 text-left transition-all cursor-pointer"
+              className="p-3 rounded-md border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 text-left transition-colors cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100">教員画面をプレビュー</span>
-              </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+              <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">
+                教員画面へ移動
+              </span>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
                 生徒統計一覧・課題配信
               </p>
             </button>
@@ -161,20 +158,22 @@ export const SettingsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('system_users')}
-              className="p-3.5 rounded-xl border border-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 text-left transition-all cursor-pointer"
+              className="p-3 rounded-md border border-zinc-900 dark:border-zinc-100 bg-zinc-50 dark:bg-zinc-800/60 text-left transition-colors cursor-pointer"
             >
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-indigo-900 dark:text-indigo-200">ユーザー管理・編集</span>
-                <Check className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                  アカウント管理
+                </span>
+                <Check className="w-3.5 h-3.5" style={{ color: accentColor }} />
               </div>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                生徒/先生アカウントの編集・削除
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                アカウントの編集・削除
               </p>
             </button>
           </div>
         </div>
       ) : (
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 shadow-xs space-y-2">
+        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-2">
           <div className="flex items-center space-x-2 border-b border-zinc-200 dark:border-zinc-800 pb-2">
             <GraduationCap className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
             <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
@@ -183,12 +182,10 @@ export const SettingsView: React.FC = () => {
           </div>
           <div className="flex items-center justify-between pt-1">
             <span className="text-xs text-zinc-600 dark:text-zinc-400">現在のアカウント権限:</span>
-            <span className={`text-xs font-bold ${
-              currentUser?.role === 'teacher'
-                ? 'text-amber-700 dark:text-amber-300'
-                : 'text-emerald-700 dark:text-emerald-300'
-            }`}>
-              {currentUser?.role === 'teacher' ? '教員アカウント（教員画面専用）' : '生徒アカウント（生徒画面専用）'}
+            <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+              {currentUser?.role === 'teacher'
+                ? '教員アカウント（教員画面専用）'
+                : '生徒アカウント（生徒画面専用）'}
             </span>
           </div>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
@@ -198,7 +195,7 @@ export const SettingsView: React.FC = () => {
       )}
 
       {/* ログアウト管理 */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
             セッションログアウト
@@ -210,7 +207,7 @@ export const SettingsView: React.FC = () => {
         <button
           type="button"
           onClick={logout}
-          className="px-4 py-2.5 rounded-xl border border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200 text-xs font-bold hover:bg-rose-100 cursor-pointer flex items-center justify-center space-x-1.5 shadow-2xs shrink-0 transition-colors"
+          className="px-4 py-2 rounded-md border border-rose-300 bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200 text-xs font-bold hover:bg-rose-100 cursor-pointer flex items-center justify-center space-x-1.5 shrink-0 transition-colors"
         >
           <LogOut className="w-4 h-4" />
           <span>ログアウトする</span>
@@ -218,7 +215,7 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* UI外観設定（テーマ & アクセントカラー） */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 shadow-xs space-y-3.5">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-3.5">
         <div className="flex items-center space-x-2 border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
           <Palette className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
           <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
@@ -226,7 +223,6 @@ export const SettingsView: React.FC = () => {
           </h2>
         </div>
 
-        {/* テーマ（ライト / ダーク） */}
         <div>
           <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-2">
             カラーテーマ
@@ -235,7 +231,7 @@ export const SettingsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setTheme('light')}
-              className={`p-3.5 rounded-xl border flex items-center justify-center space-x-2 font-semibold text-xs transition-all cursor-pointer ${
+              className={`p-3 rounded-md border flex items-center justify-center space-x-2 font-semibold text-xs transition-colors cursor-pointer ${
                 theme === 'light'
                   ? 'border-zinc-900 bg-zinc-100 dark:bg-zinc-800 text-zinc-900'
                   : 'border-zinc-200 dark:border-zinc-800 text-zinc-600'
@@ -248,7 +244,7 @@ export const SettingsView: React.FC = () => {
             <button
               type="button"
               onClick={() => setTheme('dark')}
-              className={`p-3.5 rounded-xl border flex items-center justify-center space-x-2 font-semibold text-xs transition-all cursor-pointer ${
+              className={`p-3 rounded-md border flex items-center justify-center space-x-2 font-semibold text-xs transition-colors cursor-pointer ${
                 theme === 'dark'
                   ? 'border-zinc-100 bg-zinc-800 text-zinc-100'
                   : 'border-zinc-200 dark:border-zinc-800 text-zinc-400'
@@ -260,10 +256,9 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
 
-        {/* アクセントカラー選択（標準: ライト#219134 / ダーク#e3fff2） */}
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+            <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 font-mono">
               アクセントカラー（標準: {theme === 'dark' ? '#e3fff2' : '#219134'}）
             </label>
             <span className="text-xs font-mono tabular-nums font-medium text-zinc-500 dark:text-zinc-400">
@@ -271,7 +266,7 @@ export const SettingsView: React.FC = () => {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {[
               {
                 id: 'default',
@@ -292,15 +287,18 @@ export const SettingsView: React.FC = () => {
                     setAccentColor(opt.hex);
                     setCustomHex(opt.hex);
                   }}
-                  className={`p-2.5 rounded-xl border flex items-center space-x-2 text-xs font-semibold text-left transition-all cursor-pointer ${
+                  className={`p-2.5 rounded-md border flex items-center space-x-2 text-xs font-semibold text-left transition-colors cursor-pointer ${
                     isSelected
                       ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-50 dark:bg-zinc-800/80'
                       : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800/40 text-zinc-700 dark:text-zinc-300'
                   }`}
                 >
                   <span
-                    className="w-4 h-4 rounded-full shrink-0 shadow-xs flex items-center justify-center border border-zinc-200 dark:border-zinc-700"
-                    style={{ backgroundColor: opt.hex, color: opt.hex === '#e3fff2' ? '#09090b' : '#ffffff' }}
+                    className="w-4 h-4 rounded-full shrink-0 flex items-center justify-center border border-zinc-200 dark:border-zinc-700"
+                    style={{
+                      backgroundColor: opt.hex,
+                      color: opt.hex === '#e3fff2' ? '#09090b' : '#ffffff',
+                    }}
                   >
                     {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                   </span>
@@ -310,49 +308,30 @@ export const SettingsView: React.FC = () => {
             })}
           </div>
 
-          {/* カスタムカラーHex指定 */}
           <div className="mt-3 flex items-center space-x-2">
             <input
               type="text"
               placeholder={theme === 'dark' ? '#e3fff2' : '#219134'}
               value={customHex}
               onChange={(e) => setCustomHex(e.target.value)}
-              className="w-32 px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-mono tabular-nums text-zinc-900 dark:text-zinc-100"
+              className="w-32 px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-mono tabular-nums text-zinc-900 dark:text-zinc-100"
             />
             <button
               type="button"
               onClick={handleCustomColorApply}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              className="px-3 py-1.5 rounded-md text-xs font-semibold border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
             >
               HEX色を適用
             </button>
           </div>
         </div>
-
-        {/* 一時的なデザイン案 A / B / C プレビューへの導線（モバイル対応） */}
-        <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 flex items-center space-x-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-              <span>全体UIデザイン案（A / B / C）プレビュー</span>
-            </div>
-            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-              アプリ全体に適用するデザイン方向性を比較・確認できます。
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('design_preview')}
-            className="shrink-0 inline-flex items-center space-x-1 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-          >
-            <span>プレビューを開く</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
       </div>
 
       {/* アカウント設定 */}
-      <form onSubmit={handleProfileSave} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-5 shadow-xs space-y-3.5">
+      <form
+        onSubmit={handleProfileSave}
+        className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 sm:p-5 space-y-3.5"
+      >
         <div className="flex items-center space-x-2 border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
           <User className="w-4 h-4 text-zinc-700 dark:text-zinc-300" />
           <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
@@ -360,8 +339,7 @@ export const SettingsView: React.FC = () => {
           </h2>
         </div>
 
-        {/* アカウント状態とGoogle連携情報 */}
-        <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
             {currentUser?.avatarUrl && !avatarBroken ? (
               <img
@@ -372,8 +350,14 @@ export const SettingsView: React.FC = () => {
                 className="w-9 h-9 rounded-full object-cover border border-zinc-300 dark:border-zinc-600 shrink-0"
               />
             ) : (
-              <div className="w-9 h-9 rounded-full bg-white dark:bg-zinc-700 border border-zinc-300 dark:border-zinc-600 flex items-center justify-center font-bold text-sm text-zinc-700 dark:text-zinc-200 shadow-2xs shrink-0">
-                {currentUser?.name ? currentUser.name.charAt(0) : isSystem ? '管' : isTeacher ? '教' : '生'}
+              <div className="w-9 h-9 rounded-full bg-white dark:bg-zinc-700 border border-zinc-300 dark:border-zinc-600 flex items-center justify-center font-bold text-sm text-zinc-700 dark:text-zinc-200 shrink-0">
+                {currentUser?.name
+                  ? currentUser.name.charAt(0)
+                  : isSystem
+                  ? '管'
+                  : isTeacher
+                  ? '教'
+                  : '生'}
               </div>
             )}
             <div className="min-w-0">
@@ -400,7 +384,7 @@ export const SettingsView: React.FC = () => {
             <button
               type="button"
               onClick={logout}
-              className="text-xs font-semibold px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center space-x-1.5 cursor-pointer transition-colors shadow-2xs"
+              className="text-xs font-semibold px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center space-x-1.5 cursor-pointer transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>別アカウントに切替</span>
@@ -418,7 +402,7 @@ export const SettingsView: React.FC = () => {
               value={name}
               onChange={(e) => setName(e.target.value)}
               required
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+              className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
             />
           </div>
 
@@ -430,7 +414,7 @@ export const SettingsView: React.FC = () => {
               type="email"
               value={currentUser?.email || ''}
               disabled
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/60 text-zinc-500 font-mono text-sm cursor-not-allowed"
+              className="w-full px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/60 text-zinc-500 font-mono text-sm cursor-not-allowed"
             />
           </div>
 
@@ -443,7 +427,7 @@ export const SettingsView: React.FC = () => {
                 <select
                   value={grade}
                   onChange={(e) => setGrade(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm"
+                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm"
                 >
                   <option value={1}>高校1年生</option>
                   <option value={2}>高校2年生</option>
@@ -460,7 +444,7 @@ export const SettingsView: React.FC = () => {
                   value={classRoom}
                   onChange={(e) => setClassRoom(e.target.value)}
                   placeholder="例: 1組"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
                 />
               </div>
 
@@ -474,7 +458,7 @@ export const SettingsView: React.FC = () => {
                   max="50"
                   value={studentNumber}
                   onChange={(e) => setStudentNumber(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm tabular-nums focus:outline-hidden"
+                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums focus:outline-hidden"
                 />
               </div>
 
@@ -488,10 +472,10 @@ export const SettingsView: React.FC = () => {
                   max="86"
                   value={weeklyGoalHours}
                   onChange={(e) => setWeeklyGoalHours(Number(e.target.value))}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm tabular-nums focus:outline-hidden"
+                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums focus:outline-hidden"
                 />
                 <span className="text-[11px] text-zinc-400 mt-0.5 block">
-                  ホーム画面の目標円グラフに反映されます
+                  ホーム画面の目標進捗に反映されます
                 </span>
               </div>
 
@@ -502,7 +486,7 @@ export const SettingsView: React.FC = () => {
                 <select
                   value={focusSubjectId}
                   onChange={(e) => setFocusSubjectId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
                 >
                   {subjects.map((sub) => (
                     <option key={sub.id} value={sub.id}>
@@ -527,7 +511,7 @@ export const SettingsView: React.FC = () => {
                 value={classRoom}
                 onChange={(e) => setClassRoom(e.target.value)}
                 placeholder={isSystem ? '例: システム保守・運用管理' : '例: 2学年団・数学科'}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
               />
             </div>
           )}
@@ -535,7 +519,7 @@ export const SettingsView: React.FC = () => {
 
         <button
           type="submit"
-          className="w-full py-2.5 rounded-xl font-bold text-sm shadow-xs transition-opacity hover:opacity-95 cursor-pointer flex items-center justify-center space-x-2 mt-4"
+          className="w-full py-2.5 rounded-md font-bold text-sm transition-opacity hover:opacity-95 cursor-pointer flex items-center justify-center space-x-2 mt-4"
           style={{ backgroundColor: accentColor, color: accentForeground }}
         >
           <Save className="w-4 h-4" />
@@ -543,9 +527,8 @@ export const SettingsView: React.FC = () => {
         </button>
       </form>
 
-      {/* アプリバージョン・更新チェック（設定画面の目立たない場所） */}
-      <div className="pt-2 pb-6 flex items-center justify-between text-[11px] text-zinc-400 border-t border-zinc-200/60 dark:border-zinc-800">
-        <div className="flex items-center space-x-2 tabular-nums">
+      <div className="pt-2 pb-6 flex items-center justify-between text-[11px] text-zinc-400 border-t border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center space-x-2 font-mono tabular-nums">
           <span>TULIPS v2.4 (PWA自動更新対応)</span>
         </div>
         <button
@@ -554,7 +537,7 @@ export const SettingsView: React.FC = () => {
             const { checkOrTriggerPWAUpdate } = await import('../../utils/pwaUpdate.ts');
             await checkOrTriggerPWAUpdate();
           }}
-          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
           title="アプリの最新バージョンを確認して更新を適用します"
         >
           <RefreshCw className="w-3 h-3" />

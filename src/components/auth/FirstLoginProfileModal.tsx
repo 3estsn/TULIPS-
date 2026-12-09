@@ -47,7 +47,7 @@ export const FirstLoginProfileModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5 my-auto">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-md w-full p-6 space-y-5 my-auto">
         <div className="flex items-center space-x-3 border-b border-zinc-200 dark:border-zinc-800 pb-3.5">
           {currentUser.avatarUrl && !avatarBroken ? (
             <img
@@ -89,7 +89,7 @@ export const FirstLoginProfileModal: React.FC = () => {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="例: 山田 花子"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+              className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
             />
           </div>
 
@@ -101,7 +101,7 @@ export const FirstLoginProfileModal: React.FC = () => {
               <select
                 value={grade}
                 onChange={(e) => setGrade(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm tabular-nums"
+                className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums"
               >
                 <option value={1}>1年</option>
                 <option value={2}>2年</option>
@@ -119,7 +119,7 @@ export const FirstLoginProfileModal: React.FC = () => {
                 value={classRoom}
                 onChange={(e) => setClassRoom(e.target.value)}
                 placeholder="1組"
-                className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
               />
             </div>
 
@@ -134,7 +134,7 @@ export const FirstLoginProfileModal: React.FC = () => {
                 required
                 value={studentNumber}
                 onChange={(e) => setStudentNumber(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm tabular-nums focus:outline-hidden"
+                className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums focus:outline-hidden"
               />
             </div>
           </div>
@@ -143,7 +143,7 @@ export const FirstLoginProfileModal: React.FC = () => {
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full py-3 rounded-xl font-bold text-sm shadow-sm flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-3 rounded-md font-bold text-sm flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
               style={{ backgroundColor: accentColor, color: accentForeground }}
             >
               {isSaving ? (

@@ -21,7 +21,6 @@ import { FirstLoginProfileModal } from './components/auth/FirstLoginProfileModal
 import { SystemPortalView } from './components/system/SystemPortalView.tsx';
 import { UserManagementView } from './components/system/UserManagementView.tsx';
 import { UxImprovementPreviewModal } from './components/preview/UxImprovementPreviewModal.tsx';
-import { DesignProposalsPreviewView } from './components/preview/DesignProposalsPreviewView.tsx';
 
 const AppContent: React.FC = () => {
   const {
@@ -45,7 +44,7 @@ const AppContent: React.FC = () => {
 
   if (isLoading && !currentUser) {
     return (
-      <div className="h-[100dvh] w-full bg-zinc-50 dark:bg-zinc-950 flex items-center justify-center p-4">
+      <div className="h-[100dvh] w-full bg-white dark:bg-zinc-950 flex items-center justify-center p-4">
         <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
           アカウント情報を確認しています...
         </div>
@@ -73,8 +72,6 @@ const AppContent: React.FC = () => {
           return <PlannedView />;
         case 'settings':
           return <SettingsView />;
-        case 'design_preview':
-          return <DesignProposalsPreviewView />;
         default:
           return <HomeView />;
       }
@@ -91,8 +88,6 @@ const AppContent: React.FC = () => {
           return <TeacherMaterialStructureEditor />;
         case 'settings':
           return <SettingsView />;
-        case 'design_preview':
-          return <DesignProposalsPreviewView />;
         default:
           return <TeacherDashboardView />;
       }
@@ -120,15 +115,13 @@ const AppContent: React.FC = () => {
         return <UserManagementView />;
       case 'settings':
         return <SettingsView />;
-      case 'design_preview':
-        return <DesignProposalsPreviewView />;
       default:
         return <SystemPortalView />;
     }
   };
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] min-h-[100svh] w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col md:flex-row overflow-hidden">
+    <div className="h-[100dvh] max-h-[100dvh] min-h-[100svh] w-full bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex flex-col md:flex-row overflow-hidden">
 
       {/* デスクトップ用サイドバー（全画面記録シート表示時は非表示にして優越を防ぐ） */}
       {!isRecordSheetOpen && <Sidebar />}
@@ -139,9 +132,7 @@ const AppContent: React.FC = () => {
         <main
           id="main-scroll-container"
           className={`flex-1 overflow-y-auto overflow-x-hidden p-3.5 sm:p-5 mx-auto w-full pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-6 overscroll-contain ${
-            activeTab === 'teacher_materials' ||
-            activeTab === 'teacher_tasks' ||
-            activeTab === 'design_preview'
+            activeTab === 'teacher_materials' || activeTab === 'teacher_tasks'
               ? 'max-w-7xl'
               : 'max-w-6xl'
           }`}
@@ -195,9 +186,9 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
   render() {
     if (this.state.hasError) {
       return (
-        <div className="h-[100dvh] min-h-[100svh] w-full bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 shadow-xl text-center space-y-4">
-            <div className="w-12 h-12 mx-auto rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-lg">
+        <div className="h-[100dvh] min-h-[100svh] w-full bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-6 text-center space-y-4">
+            <div className="w-10 h-10 mx-auto rounded-md bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 flex items-center justify-center font-mono font-bold text-base">
               !
             </div>
             <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -209,13 +200,13 @@ class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundarySta
             <div className="flex gap-2 justify-center pt-2">
               <button
                 onClick={() => this.setState({ hasError: false, error: null })}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 cursor-pointer"
+                className="px-4 py-2 rounded-md text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 cursor-pointer"
               >
                 再試行
               </button>
               <button
                 onClick={this.handleReset}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 cursor-pointer"
+                className="px-4 py-2 rounded-md text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-zinc-200 text-white dark:text-zinc-900 cursor-pointer"
               >
                 データを初期化して再読込
               </button>

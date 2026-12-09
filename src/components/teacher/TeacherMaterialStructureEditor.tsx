@@ -661,7 +661,7 @@ export const TeacherMaterialStructureEditor: React.FC<
           <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100">
             教材構造・種別マスター管理
           </h1>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono tabular-nums">
             <span>全 {summaryCounts.total}冊</span>
             <span aria-hidden="true">·</span>
             <span className="text-emerald-700 dark:text-emerald-400 font-medium">
@@ -679,7 +679,7 @@ export const TeacherMaterialStructureEditor: React.FC<
             <button
               type="button"
               onClick={handleRequestReturnToTasks}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>課題配信へ戻る</span>
@@ -688,7 +688,7 @@ export const TeacherMaterialStructureEditor: React.FC<
           <button
             type="button"
             onClick={() => setUxPreviewTarget('teacher_materials')}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
           >
             <Eye className="w-3.5 h-3.5" />
             <span>改善UIプレビュー</span>
@@ -696,7 +696,7 @@ export const TeacherMaterialStructureEditor: React.FC<
           <button
             type="button"
             onClick={handleOpenCreateModal}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-lg text-xs font-bold transition-opacity hover:opacity-95 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-md text-xs font-bold transition-opacity hover:opacity-95 cursor-pointer whitespace-nowrap"
             style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             <Plus className="w-3.5 h-3.5" />
@@ -707,14 +707,14 @@ export const TeacherMaterialStructureEditor: React.FC<
 
       {/* 通知・未保存ガードバナー */}
       {feedbackSuccess && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center space-x-2 text-xs font-medium">
+        <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center space-x-2 text-xs font-medium">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           <span>{feedbackSuccess}</span>
         </div>
       )}
 
       {feedbackWarning && (
-        <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 text-xs font-medium">
+        <div className="px-3.5 py-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 text-xs font-medium">
           <div className="flex items-center space-x-2">
             <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>{feedbackWarning}</span>
@@ -730,7 +730,7 @@ export const TeacherMaterialStructureEditor: React.FC<
       )}
 
       {pendingSwitchAction && (
-        <div className="px-4 py-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 py-3 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start space-x-2 text-xs text-amber-900 dark:text-amber-100">
             <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>
@@ -744,7 +744,7 @@ export const TeacherMaterialStructureEditor: React.FC<
             <button
               type="button"
               onClick={handleSaveAndContinueSwitch}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 rounded-md text-xs font-bold cursor-pointer whitespace-nowrap"
               style={{ backgroundColor: accentColor, color: accentForeground }}
             >
               保存して移動
@@ -752,14 +752,14 @@ export const TeacherMaterialStructureEditor: React.FC<
             <button
               type="button"
               onClick={handleDiscardAndContinueSwitch}
-              className="px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 bg-white dark:bg-zinc-900 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 rounded-md border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 bg-white dark:bg-zinc-900 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer whitespace-nowrap"
             >
               破棄して移動
             </button>
             <button
               type="button"
               onClick={() => setPendingSwitchAction(null)}
-              className="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 text-xs font-medium cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 text-xs font-medium cursor-pointer whitespace-nowrap"
             >
               編集を続ける
             </button>
@@ -768,7 +768,7 @@ export const TeacherMaterialStructureEditor: React.FC<
       )}
 
       {/* 統合スプリットワークスペース（単一エレベーション・ヘアライン分割） */}
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden flex flex-col lg:flex-row min-h-[560px]">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden flex flex-col lg:flex-row min-h-[560px]">
         {/* 左レール：教材インデックス */}
         <aside
           className={`w-full lg:w-72 xl:w-80 shrink-0 lg:border-r border-zinc-200 dark:border-zinc-800 flex flex-col ${
@@ -784,7 +784,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="教材名・教科で検索..."
-                className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                className="w-full pl-8 pr-7 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
               />
               {searchQuery && (
                 <button
@@ -802,7 +802,7 @@ export const TeacherMaterialStructureEditor: React.FC<
               <select
                 value={selectedSubjectFilter}
                 onChange={(e) => setSelectedSubjectFilter(e.target.value)}
-                className="px-2 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium"
+                className="px-2 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium"
               >
                 <option value="all">全教科</option>
                 {subjects.map((s) => (
@@ -815,7 +815,7 @@ export const TeacherMaterialStructureEditor: React.FC<
               <select
                 value={indexFilter}
                 onChange={(e) => setIndexFilter(e.target.value as IndexFilterOption)}
-                className="px-2 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium"
+                className="px-2 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium"
               >
                 <option value="all">すべて表示</option>
                 <option value="workbook">演習教材のみ</option>
@@ -825,13 +825,13 @@ export const TeacherMaterialStructureEditor: React.FC<
               </select>
             </div>
 
-            <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums px-0.5">
+            <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums px-0.5">
               <span>{filteredMaterials.length} 件</span>
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="font-semibold text-zinc-700 dark:text-zinc-200 hover:underline cursor-pointer"
+                  className="font-sans font-semibold text-zinc-700 dark:text-zinc-200 hover:underline cursor-pointer"
                 >
                   条件をリセット
                 </button>
@@ -849,7 +849,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                  className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                 >
                   絞り込みを解除
                 </button>
@@ -1009,7 +1009,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                       type="button"
                       disabled={isSaving || !bookTitle.trim() || (!isDirty && !showReturnToTasksBtn)}
                       onClick={saveCurrentDraft}
-                      className={`inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-opacity cursor-pointer whitespace-nowrap disabled:opacity-45 ${
+                      className={`inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold transition-opacity cursor-pointer whitespace-nowrap disabled:opacity-45 ${
                         showReturnToTasksBtn || !isDirty
                           ? 'border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700'
                           : 'hover:opacity-95'
@@ -1036,7 +1036,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                           const ok = isDirty ? await saveCurrentDraft() : true;
                           if (ok) executeReturnToTasks();
                         }}
-                        className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold hover:opacity-95 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-md text-xs font-bold hover:opacity-95 disabled:opacity-50 cursor-pointer whitespace-nowrap"
                         style={{ backgroundColor: accentColor, color: accentForeground }}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1062,7 +1062,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                   >
                     <Layers className="w-3.5 h-3.5" />
                     <span>章・節の構成</span>
-                    <span className="text-[11px] font-medium text-zinc-400 tabular-nums">
+                    <span className="text-[11px] font-medium text-zinc-400 font-mono tabular-nums">
                       ({draftStats.chapterCount}章)
                     </span>
                   </button>
@@ -1106,15 +1106,15 @@ export const TeacherMaterialStructureEditor: React.FC<
                 <div className="flex-1 flex flex-col">
                   {/* 1行ツールバー */}
                   <div className="px-4 sm:px-6 py-2.5 bg-zinc-50/70 dark:bg-zinc-800/20 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 tabular-nums">
-                      <span>表記形式:</span>
+                    <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300 font-mono tabular-nums">
+                      <span className="font-sans">表記形式:</span>
                       <span className="font-bold text-zinc-900 dark:text-zinc-100">
                         {numberingSummary}
                       </span>
                       <button
                         type="button"
                         onClick={() => setCanvasTab('settings')}
-                        className="text-[11px] font-semibold underline text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap"
+                        className="font-sans text-[11px] font-semibold underline text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap"
                       >
                         形式を変更
                       </button>
@@ -1125,7 +1125,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                         <button
                           type="button"
                           onClick={toggleAllChapters}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
                         >
                           {allChaptersExpanded ? (
                             <ChevronsDownUp className="w-3.5 h-3.5" />
@@ -1141,7 +1141,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                       <button
                         type="button"
                         onClick={() => setShowTemplatesDrawer((prev) => !prev)}
-                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
                       >
                         <Sparkles className="w-3.5 h-3.5" style={{ color: accentColor }} />
                         <span>テンプレート適用</span>
@@ -1150,7 +1150,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                       <button
                         type="button"
                         onClick={handleAddChapter}
-                        className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-bold hover:opacity-90 cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center space-x-1 px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-bold hover:opacity-90 cursor-pointer whitespace-nowrap"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>章を追加</span>
@@ -1183,7 +1183,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                         {MATERIAL_STRUCTURE_TEMPLATES.map((tpl) => (
                           <div
                             key={tpl.id}
-                            className="p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3"
+                            className="p-3 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex items-center justify-between gap-3"
                           >
                             <div className="min-w-0">
                               <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 truncate">
@@ -1575,7 +1575,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                           setBookCategory('workbook');
                           setIsDirty(true);
                         }}
-                        className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        className={`p-3.5 rounded-md border text-left transition-colors cursor-pointer ${
                           bookCategory === 'workbook'
                             ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                             : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
@@ -1595,7 +1595,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                           setBookCategory('textbook');
                           setIsDirty(true);
                         }}
-                        className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                        className={`p-3.5 rounded-md border text-left transition-colors cursor-pointer ${
                           bookCategory === 'textbook'
                             ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                             : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
@@ -1620,19 +1620,19 @@ export const TeacherMaterialStructureEditor: React.FC<
                           例題番号・問題No.などの連番と、ページ番号（p.○）を切り替えられます。
                         </p>
                       </div>
-                      <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 tabular-nums">
+                      <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 font-mono tabular-nums">
                         表示例: {buildItemLabel(draft.itemType, draft.prefix, draft.suffix, 1)} 〜{' '}
                         {buildItemLabel(draft.itemType, draft.prefix, draft.suffix, 10)}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-xs max-w-md">
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-md bg-zinc-100 dark:bg-zinc-800 text-xs max-w-md">
                       <button
                         type="button"
                         onClick={() => handleChangeItemType('numbered')}
-                        className={`py-1.5 px-3 rounded-md font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                        className={`py-1.5 px-3 rounded font-bold cursor-pointer whitespace-nowrap transition-colors ${
                           draft.itemType === 'numbered'
-                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                             : 'text-zinc-500 dark:text-zinc-400'
                         }`}
                       >
@@ -1641,9 +1641,9 @@ export const TeacherMaterialStructureEditor: React.FC<
                       <button
                         type="button"
                         onClick={() => handleChangeItemType('page')}
-                        className={`py-1.5 px-3 rounded-md font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                        className={`py-1.5 px-3 rounded font-bold cursor-pointer whitespace-nowrap transition-colors ${
                           draft.itemType === 'page'
-                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                             : 'text-zinc-500 dark:text-zinc-400'
                         }`}
                       >
@@ -1807,11 +1807,11 @@ export const TeacherMaterialStructureEditor: React.FC<
                     )}
 
                     {compiledPreviewStructure.chapters.length === 0 ? (
-                      <div className="p-6 text-center rounded-xl border border-dashed border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
+                      <div className="p-6 text-center rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 text-xs text-zinc-500 dark:text-zinc-400">
                         章・節が未登録です。
                       </div>
                     ) : (
-                      <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden">
+                      <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden">
                         {compiledPreviewStructure.chapters.map((ch) => (
                           <div key={ch.id} className="p-3.5 sm:p-4 space-y-2.5">
                             <div className="flex items-center justify-between text-xs font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
@@ -1868,7 +1868,7 @@ export const TeacherMaterialStructureEditor: React.FC<
 
       {/* モバイル詳細表示時のコンパクト固定保存バー */}
       {selectedMaterial && mobilePane === 'detail' && isDirty && (
-        <div className="lg:hidden fixed bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] inset-x-3 z-30 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl p-2.5 shadow-lg flex items-center justify-between gap-2">
+        <div className="lg:hidden fixed bottom-[calc(3.75rem+env(safe-area-inset-bottom,0px))] inset-x-3 z-30 bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg p-2.5 flex items-center justify-between gap-2">
           <span className="text-[11px] font-bold text-amber-700 dark:text-amber-400 truncate pl-1">
             未保存の変更あり
           </span>
@@ -1876,7 +1876,7 @@ export const TeacherMaterialStructureEditor: React.FC<
             <button
               type="button"
               onClick={handleRevertDraft}
-              className="px-2.5 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer whitespace-nowrap"
             >
               戻す
             </button>
@@ -1884,7 +1884,7 @@ export const TeacherMaterialStructureEditor: React.FC<
               type="button"
               disabled={isSaving || !bookTitle.trim()}
               onClick={saveCurrentDraft}
-              className="px-3.5 py-1.5 rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap"
+              className="px-3.5 py-1.5 rounded-md text-[11px] font-bold cursor-pointer whitespace-nowrap"
               style={{ backgroundColor: accentColor, color: accentForeground }}
             >
               {isSaving ? '保存中...' : '保存する'}
@@ -1896,7 +1896,7 @@ export const TeacherMaterialStructureEditor: React.FC<
       {/* 新規教材登録モーダル */}
       {isCreatingModalOpen && (
         <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90dvh] overflow-y-auto">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
               <h3 className="font-bold text-sm text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
                 <BookOpen className="w-4 h-4" style={{ color: accentColor }} />
@@ -1921,7 +1921,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                   <select
                     value={newSubjectId}
                     onChange={(e) => setNewSubjectId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
                   >
                     {subjects.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -1941,7 +1941,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                     placeholder="例: 4STEP 数学II+B"
-                    className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
+                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
                   />
                 </div>
               </div>
@@ -1954,7 +1954,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                   <button
                     type="button"
                     onClick={() => setNewCategory('workbook')}
-                    className={`px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                    className={`px-3 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
                       newCategory === 'workbook'
                         ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                         : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
@@ -1968,7 +1968,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                   <button
                     type="button"
                     onClick={() => setNewCategory('textbook')}
-                    className={`px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                    className={`px-3 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
                       newCategory === 'textbook'
                         ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
                         : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
@@ -1998,7 +1998,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                       setNewPrefix(found.prefix);
                     }
                   }}
-                  className="w-full px-3 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
+                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
                 >
                   <option value="none">シンプルに第1章・第1節から開始する</option>
                   {MATERIAL_STRUCTURE_TEMPLATES.map((tpl) => (
@@ -2022,7 +2022,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                         setNewItemType(t);
                         setNewPrefix(t === 'page' ? 'p.' : '例題 ');
                       }}
-                      className="w-full px-2.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
+                      className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
                     >
                       <option value="numbered">問題連番</option>
                       <option value="page">ページ範囲</option>
@@ -2036,7 +2036,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                       type="text"
                       value={newPrefix}
                       onChange={(e) => setNewPrefix(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
+                      className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
                     />
                   </div>
                   <div>
@@ -2051,7 +2051,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                       onChange={(e) =>
                         setNewInitialCount(Math.max(1, parseInt(e.target.value, 10) || 15))
                       }
-                      className="w-full px-2.5 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold text-center tabular-nums"
+                      className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold font-mono text-center tabular-nums"
                     />
                   </div>
                 </div>
@@ -2061,14 +2061,14 @@ export const TeacherMaterialStructureEditor: React.FC<
                 <button
                   type="button"
                   onClick={() => setIsCreatingModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 font-semibold cursor-pointer whitespace-nowrap"
+                  className="px-4 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 font-semibold cursor-pointer whitespace-nowrap"
                 >
                   キャンセル
                 </button>
                 <button
                   type="submit"
                   disabled={isCreatingSubmitting || !newName.trim()}
-                  className="px-4 py-2 rounded-xl font-bold cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
+                  className="px-4 py-2 rounded-md font-bold cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
                   style={{ backgroundColor: accentColor, color: accentForeground }}
                 >
                   {isCreatingSubmitting ? '登録中...' : '登録して右画面で編集'}

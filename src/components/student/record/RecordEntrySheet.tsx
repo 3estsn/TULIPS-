@@ -254,7 +254,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
 
   const sheetNode = (
     <div
-      className="fixed inset-0 z-[100] bg-zinc-100 dark:bg-zinc-950 flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[100] bg-zinc-50 dark:bg-zinc-950 flex flex-col overflow-hidden"
       role="dialog"
       aria-modal="true"
       aria-label="記録の入力"
@@ -267,7 +267,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
               type="button"
               onClick={onClose}
               aria-label="一覧へ戻る"
-              className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+              className="min-w-[44px] min-h-[44px] rounded-md flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
             >
               <X className="w-5 h-5" />
             </button>
@@ -280,7 +280,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
             type="button"
             onClick={handleSaveRecord}
             disabled={!canSubmit}
-            className="min-h-[44px] px-4 rounded-xl text-sm font-bold transition-opacity hover:opacity-80 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-4 rounded-md text-sm font-bold transition-opacity hover:opacity-80 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
             style={{ color: accentColor }}
           >
             {isSubmitting ? '保存中...' : '記録'}
@@ -289,16 +289,16 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
 
         {/* 手動入力 / ストップウォッチ 2分割タブ */}
         <div className="max-w-3xl mx-auto px-3 sm:px-4 pb-3">
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-zinc-200/80 dark:bg-zinc-800">
+          <div className="grid grid-cols-2 p-1 rounded-md bg-zinc-100 dark:bg-zinc-800">
             <button
               type="button"
               onClick={() => {
                 setSubmitErrorMsg('');
                 onChangeDraft((prev) => ({ ...prev, inputMode: 'manual' }));
               }}
-              className={`min-h-[36px] py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[36px] py-1.5 rounded text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 inputMode === 'manual'
-                  ? 'bg-zinc-600 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-2xs'
+                  ? 'bg-zinc-700 text-white dark:bg-zinc-100 dark:text-zinc-900'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
@@ -310,9 +310,9 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                 setSubmitErrorMsg('');
                 onChangeDraft((prev) => ({ ...prev, inputMode: 'timer' }));
               }}
-              className={`min-h-[36px] py-1.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[36px] py-1.5 rounded text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 inputMode === 'timer'
-                  ? 'bg-zinc-600 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-2xs'
+                  ? 'bg-zinc-700 text-white dark:bg-zinc-100 dark:text-zinc-900'
                   : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
               }`}
             >
@@ -326,7 +326,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
       <div className="flex-1 overflow-y-auto overscroll-contain pt-3 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] space-y-3">
         {submitErrorMsg && (
           <div className="max-w-3xl mx-auto px-3 sm:px-4">
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 flex items-center gap-2">
+            <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{submitErrorMsg}</span>
             </div>
@@ -336,10 +336,10 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
         {/* 進行中タスクがある場合の確認リンク（1行のみ） */}
         {(sourceTaskTitle || matchingActiveTasks.length > 0) && (
           <div className="max-w-3xl mx-auto px-3 sm:px-4">
-            <div className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="px-3.5 py-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs min-w-0">
                 <CalendarCheck className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
-                <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate tabular-nums">
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200 truncate font-mono tabular-nums">
                   {matchingActiveTasks.length > 0
                     ? `進行中タスク: ${matchingActiveTasks[0].task.title}（残り ${matchingActiveTasks[0].pace.remainingItems}項目 · 本日目標 ${matchingActiveTasks[0].pace.dailyQuota}問）`
                     : `参照タスク: ${sourceTaskTitle}`}
@@ -401,9 +401,9 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                     <Calendar className="w-5 h-5 text-zinc-400 dark:text-zinc-500 shrink-0" />
                     <div
                       onClick={handleOpenDatePicker}
-                      className="relative flex-1 min-h-[44px] flex items-center cursor-pointer group rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800/50 px-1.5 -mx-1.5 transition-colors"
+                      className="relative flex-1 min-h-[44px] flex items-center cursor-pointer group rounded-md hover:bg-zinc-50 dark:hover:bg-zinc-800/50 px-1.5 -mx-1.5 transition-colors"
                     >
-                      <span className="text-sm sm:text-base font-medium text-zinc-900 dark:text-zinc-100 tabular-nums tracking-tight select-none truncate">
+                      <span className="text-sm sm:text-base font-medium text-zinc-900 dark:text-zinc-100 font-mono tabular-nums tracking-tight select-none truncate">
                         {formatJapaneseDateLabel(recordDate)}
                       </span>
                       <input
@@ -424,7 +424,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                   <button
                     type="button"
                     onClick={() => onChangeDraft((prev) => ({ ...prev, recordDate: todayIso }))}
-                    className="min-h-[44px] px-3 rounded-lg text-xs font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[44px] px-3 rounded-md text-xs font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
                     style={{ color: accentColor }}
                   >
                     今日
@@ -436,7 +436,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                   <div className="flex items-center gap-3">
                     <Clock className="w-5 h-5 text-zinc-400 dark:text-zinc-500 shrink-0" />
                     <div className="flex items-center gap-2 flex-1 max-w-[230px] min-w-0">
-                      <div className="flex-1 min-w-0 h-[44px] min-h-[44px] box-border flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
+                      <div className="flex-1 min-w-0 h-[44px] min-h-[44px] box-border flex items-center rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
                         <input
                           id="record-duration-hours"
                           type="text"
@@ -451,7 +451,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                           onBlur={normalizeDurationInputs}
                           className="w-full h-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
                         />
-                        <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none">
+                        <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none font-mono">
                           hh
                         </span>
                       </div>
@@ -461,7 +461,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                       >
                         :
                       </span>
-                      <div className="flex-1 min-w-0 h-[44px] min-h-[44px] box-border flex items-center rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
+                      <div className="flex-1 min-w-0 h-[44px] min-h-[44px] box-border flex items-center rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus-within:border-zinc-500 dark:focus-within:border-zinc-400 px-2.5">
                         <input
                           id="record-duration-minutes"
                           type="text"
@@ -476,7 +476,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                           onBlur={normalizeDurationInputs}
                           className="w-full h-full min-w-0 bg-transparent text-zinc-900 dark:text-zinc-100 text-sm font-mono font-semibold tabular-nums text-center focus:outline-hidden"
                         />
-                        <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none">
+                        <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500 shrink-0 ml-1 select-none font-mono">
                           mm
                         </span>
                       </div>
@@ -490,7 +490,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                         key={mins}
                         type="button"
                         onClick={() => applyDurationMinutes(mins)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold font-mono tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
                           durationMinutes === mins
                             ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                             : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
@@ -512,7 +512,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
               /* タイマー（ストップウォッチ）モード */
               <div className="px-4 py-5 space-y-4">
                 <div className="flex justify-center">
-                  <div className="inline-flex rounded-xl bg-zinc-100 dark:bg-zinc-800 p-1">
+                  <div className="inline-flex rounded-md bg-zinc-100 dark:bg-zinc-800 p-1">
                     <button
                       type="button"
                       onClick={() => {
@@ -521,9 +521,9 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                         }
                       }}
                       disabled={isRunning}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed ${
+                      className={`px-4 py-1.5 rounded text-xs font-bold whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed ${
                         timerType === 'countup'
-                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                           : 'text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
@@ -537,9 +537,9 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                         }
                       }}
                       disabled={isRunning}
-                      className={`px-4 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed ${
+                      className={`px-4 py-1.5 rounded text-xs font-bold whitespace-nowrap transition-all cursor-pointer disabled:cursor-not-allowed ${
                         timerType === 'countdown'
-                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                           : 'text-zinc-500 dark:text-zinc-400'
                       }`}
                     >
@@ -565,9 +565,9 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                           type="button"
                           tabIndex={timerType === 'countdown' && !isRunning ? 0 : -1}
                           onClick={() => setTargetMinutes(mins)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-bold tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-md text-xs font-bold font-mono tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
                             targetMinutes === mins
-                              ? 'shadow-xs'
+                              ? ''
                               : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700'
                           }`}
                           style={{
@@ -583,7 +583,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
 
                   {!(timerType === 'countdown' && !isRunning) && (
                     <div className="col-start-1 row-start-1 flex items-center justify-center text-center px-2">
-                      <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 tabular-nums">
+                      <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                         {timerType === 'countup'
                           ? '開始ボタンを押すと 00:00 から経過時間を計測します'
                           : `目標 ${targetMinutes}分 のカウントダウンを計測中です`}
@@ -599,7 +599,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                       ? formatTimerSeconds(timerSeconds)
                       : formatTimerSeconds(countdownRemaining)}
                   </div>
-                  <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mt-3 tabular-nums">
+                  <div className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mt-3 font-mono tabular-nums">
                     {timerType === 'countup'
                       ? isRunning
                         ? '計測中...'
@@ -617,7 +617,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                   <button
                     type="button"
                     onClick={toggleTimer}
-                    className="min-h-[44px] px-6 py-2.5 rounded-2xl font-bold text-sm shadow-sm flex items-center gap-2 transition-transform hover:opacity-95 active:scale-95 cursor-pointer whitespace-nowrap"
+                    className="min-h-[44px] px-6 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 transition-opacity hover:opacity-95 active:scale-95 cursor-pointer whitespace-nowrap"
                     style={{ backgroundColor: accentColor, color: accentForeground }}
                   >
                     {isRunning ? (
@@ -636,7 +636,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                   <button
                     type="button"
                     onClick={resetTimer}
-                    className="min-w-[44px] min-h-[44px] rounded-2xl border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] rounded-lg border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
                     title="リセット"
                     aria-label="リセット"
                   >
