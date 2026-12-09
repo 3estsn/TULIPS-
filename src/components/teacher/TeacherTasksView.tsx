@@ -3,15 +3,15 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ClipboardList,
   Plus,
   Trash2,
   BookOpen,
+  Check,
   CheckCircle2,
   Layers,
-  Sparkles,
   Edit2,
   Users,
   ChevronDown,
@@ -21,7 +21,7 @@ import {
 import { useApp } from '../../context/AppContext.tsx';
 import {
   Material,
-  MaterialChapter,
+  MaterialUnitItem,
   RegularTestTargetScope,
   RegularTestTask,
   User,
@@ -30,6 +30,10 @@ import {
 } from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { getMaterialStructureStats } from '../../utils/materialStructureUtils.ts';
+import {
+  buildTargetScopeFromSelectedItems,
+  extractSelectedItemsByMaterialFromTask,
+} from '../../utils/taskScopeResolver.ts';
 import { TeacherMaterialStructureEditor } from './TeacherMaterialStructureEditor.tsx';
 
 export const TeacherTasksView: React.FC = () => {
@@ -65,7 +69,18 @@ export const TeacherTasksView: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState<string>('');
   const [formError, setFormError] = useState<string>('');
 
-  // クイック範囲挿入用ステート（演習教材と教科書を分離）
+  // 演習教材の章→問題2ステップ選択用ステート
+  const [activePracticeMaterialId, setActivePracticeMaterialId] = useState<string>('');
+  const [activeChapterId, setActiveChapterId] = useState<string>('');
+  const [selectedItemIdsByMaterial, setSelectedItemIdsByMaterial] = useState<
+    Record<string, Set<string>>
+  >({});
+  const [teacherSelectionMode, setTeacherSelectionMode] = useState<'range' | 'single'>('range');
+  const [teacherRangeAnchorIndex, setTeacherRangeAnchorIndex] = useState<number | null>(null);
+  const [scopeManuallyEdited, setScopeManuallyEdited] = useState<boolean>(false);
+  const lastAutoPracticeScopeRef = useRef<string>('');
+
+  // 未構造化教材・教科書用の補助数値範囲ステート
   const [rangeMaterialId, setRangeMaterialId] = useState<string>('');
   const [rangeStartNum, setRangeStartNum] = useState<string>('');
   const [rangeEndNum, setRangeEndNum] = useState<string>('');
@@ -105,6 +120,56 @@ export const TeacherTasksView: React.FC = () => {
     [subjectMaterials]
   );
 
+  // アクティブな演習教材と選択中の章・章内アイテム一覧
+  const activePracticeMaterial = useMemo(
+    () =>
+      subjectPracticeMaterials.find((m) => m.id === activePracticeMaterialId) ||
+      subjectPracticeMaterials[0],
+    [subjectPracticeMaterials, activePracticeMaterialId]
+  );
+
+  const activeMaterialChapters = useMemo(() => {
+    if (!activePracticeMaterial) return [];
+    const stats = getMaterialStructureStats(activePracticeMaterial);
+    if (!stats.isStructured) return [];
+    return Array.isArray(activePracticeMaterial.structure?.chapters)
+      ? activePracticeMaterial.structure!.chapters
+      : [];
+  }, [activePracticeMaterial]);
+
+  const activeChapter = useMemo(() => {
+    if (activeMaterialChapters.length === 0) return undefined;
+    return (
+      activeMaterialChapters.find((ch) => ch.id === activeChapterId) ||
+      activeMaterialChapters[0]
+    );
+  }, [activeMaterialChapters, activeChapterId]);
+
+  const activeChapterItems = useMemo(() => {
+    if (!activeChapter) return [];
+    const list: { item: MaterialUnitItem; sectionTitle: string }[] = [];
+    for (const sec of activeChapter.sections || []) {
+      for (const it of sec.items || []) {
+        list.push({ item: it, sectionTitle: sec.title });
+      }
+    }
+    return list;
+  }, [activeChapter]);
+
+  // 選択済み問題ID集合から生成される最新テキスト
+  const currentAutoPracticeScopeText = useMemo(() => {
+    return targetScopes
+      .filter((ts) => (ts.itemIds?.length || 0) > 0 && ts.label)
+      .map((ts) => {
+        const matName =
+          ts.materialName ||
+          materials.find((m) => m.id === ts.materialId)?.name ||
+          ts.materialId;
+        return `『${matName}』${ts.label}`;
+      })
+      .join('、');
+  }, [targetScopes, materials]);
+
   const resetForm = () => {
     setEditingTaskId(null);
     setTitle('2学期期末考査');
@@ -118,6 +183,12 @@ export const TeacherTasksView: React.FC = () => {
     setNotes('');
     setSelectedMaterialIds([]);
     setTargetScopes([]);
+    setSelectedItemIdsByMaterial({});
+    setActivePracticeMaterialId('');
+    setActiveChapterId('');
+    setTeacherRangeAnchorIndex(null);
+    setScopeManuallyEdited(false);
+    lastAutoPracticeScopeRef.current = '';
     setRangeMaterialId('');
     setRangeStartNum('');
     setRangeEndNum('');
@@ -145,8 +216,46 @@ export const TeacherTasksView: React.FC = () => {
     setScope(task.scope);
     setDeadline(task.deadline);
     setNotes(task.notes || '');
+
+    const restoredMap = extractSelectedItemsByMaterialFromTask(task, materials);
+    setSelectedItemIdsByMaterial(restoredMap);
+    const restoredMatIds = Object.keys(restoredMap);
+    const initialMatId =
+      restoredMatIds[0] ||
+      task.targetScopes?.[0]?.materialId ||
+      task.materialIds?.[0] ||
+      '';
+    setActivePracticeMaterialId(initialMatId);
+
+    const initMat = materials.find((m) => m.id === initialMatId);
+    const initChapters = initMat?.structure?.chapters || [];
+    const initSet = initialMatId ? restoredMap[initialMatId] : undefined;
+    const firstMatchedChapter = initChapters.find((ch) =>
+      ch.sections.some((sec) => sec.items.some((it) => initSet?.has(it.id)))
+    );
+    setActiveChapterId(firstMatchedChapter?.id || initChapters[0]?.id || '');
+
+    const restoredScopes: RegularTestTargetScope[] = [];
+    for (const [matId, itemSet] of Object.entries(restoredMap)) {
+      const mat = materials.find((m) => m.id === matId);
+      if (!mat) continue;
+      const built = buildTargetScopeFromSelectedItems(mat, itemSet);
+      if (built) restoredScopes.push(built);
+    }
+    const existingUnstructuredScopes = (task.targetScopes || []).filter(
+      (ts) => !restoredMap[ts.materialId]
+    );
+    const mergedScopes = [...restoredScopes, ...existingUnstructuredScopes];
+    setTargetScopes(mergedScopes.length > 0 ? mergedScopes : task.targetScopes ? [...task.targetScopes] : []);
     setSelectedMaterialIds(task.materialIds ? [...task.materialIds] : []);
-    setTargetScopes(task.targetScopes ? [...task.targetScopes] : []);
+
+    const autoStr = restoredScopes
+      .filter((ts) => ts.label)
+      .map((ts) => `『${ts.materialName}』${ts.label}`)
+      .join('、');
+    lastAutoPracticeScopeRef.current = autoStr;
+    setScopeManuallyEdited(!!task.scope.trim() && autoStr !== task.scope.trim());
+    setTeacherRangeAnchorIndex(null);
     setFormError('');
     setIsFormOpen(true);
   };
@@ -159,46 +268,131 @@ export const TeacherTasksView: React.FC = () => {
     });
   };
 
-  // 演習教材の章を targetScopes + scope テキストへ追加
-  const handleAppendPracticeChapter = (
-    mat: Material,
-    ch: MaterialChapter,
-    rangeLabel: string
-  ) => {
-    appendScopeText(`『${mat.name}』${rangeLabel}`);
-    if (!selectedMaterialIds.includes(mat.id)) {
-      setSelectedMaterialIds((prev) => [...prev, mat.id]);
+  // 構造化教材の選択問題マップから targetScopes / selectedMaterialIds / scope を同期
+  const syncStructuredSelections = (nextMap: Record<string, Set<string>>) => {
+    setSelectedItemIdsByMaterial(nextMap);
+
+    const structuredMatIds = new Set(
+      materials
+        .filter((m) => (m.structure?.chapters?.length || 0) > 0)
+        .map((m) => m.id)
+    );
+
+    const nextStructuredScopes: RegularTestTargetScope[] = [];
+    for (const mat of materials) {
+      if (!structuredMatIds.has(mat.id)) continue;
+      const itemSet = nextMap[mat.id];
+      if (!itemSet || itemSet.size === 0) continue;
+      const built = buildTargetScopeFromSelectedItems(mat, itemSet);
+      if (built) nextStructuredScopes.push(built);
     }
-    setTargetScopes((prev) => {
-      const existingIdx = prev.findIndex((ts) => ts.materialId === mat.id);
-      if (existingIdx >= 0) {
-        const existing = prev[existingIdx];
-        const nextChapterIds = Array.from(new Set([...(existing.chapterIds || []), ch.id]));
-        const nextList = [...prev];
-        nextList[existingIdx] = {
-          ...existing,
-          materialName: mat.name,
-          chapterIds: nextChapterIds,
-          label: existing.label ? `${existing.label}、${rangeLabel}` : rangeLabel,
-        };
-        return nextList;
+
+    const preservedUnstructuredScopes = targetScopes.filter(
+      (ts) => !structuredMatIds.has(ts.materialId)
+    );
+    const nextScopes = [...nextStructuredScopes, ...preservedUnstructuredScopes];
+
+    setTargetScopes(nextScopes);
+    setSelectedMaterialIds(Array.from(new Set(nextScopes.map((ts) => ts.materialId))));
+
+    const nextAutoText = nextStructuredScopes
+      .filter((ts) => ts.label)
+      .map((ts) => `『${ts.materialName}』${ts.label}`)
+      .join('、');
+    const prevAutoText = lastAutoPracticeScopeRef.current;
+    lastAutoPracticeScopeRef.current = nextAutoText;
+
+    setScope((prevScope) => {
+      const trimmed = prevScope.trim();
+      if (!trimmed) {
+        return nextAutoText;
       }
-      return [
-        ...prev,
-        {
-          materialId: mat.id,
-          materialName: mat.name,
-          chapterIds: [ch.id],
-          label: rangeLabel,
-        },
-      ];
+      if (prevAutoText && trimmed.includes(prevAutoText)) {
+        const replaced = trimmed
+          .replace(prevAutoText, nextAutoText)
+          .replace(/、+/g, '、')
+          .replace(/^、|、$/g, '')
+          .trim();
+        return replaced;
+      }
+      if (!scopeManuallyEdited) {
+        return nextAutoText ? `${trimmed}、${nextAutoText}` : trimmed;
+      }
+      return prevScope;
     });
   };
 
-  // 演習教材の番号/ページ範囲を targetScopes + scope テキストへ追加
+  // 章内の問題クリック（2タップ連続範囲 or 1問トグル）
+  const handleTeacherClickItem = (itemIndex: number, item: MaterialUnitItem) => {
+    if (!activePracticeMaterial) return;
+    const matId = activePracticeMaterial.id;
+    const currentSet = new Set<string>(selectedItemIdsByMaterial[matId] || []);
+
+    if (teacherSelectionMode === 'single') {
+      if (currentSet.has(item.id)) {
+        currentSet.delete(item.id);
+      } else {
+        currentSet.add(item.id);
+      }
+      syncStructuredSelections({
+        ...selectedItemIdsByMaterial,
+        [matId]: currentSet,
+      });
+      return;
+    }
+
+    if (teacherRangeAnchorIndex === null) {
+      setTeacherRangeAnchorIndex(itemIndex);
+      return;
+    }
+
+    const minIdx = Math.min(teacherRangeAnchorIndex, itemIndex);
+    const maxIdx = Math.max(teacherRangeAnchorIndex, itemIndex);
+    const slice = activeChapterItems.slice(minIdx, maxIdx + 1);
+    const allSelectedInSlice = slice.every((entry) => currentSet.has(entry.item.id));
+
+    for (const entry of slice) {
+      if (allSelectedInSlice) {
+        currentSet.delete(entry.item.id);
+      } else {
+        currentSet.add(entry.item.id);
+      }
+    }
+
+    setTeacherRangeAnchorIndex(null);
+    syncStructuredSelections({
+      ...selectedItemIdsByMaterial,
+      [matId]: currentSet,
+    });
+  };
+
+  // 選択中の章内の問題を一括選択・解除
+  const handleToggleActiveChapterAll = () => {
+    if (!activePracticeMaterial || activeChapterItems.length === 0) return;
+    const matId = activePracticeMaterial.id;
+    const currentSet = new Set<string>(selectedItemIdsByMaterial[matId] || []);
+    const allSelected = activeChapterItems.every((entry) => currentSet.has(entry.item.id));
+
+    for (const entry of activeChapterItems) {
+      if (allSelected) {
+        currentSet.delete(entry.item.id);
+      } else {
+        currentSet.add(entry.item.id);
+      }
+    }
+
+    setTeacherRangeAnchorIndex(null);
+    syncStructuredSelections({
+      ...selectedItemIdsByMaterial,
+      [matId]: currentSet,
+    });
+  };
+
+  // 未構造化演習教材の番号/ページ範囲を targetScopes + scope テキストへ追加
   const handleAppendPracticeRange = () => {
     const chosenMat =
       subjectPracticeMaterials.find((m) => m.id === rangeMaterialId) ||
+      activePracticeMaterial ||
       subjectPracticeMaterials[0];
     if (!chosenMat) return;
     const s = Number(rangeStartNum);
@@ -446,6 +640,13 @@ export const TeacherTasksView: React.FC = () => {
                       setSubjectId(e.target.value);
                       setRangeMaterialId('');
                       setTextbookMaterialId('');
+                      setActivePracticeMaterialId('');
+                      setActiveChapterId('');
+                      setTeacherRangeAnchorIndex(null);
+                      setSelectedItemIdsByMaterial({});
+                      setTargetScopes([]);
+                      setSelectedMaterialIds([]);
+                      lastAutoPracticeScopeRef.current = '';
                     }}
                     className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                   >
@@ -490,14 +691,14 @@ export const TeacherTasksView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 演習教材の範囲設定（生徒タスクの初期選択範囲になる） */}
-              <div className="p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 space-y-3">
+              {/* 演習教材の範囲設定（章を選択 → その章内の問題を選択） */}
+              <div className="p-3.5 sm:p-4 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 space-y-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center space-x-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    <span>演習教材の範囲指定（生徒がタスク化する際の初期選択範囲）</span>
+                    <Layers className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
+                    <span>演習教材の範囲指定（章を選択して出題問題を指定）</span>
                   </div>
-                  <span className="text-[10px] text-zinc-500">
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     参考書・問題集のみ対象
                   </span>
                 </div>
@@ -513,150 +714,329 @@ export const TeacherTasksView: React.FC = () => {
                         setMaterialEditorIntent({ returnToTab: 'teacher_tasks' });
                         setActiveSubTab('materials');
                       }}
-                      className="px-3 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                      className="px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
                     >
                       教材を登録する
                     </button>
                   </div>
                 ) : (
-                  <>
-                    {/* 番号・ページ範囲指定 */}
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <select
-                        value={rangeMaterialId || subjectPracticeMaterials[0]?.id || ''}
-                        onChange={(e) => setRangeMaterialId(e.target.value)}
-                        className="px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 font-medium text-xs max-w-xs"
-                      >
-                        {subjectPracticeMaterials.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.name}
-                          </option>
-                        ))}
-                      </select>
-
-                      <div className="flex items-center space-x-1">
-                        <span className="text-zinc-500 text-[11px]">開始:</span>
-                        <input
-                          type="number"
-                          placeholder="例: 21"
-                          value={rangeStartNum}
-                          onChange={(e) => setRangeStartNum(e.target.value)}
-                          className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
-                        />
-                        <span className="text-zinc-400">〜</span>
-                        <span className="text-zinc-500 text-[11px]">終了:</span>
-                        <input
-                          type="number"
-                          placeholder="例: 35"
-                          value={rangeEndNum}
-                          onChange={(e) => setRangeEndNum(e.target.value)}
-                          className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
-                        />
+                  <div className="space-y-3">
+                    {/* 対象演習教材の選択タブ */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {subjectPracticeMaterials.map((sm) => {
+                          const isMatActive = sm.id === activePracticeMaterial?.id;
+                          const matSelectedCount = selectedItemIdsByMaterial[sm.id]?.size || 0;
+                          return (
+                            <button
+                              key={sm.id}
+                              type="button"
+                              onClick={() => {
+                                setActivePracticeMaterialId(sm.id);
+                                setRangeMaterialId(sm.id);
+                                setTeacherRangeAnchorIndex(null);
+                                const chs = sm.structure?.chapters || [];
+                                const selSet = selectedItemIdsByMaterial[sm.id];
+                                const matchedCh = chs.find((c) =>
+                                  c.sections.some((sec) =>
+                                    sec.items.some((it) => selSet?.has(it.id))
+                                  )
+                                );
+                                setActiveChapterId(matchedCh?.id || chs[0]?.id || '');
+                              }}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
+                                isMatActive
+                                  ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                  : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate max-w-[200px]">{sm.name}</span>
+                              {matSelectedCount > 0 && (
+                                <span
+                                  className="text-[10px] font-mono tabular-nums font-bold"
+                                  style={!isMatActive ? { color: accentColor } : undefined}
+                                >
+                                  · {matSelectedCount}問
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={handleAppendPracticeRange}
-                        className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs cursor-pointer"
-                      >
-                        ＋ 演習範囲を追加
-                      </button>
+                      {activePracticeMaterial && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMaterialEditorIntent({
+                              materialId: activePracticeMaterial.id,
+                              returnToTab: 'teacher_tasks',
+                            });
+                            setActiveSubTab('materials');
+                          }}
+                          className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer shrink-0"
+                        >
+                          構造を編集
+                        </button>
+                      )}
                     </div>
 
-                    {/* 章クリックで追加（未構造化教材には構造登録ショートカットを表示） */}
-                    <div className="space-y-2 pt-1">
-                      {subjectPracticeMaterials.map((sm) => {
-                        const structStats = getMaterialStructureStats(sm);
-                        const chapters = Array.isArray(sm.structure?.chapters)
-                          ? sm.structure!.chapters
-                          : [];
+                    {/* 構造化教材：ステップ1 章を選択 → ステップ2 章内の問題のみ表示 */}
+                    {activePracticeMaterial && activeMaterialChapters.length > 0 ? (
+                      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg divide-y divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
+                        {/* ステップ1: 章リスト */}
+                        <div className="p-3 space-y-2">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-zinc-700 dark:text-zinc-300">
+                              1. 章を選択（選択中の章の問題のみ下に表示されます）
+                            </span>
+                            <span className="text-zinc-400 font-mono tabular-nums">
+                              全{activeMaterialChapters.length}章
+                            </span>
+                          </div>
 
-                        if (!structStats.isStructured || chapters.length === 0) {
-                          return (
-                            <div
-                              key={sm.id}
-                              className="flex flex-wrap items-center justify-between gap-2 text-[11px] p-2 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700"
-                            >
-                              <div className="flex items-center space-x-1.5 text-zinc-600 dark:text-zinc-300">
-                                <BookOpen className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-                                <span className="font-semibold">{sm.name}</span>
-                                <span className="text-amber-700 dark:text-amber-400">
-                                  · 章構造が未登録です
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeMaterialChapters.map((ch) => {
+                              const isChActive = ch.id === activeChapter?.id;
+                              const chItemIds = ch.sections.flatMap((s) =>
+                                s.items.map((it) => it.id)
+                              );
+                              const matSet = selectedItemIdsByMaterial[activePracticeMaterial.id];
+                              const selectedInCh = chItemIds.filter((id) =>
+                                matSet?.has(id)
+                              ).length;
+
+                              return (
+                                <button
+                                  key={ch.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setActiveChapterId(ch.id);
+                                    setTeacherRangeAnchorIndex(null);
+                                  }}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                                    isChActive
+                                      ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                      : selectedInCh > 0
+                                      ? 'bg-zinc-50 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100 border-zinc-300 dark:border-zinc-600'
+                                      : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                                  }`}
+                                >
+                                  <span>{ch.title}</span>
+                                  <span
+                                    className="font-mono tabular-nums text-[10px] opacity-85"
+                                    style={
+                                      !isChActive && selectedInCh > 0
+                                        ? { color: accentColor, opacity: 1 }
+                                        : undefined
+                                    }
+                                  >
+                                    {selectedInCh > 0
+                                      ? `${selectedInCh}/${chItemIds.length}問`
+                                      : `${chItemIds.length}問`}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* ステップ2: 選択された章内の問題・例題のみ表示 */}
+                        {activeChapter && (
+                          <div className="p-3 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+                                2. 『{activeChapter.title}』の問題を選択
+                                <span className="ml-2 font-mono tabular-nums font-normal text-zinc-500 dark:text-zinc-400">
+                                  （
+                                  {
+                                    activeChapterItems.filter((e) =>
+                                      selectedItemIdsByMaterial[activePracticeMaterial.id]?.has(
+                                        e.item.id
+                                      )
+                                    ).length
+                                  }{' '}
+                                  / {activeChapterItems.length}問選択中）
                                 </span>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMaterialEditorIntent({
-                                    materialId: sm.id,
-                                    returnToTab: 'teacher_tasks',
-                                  });
-                                  setActiveSubTab('materials');
-                                }}
-                                className="px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
-                              >
-                                この教材の構造を登録する
-                              </button>
-                            </div>
-                          );
-                        }
 
-                        return (
-                          <div key={sm.id} className="text-[11px] space-y-1">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="font-semibold text-zinc-700 dark:text-zinc-300 flex items-center space-x-1">
-                                <BookOpen className="w-3 h-3 text-zinc-500" />
-                                <span>{sm.name}（章から追加）</span>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setMaterialEditorIntent({
-                                    materialId: sm.id,
-                                    returnToTab: 'teacher_tasks',
-                                  });
-                                  setActiveSubTab('materials');
-                                }}
-                                className="text-[10px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
-                              >
-                                構造を編集
-                              </button>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 pl-4">
-                              {chapters.map((ch) => {
-                                const secs = ch.sections || [];
-                                const firstItem = secs[0]?.items?.[0];
-                                const lastSec = secs[secs.length - 1];
-                                const lastItem = lastSec?.items?.[lastSec.items.length - 1];
-                                const rangeLabel =
-                                  firstItem && lastItem
-                                    ? `${ch.title}（${firstItem.label}〜${lastItem.label}）`
-                                    : ch.pageStart && ch.pageEnd
-                                    ? `${ch.title}（p.${ch.pageStart}〜p.${ch.pageEnd}）`
-                                    : ch.title;
-
-                                return (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px]">
                                   <button
-                                    key={ch.id}
                                     type="button"
-                                    onClick={() => handleAppendPracticeChapter(sm, ch, rangeLabel)}
-                                    className="px-2 py-0.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 text-[10px] font-medium cursor-pointer"
+                                    onClick={() => {
+                                      setTeacherSelectionMode('range');
+                                      setTeacherRangeAnchorIndex(null);
+                                    }}
+                                    className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
+                                      teacherSelectionMode === 'range'
+                                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                                        : 'text-zinc-500 dark:text-zinc-400'
+                                    }`}
                                   >
-                                    + {rangeLabel}
+                                    2タップ連続範囲
                                   </button>
-                                );
-                              })}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setTeacherSelectionMode('single');
+                                      setTeacherRangeAnchorIndex(null);
+                                    }}
+                                    className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
+                                      teacherSelectionMode === 'single'
+                                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                                        : 'text-zinc-500 dark:text-zinc-400'
+                                    }`}
+                                  >
+                                    1問ずつ
+                                  </button>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  onClick={handleToggleActiveChapterAll}
+                                  className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
+                                >
+                                  {activeChapterItems.length > 0 &&
+                                  activeChapterItems.every((e) =>
+                                    selectedItemIdsByMaterial[activePracticeMaterial.id]?.has(
+                                      e.item.id
+                                    )
+                                  )
+                                    ? 'この章をすべて解除'
+                                    : 'この章をすべて選択'}
+                                </button>
+                              </div>
                             </div>
+
+                            {teacherSelectionMode === 'range' && (
+                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                                {teacherRangeAnchorIndex !== null &&
+                                activeChapterItems[teacherRangeAnchorIndex] ? (
+                                  <span className="font-bold text-amber-700 dark:text-amber-400">
+                                    開始点「{activeChapterItems[teacherRangeAnchorIndex].item.label}
+                                    」を選択中 — 終了点をクリックすると間の問題を一括選択/解除します
+                                  </span>
+                                ) : (
+                                  <span>
+                                    「最初の問題」→「最後の問題」の順に2回クリックすると連続範囲を一括選択/解除できます
+                                  </span>
+                                )}
+                              </div>
+                            )}
+
+                            {activeChapterItems.length === 0 ? (
+                              <div className="py-4 text-center text-[11px] text-zinc-400">
+                                この章には問題が登録されていません。「構造を編集」から登録してください。
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 font-mono tabular-nums">
+                                {activeChapterItems.map(({ item, sectionTitle }, idx) => {
+                                  const isSel = !!selectedItemIdsByMaterial[
+                                    activePracticeMaterial.id
+                                  ]?.has(item.id);
+                                  const isAnchor =
+                                    teacherSelectionMode === 'range' &&
+                                    teacherRangeAnchorIndex === idx;
+
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      onClick={() => handleTeacherClickItem(idx, item)}
+                                      title={`${activeChapter.title} › ${sectionTitle}`}
+                                      className={`min-h-[36px] px-2 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                                        isAnchor
+                                          ? 'border-amber-500 ring-2 ring-amber-400/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                                          : isSel
+                                          ? ''
+                                          : 'bg-zinc-50 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                                      }`}
+                                      style={
+                                        !isAnchor && isSel
+                                          ? {
+                                              backgroundColor: accentColor,
+                                              color: accentForeground,
+                                              borderColor: accentColor,
+                                            }
+                                          : undefined
+                                      }
+                                    >
+                                      {isSel && <Check className="w-3 h-3 shrink-0" />}
+                                      <span className="truncate">{item.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
-                        );
-                      })}
-                    </div>
-                  </>
+                        )}
+                      </div>
+                    ) : (
+                      /* 章構造未登録教材：数値・ページ範囲のフォールバック入力 */
+                      activePracticeMaterial && (
+                        <div className="p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                              『{activePracticeMaterial.name}』は章構造が未登録のため、数値/ページ範囲で指定できます
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMaterialEditorIntent({
+                                  materialId: activePracticeMaterial.id,
+                                  returnToTab: 'teacher_tasks',
+                                });
+                                setActiveSubTab('materials');
+                              }}
+                              className="px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
+                            >
+                              この教材の構造を登録する
+                            </button>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="text-zinc-500 text-[11px]">開始:</span>
+                            <input
+                              type="number"
+                              placeholder="例: 21"
+                              value={rangeStartNum}
+                              onChange={(e) => {
+                                setRangeMaterialId(activePracticeMaterial.id);
+                                setRangeStartNum(e.target.value);
+                              }}
+                              className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
+                            />
+                            <span className="text-zinc-400">〜</span>
+                            <span className="text-zinc-500 text-[11px]">終了:</span>
+                            <input
+                              type="number"
+                              placeholder="例: 35"
+                              value={rangeEndNum}
+                              onChange={(e) => {
+                                setRangeMaterialId(activePracticeMaterial.id);
+                                setRangeEndNum(e.target.value);
+                              }}
+                              className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
+                            />
+                            <button
+                              type="button"
+                              onClick={handleAppendPracticeRange}
+                              className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs cursor-pointer"
+                            >
+                              ＋ 演習範囲を追加
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    )}
+                  </div>
                 )}
 
                 {/* 設定済み構造化スコープ表示 */}
                 {targetScopes.length > 0 && (
-                  <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700/70 space-y-1">
+                  <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700/70 space-y-1.5">
                     <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                       生徒タスクへ初期連携される演習範囲:
                     </div>
@@ -664,14 +1044,14 @@ export const TeacherTasksView: React.FC = () => {
                       {targetScopes.map((ts) => (
                         <span
                           key={ts.materialId}
-                          className="inline-flex items-center space-x-1.5 px-2 py-1 rounded bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px]"
+                          className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-[11px]"
                         >
-                          <span className="font-semibold">
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                             {ts.materialName ||
                               materials.find((m) => m.id === ts.materialId)?.name ||
                               ts.materialId}
                           </span>
-                          <span className="text-zinc-500">
+                          <span className="text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                             {ts.label ||
                               (ts.rangeStart !== undefined && ts.rangeEnd !== undefined
                                 ? `${ts.rangeStart}〜${ts.rangeEnd}`
@@ -680,12 +1060,18 @@ export const TeacherTasksView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              setTargetScopes((prev) =>
-                                prev.filter((item) => item.materialId !== ts.materialId)
-                              );
-                              setSelectedMaterialIds((prev) =>
-                                prev.filter((id) => id !== ts.materialId)
-                              );
+                              if (selectedItemIdsByMaterial[ts.materialId]) {
+                                const nextMap = { ...selectedItemIdsByMaterial };
+                                delete nextMap[ts.materialId];
+                                syncStructuredSelections(nextMap);
+                              } else {
+                                setTargetScopes((prev) =>
+                                  prev.filter((item) => item.materialId !== ts.materialId)
+                                );
+                                setSelectedMaterialIds((prev) =>
+                                  prev.filter((id) => id !== ts.materialId)
+                                );
+                              }
                             }}
                             className="text-zinc-400 hover:text-rose-500 cursor-pointer"
                             title="連携範囲から外す"
@@ -742,14 +1128,34 @@ export const TeacherTasksView: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                  生徒へ表示するテスト範囲テキスト
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                    生徒へ表示するテスト範囲テキスト
+                  </label>
+                  {scopeManuallyEdited &&
+                    currentAutoPracticeScopeText &&
+                    !scope.includes(currentAutoPracticeScopeText) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          appendScopeText(currentAutoPracticeScopeText);
+                          lastAutoPracticeScopeRef.current = currentAutoPracticeScopeText;
+                        }}
+                        className="text-[11px] font-semibold hover:underline cursor-pointer"
+                        style={{ color: accentColor }}
+                      >
+                        + 選択中の演習範囲をテキストへ反映
+                      </button>
+                    )}
+                </div>
                 <textarea
                   rows={3}
                   value={scope}
-                  onChange={(e) => setScope(e.target.value)}
-                  placeholder="例: 教科書 p.48〜p.85、チャート式 例題21〜35"
+                  onChange={(e) => {
+                    setScope(e.target.value);
+                    setScopeManuallyEdited(true);
+                  }}
+                  placeholder="上の章・問題選択から自動入力されます（直接編集や追記も可能です）"
                   required
                   className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                 />

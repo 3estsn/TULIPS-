@@ -6,6 +6,7 @@
 import {
   Material,
   MaterialUnitItem,
+  RegularTestTargetScope,
   RegularTestTask,
   StudentTaskItem,
   isPracticeMaterial,
@@ -107,9 +108,11 @@ export function buildDefaultSelectedItemsForMaterial(
     const chapterIdSet = new Set(targetScope.chapterIds || []);
     const hasRange =
       targetScope.rangeStart !== undefined && targetScope.rangeEnd !== undefined;
+    const hasGranularFilter =
+      itemIdSet.size > 0 || sectionIdSet.size > 0 || hasRange;
 
     for (const ch of chapters) {
-      const chMatched = chapterIdSet.has(ch.id);
+      const chMatched = !hasGranularFilter && chapterIdSet.has(ch.id);
       for (const sec of ch.sections || []) {
         const secMatched = chMatched || sectionIdSet.has(sec.id);
         for (const it of sec.items || []) {
@@ -312,3 +315,235 @@ export function mergeStudentTaskItemsWithCompletion(
     return item;
   });
 }
+
+/**
+ * 選択された問題ID集合から、教員配信用の構造化スコープ（章ID・問題ID・要約ラベル）を生成する
+ */
+export function buildTargetScopeFromSelectedItems(
+  material: Material,
+  selectedItemIds: Set<string>
+): RegularTestTargetScope | null {
+  const chapters = material.structure?.chapters || [];
+  if (chapters.length === 0 || selectedItemIds.size === 0) return null;
+
+  const chapterIds: string[] = [];
+  const itemIds: string[] = [];
+  const chapterSummaries: string[] = [];
+
+  for (const ch of chapters) {
+    const chItems: MaterialUnitItem[] = [];
+    for (const sec of ch.sections || []) {
+      for (const it of sec.items || []) {
+        chItems.push(it);
+      }
+    }
+
+    const selectedInChapter = chItems.filter((it) => selectedItemIds.has(it.id));
+    if (selectedInChapter.length === 0) continue;
+
+    chapterIds.push(ch.id);
+    selectedInChapter.forEach((it) => itemIds.push(it.id));
+
+    // 連続選択区間をまとめて短い範囲表記を作る
+    const runs: string[] = [];
+    let runStart: MaterialUnitItem | null = null;
+    let runEnd: MaterialUnitItem | null = null;
+
+    for (const it of chItems) {
+      if (selectedItemIds.has(it.id)) {
+        if (!runStart) runStart = it;
+        runEnd = it;
+      } else if (runStart && runEnd) {
+        runs.push(
+          runStart.id === runEnd.id
+            ? runStart.label
+            : `${runStart.label}〜${runEnd.label}`
+        );
+        runStart = null;
+        runEnd = null;
+      }
+    }
+    if (runStart && runEnd) {
+      runs.push(
+        runStart.id === runEnd.id
+          ? runStart.label
+          : `${runStart.label}〜${runEnd.label}`
+      );
+    }
+
+    chapterSummaries.push(`${ch.title}（${runs.join('・')}）`);
+  }
+
+  if (itemIds.length === 0) return null;
+
+  return {
+    materialId: material.id,
+    materialName: material.name,
+    chapterIds,
+    itemIds,
+    label: chapterSummaries.join('、'),
+  };
+}
+
+/**
+ * 既存の定期テスト課題から、演習教材ごとの選択済み項目ID集合を復元する（教員編集フォーム用）
+ */
+export function extractSelectedItemsByMaterialFromTask(
+  task: RegularTestTask,
+  materials: Material[]
+): Record<string, Set<string>> {
+  const result: Record<string, Set<string>> = {};
+  const explicitIds = new Set<string>([
+    ...(task.targetScopes || []).map((ts) => ts.materialId),
+    ...(task.materialIds || []),
+  ]);
+
+  const targetMats =
+    explicitIds.size > 0
+      ? materials.filter((m) => explicitIds.has(m.id) && isPracticeMaterial(m))
+      : resolvePracticeMaterialsForRegularTask(task, materials);
+
+  for (const mat of targetMats) {
+    const chapters = mat.structure?.chapters || [];
+    if (chapters.length === 0) continue;
+    const validIds = new Set<string>();
+    chapters.forEach((ch) =>
+      ch.sections.forEach((sec) => sec.items.forEach((it) => validIds.add(it.id)))
+    );
+    const defaultMap = buildDefaultSelectedItemsForMaterial(mat, task);
+    const matchedIds = Object.keys(defaultMap).filter((id) => validIds.has(id));
+    if (matchedIds.length > 0) {
+      result[mat.id] = new Set(matchedIds);
+    }
+  }
+
+  return result;
+}
+
+/**
+ * 生徒が定期テスト課題を作成・編集する際、テスト範囲として指定されている章ID集合を判定する
+ */
+export function resolveAssignedChapterIdsForTask(
+  material: Material | undefined,
+  regularTask?: RegularTestTask | null,
+  existingItems?: StudentTaskItem[]
+): Set<string> {
+  const matchedChapterIds = new Set<string>();
+  const chapters = material?.structure?.chapters || [];
+  if (!material || chapters.length === 0) return matchedChapterIds;
+
+  // 1. 構造化 targetScope から厳密に判定
+  const targetScope = regularTask?.targetScopes?.find(
+    (ts) => ts.materialId === material.id
+  );
+  if (targetScope) {
+    const itemIdSet = new Set(targetScope.itemIds || []);
+    const sectionIdSet = new Set(targetScope.sectionIds || []);
+    const chapterIdSet = new Set(targetScope.chapterIds || []);
+    const hasRange =
+      targetScope.rangeStart !== undefined && targetScope.rangeEnd !== undefined;
+    const hasGranularFilter =
+      itemIdSet.size > 0 || sectionIdSet.size > 0 || hasRange;
+
+    for (const ch of chapters) {
+      if (!hasGranularFilter && chapterIdSet.has(ch.id)) {
+        matchedChapterIds.add(ch.id);
+        continue;
+      }
+
+      let hasItemMatch = false;
+      for (const sec of ch.sections || []) {
+        if (sectionIdSet.has(sec.id)) {
+          hasItemMatch = true;
+          break;
+        }
+        for (const it of sec.items || []) {
+          const itemNum = it.itemNumber ?? it.page;
+          const rangeMatched =
+            hasRange &&
+            itemNum !== undefined &&
+            itemNum >= Math.min(targetScope.rangeStart!, targetScope.rangeEnd!) &&
+            itemNum <= Math.max(targetScope.rangeStart!, targetScope.rangeEnd!);
+          if (itemIdSet.has(it.id) || rangeMatched) {
+            hasItemMatch = true;
+            break;
+          }
+        }
+        if (hasItemMatch) break;
+      }
+
+      if (hasItemMatch) {
+        matchedChapterIds.add(ch.id);
+      }
+    }
+
+    if (matchedChapterIds.size > 0) {
+      return matchedChapterIds;
+    }
+  }
+
+  // 2. テキスト範囲（scope）からの判定（全章フォールバックは行わない）
+  if (regularTask?.scope) {
+    const scopeText = regularTask.scope;
+
+    const numberRangeMatch = scopeText.match(
+      /(?:例題|問題?|No\.?)\s*(\d+)\s*[〜~\-ー]\s*(?:例題|問題?|No\.?)?\s*(\d+)/i
+    );
+    if (numberRangeMatch) {
+      const min = Math.min(Number(numberRangeMatch[1]), Number(numberRangeMatch[2]));
+      const max = Math.max(Number(numberRangeMatch[1]), Number(numberRangeMatch[2]));
+      for (const ch of chapters) {
+        const hit = ch.sections.some((sec) =>
+          sec.items.some(
+            (it) => it.itemNumber !== undefined && it.itemNumber >= min && it.itemNumber <= max
+          )
+        );
+        if (hit) matchedChapterIds.add(ch.id);
+      }
+      if (matchedChapterIds.size > 0) return matchedChapterIds;
+    }
+
+    for (const ch of chapters) {
+      const shortChapter = ch.title.split(/[\s　]+/)[0];
+      if (scopeText.includes(ch.title) || (shortChapter && scopeText.includes(shortChapter))) {
+        matchedChapterIds.add(ch.id);
+      }
+    }
+    if (matchedChapterIds.size > 0) return matchedChapterIds;
+
+    const pageRangeMatch = scopeText.match(/p\.?\s*(\d+)\s*[〜~\-ー]\s*p?\.?\s*(\d+)/i);
+    if (pageRangeMatch) {
+      const min = Math.min(Number(pageRangeMatch[1]), Number(pageRangeMatch[2]));
+      const max = Math.max(Number(pageRangeMatch[1]), Number(pageRangeMatch[2]));
+      for (const ch of chapters) {
+        const hit = ch.sections.some((sec) =>
+          sec.items.some((it) => it.page !== undefined && it.page >= min && it.page <= max)
+        );
+        if (hit) matchedChapterIds.add(ch.id);
+      }
+      if (matchedChapterIds.size > 0) return matchedChapterIds;
+    }
+  }
+
+  // 3. 定期テスト課題自体が取得できない編集時の既存アイテムベース判定
+  if (existingItems && existingItems.length > 0) {
+    const existingItemIds = new Set(
+      existingItems.map((it) => it.materialItemId).filter(Boolean) as string[]
+    );
+    const existingChapterTitles = new Set(
+      existingItems.map((it) => it.chapterTitle).filter(Boolean) as string[]
+    );
+
+    for (const ch of chapters) {
+      const hitById = ch.sections.some((sec) =>
+        sec.items.some((it) => existingItemIds.has(it.id))
+      );
+      if (hitById || existingChapterTitles.has(ch.title)) {
+        matchedChapterIds.add(ch.id);
+      }
+    }
+  }
+
+  return matchedChapterIds;
+}
+

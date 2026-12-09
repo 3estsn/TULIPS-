@@ -12,6 +12,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronUp,
   FileText,
   RotateCcw,
   SlidersHorizontal,
@@ -33,6 +34,7 @@ import {
   buildDefaultSelectedItemsForMaterial,
   buildSelectedMapFromExistingTask,
   mergeStudentTaskItemsWithCompletion,
+  resolveAssignedChapterIdsForTask,
   resolvePracticeMaterialsForRegularTask,
 } from '../../utils/taskScopeResolver.ts';
 
@@ -61,6 +63,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     currentUser,
     subjects,
     materials,
+    tasks,
     studentTasks,
     accentColor,
     accentForeground,
@@ -69,8 +72,14 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   } = useApp();
 
   const isEditMode = intent.mode === 'edit' && !!intent.editingTask;
-  const regularTask: RegularTestTask | undefined = intent.regularTask;
   const editingTask: StudentTask | undefined = intent.editingTask;
+  const regularTask: RegularTestTask | undefined = useMemo(() => {
+    if (intent.regularTask) return intent.regularTask;
+    if (editingTask?.regularTestTaskId) {
+      return tasks.find((t) => t.id === editingTask.regularTestTaskId);
+    }
+    return undefined;
+  }, [intent.regularTask, editingTask, tasks]);
 
   // 演習教材のみ抽出（教科書はタスク登録対象外）
   const practiceMaterials = useMemo(
@@ -157,6 +166,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   const [selectionMode, setSelectionMode] = useState<'range' | 'single'>('range');
   const [rangeAnchorIndex, setRangeAnchorIndex] = useState<number | null>(null);
   const [hideExcluded, setHideExcluded] = useState<boolean>(false);
+  const [showOtherChapters, setShowOtherChapters] = useState<boolean>(false);
   const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
   const [rangeStartInput, setRangeStartInput] = useState<string>('1');
   const [rangeEndInput, setRangeEndInput] = useState<string>('20');
@@ -182,6 +192,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   useEffect(() => {
     setValidationError('');
     setRangeAnchorIndex(null);
+    setShowOtherChapters(false);
     if (intent.mode === 'edit' && intent.editingTask) {
       const t = intent.editingTask;
       const mat = materials.find((m) => m.id === t.materialId);
@@ -226,6 +237,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   // 教材構造のチャプターを初期展開 & クイック範囲入力の初期値調整
   useEffect(() => {
     setRangeAnchorIndex(null);
+    setShowOtherChapters(false);
     const chapters = activeMaterial?.structure?.chapters || [];
     if (chapters.length > 0) {
       const exp: Record<string, boolean> = {};
@@ -252,12 +264,67 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     }
   }, [activeMaterial?.id]);
 
-  // 教材内の全構造化アイテムのフラット順配列（2タップ連続範囲用）
-  const orderedEntries: OrderedStructuredEntry[] = useMemo(() => {
+  // 定期テスト課題に紐づく場合：指定範囲の章のみ初期表示し、それ以外は下部ボタンで展開
+  const isRegularScopedTask = Boolean(regularTask || editingTask?.regularTestTaskId);
+  const assignedChapterIdSet = useMemo(() => {
+    if (!isRegularScopedTask || !activeMaterial) return new Set<string>();
+    return resolveAssignedChapterIdsForTask(
+      activeMaterial,
+      regularTask,
+      isEditMode ? editingTask?.items : undefined
+    );
+  }, [isRegularScopedTask, activeMaterial, regularTask, isEditMode, editingTask]);
+
+  const rawChapters = useMemo(
+    () => activeMaterial?.structure?.chapters || [],
+    [activeMaterial]
+  );
+
+  const hasChapterScopeFilter =
+    isRegularScopedTask &&
+    assignedChapterIdSet.size > 0 &&
+    assignedChapterIdSet.size < rawChapters.length;
+
+  const primaryChapters = useMemo(
+    () =>
+      hasChapterScopeFilter
+        ? rawChapters.filter((ch) => assignedChapterIdSet.has(ch.id))
+        : rawChapters,
+    [rawChapters, hasChapterScopeFilter, assignedChapterIdSet]
+  );
+
+  const otherChapters = useMemo(
+    () =>
+      hasChapterScopeFilter
+        ? rawChapters.filter((ch) => !assignedChapterIdSet.has(ch.id))
+        : [],
+    [rawChapters, hasChapterScopeFilter, assignedChapterIdSet]
+  );
+
+  const displayedChapters = useMemo(
+    () =>
+      showOtherChapters || otherChapters.length === 0 ? rawChapters : primaryChapters,
+    [showOtherChapters, otherChapters.length, rawChapters, primaryChapters]
+  );
+
+  const otherChaptersSelectedCount = useMemo(() => {
+    if (otherChapters.length === 0) return 0;
+    let count = 0;
+    for (const ch of otherChapters) {
+      for (const sec of ch.sections || []) {
+        for (const it of sec.items || []) {
+          if (selectedItemsMap[it.id]) count++;
+        }
+      }
+    }
+    return count;
+  }, [otherChapters, selectedItemsMap]);
+
+  // 教材全体のフラット順配列（構造外判定＆保存順整列用）
+  const allMaterialEntries: OrderedStructuredEntry[] = useMemo(() => {
     const entries: OrderedStructuredEntry[] = [];
-    const chapters = activeMaterial?.structure?.chapters || [];
     let idx = 0;
-    for (const ch of chapters) {
+    for (const ch of rawChapters) {
       for (const sec of ch.sections || []) {
         for (const it of sec.items || []) {
           entries.push({
@@ -273,7 +340,29 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
       }
     }
     return entries;
-  }, [activeMaterial]);
+  }, [rawChapters]);
+
+  // 表示中の章のみを対象にしたフラット順配列（2タップ連続範囲用）
+  const orderedEntries: OrderedStructuredEntry[] = useMemo(() => {
+    const entries: OrderedStructuredEntry[] = [];
+    let idx = 0;
+    for (const ch of displayedChapters) {
+      for (const sec of ch.sections || []) {
+        for (const it of sec.items || []) {
+          entries.push({
+            index: idx++,
+            item: it,
+            chapterId: ch.id,
+            chapterTitle: ch.title,
+            sectionId: sec.id,
+            sectionTitle: sec.title,
+            numericValue: it.itemNumber ?? it.page,
+          });
+        }
+      }
+    }
+    return entries;
+  }, [displayedChapters]);
 
   const entryIndexByItemId = useMemo(() => {
     return new Map<string, number>(orderedEntries.map((e) => [e.item.id, e.index]));
@@ -284,6 +373,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     setSelectedMaterialId(matId);
     setValidationError('');
     setRangeAnchorIndex(null);
+    setShowOtherChapters(false);
     const nextMat = practiceMaterials.find((m) => m.id === matId);
 
     if (!titleManuallyEdited && nextMat) {
@@ -509,16 +599,16 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
   // 構造外のカスタムページ生成アイテム
   const extraPageKeys = useMemo(() => {
-    const structuredIds = new Set<string>(orderedEntries.map((e) => e.item.id));
+    const structuredIds = new Set<string>(allMaterialEntries.map((e) => e.item.id));
     return Object.entries(selectedItemsMap).filter(([key]) => !structuredIds.has(key));
-  }, [selectedItemsMap, orderedEntries]);
+  }, [selectedItemsMap, allMaterialEntries]);
 
   // 選択中アイテムを構造順＋ページ順で整列した配列を作成
   const orderedDraftItems = useMemo(() => {
     const result: StudentTaskItem[] = [];
     const usedKeys = new Set<string>();
 
-    for (const e of orderedEntries) {
+    for (const e of allMaterialEntries) {
       if (selectedItemsMap[e.item.id]) {
         result.push(selectedItemsMap[e.item.id]);
         usedKeys.add(e.item.id);
@@ -531,7 +621,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
       .sort((a, b) => (a.page ?? 0) - (b.page ?? 0));
 
     return [...result, ...extras];
-  }, [selectedItemsMap, orderedEntries]);
+  }, [selectedItemsMap, allMaterialEntries]);
 
   // 未完了アイテム（編集時は完了済みを除いた残りで日割り算出）
   const remainingDraftItems = useMemo(
@@ -618,8 +708,8 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     }
   };
 
-  const chapters = activeMaterial?.structure?.chapters || [];
-  const totalStructureItemCount = orderedEntries.length;
+  const chapters = rawChapters;
+  const totalStructureItemCount = allMaterialEntries.length;
   const activeSubject = subjects.find((s) => s.id === selectedSubjectId);
 
   // この定期テストで既にタスク化済みの教材マップ（進捗表示用）
@@ -637,6 +727,124 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
   const anchorEntry =
     rangeAnchorIndex !== null ? orderedEntries[rangeAnchorIndex] : undefined;
+
+  const renderChapterCard = (ch: MaterialChapter) => {
+    const isExp = expandedChapters[ch.id] ?? true;
+    const chAllEntries = ch.sections.flatMap((sec) =>
+      sec.items.map((it) => ({ item: it, sectionTitle: sec.title }))
+    );
+    const selectedInCh = chAllEntries.filter(({ item }) => !!selectedItemsMap[item.id]).length;
+    const allChSelected = chAllEntries.length > 0 && selectedInCh === chAllEntries.length;
+    const visibleEntries = hideExcluded
+      ? chAllEntries.filter(({ item }) => !!selectedItemsMap[item.id])
+      : chAllEntries;
+    const chPct = Math.round((selectedInCh / Math.max(1, chAllEntries.length)) * 100);
+
+    return (
+      <div
+        key={ch.id}
+        className="border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden"
+      >
+        <div className="px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800/40 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              setExpandedChapters((prev) => ({ ...prev, [ch.id]: !isExp }))
+            }
+            className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 cursor-pointer"
+          >
+            {isExp ? (
+              <ChevronDown className="w-4 h-4 text-zinc-500" />
+            ) : (
+              <ChevronRight className="w-4 h-4 text-zinc-500" />
+            )}
+            <span>{ch.title}</span>
+            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums ml-1">
+              選択 {selectedInCh} / {chAllEntries.length}問
+            </span>
+          </button>
+
+          <div className="flex items-center gap-2">
+            <div className="hidden sm:block w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
+              <div
+                className="h-full rounded-full transition-all"
+                style={{
+                  width: `${chPct}%`,
+                  backgroundColor: accentColor,
+                }}
+              />
+            </div>
+            {chAllEntries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => toggleChapterAllItems(ch)}
+                className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+              >
+                {allChSelected ? 'この章を全部外す' : 'この章を全部残す'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {isExp && (
+          <div className="p-3">
+            {visibleEntries.length === 0 ? (
+              <div className="py-3 text-center text-[11px] text-zinc-400">
+                この章はすべて除外されています（「除外済みを非表示中」を解除して戻せます）
+              </div>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 tabular-nums">
+                {visibleEntries.map(({ item, sectionTitle }) => {
+                  const draftItem = selectedItemsMap[item.id];
+                  const isSel = !!draftItem;
+                  const isCompleted = !!draftItem?.isCompleted;
+                  const flatIdx = entryIndexByItemId.get(item.id) ?? 0;
+                  const isAnchor = rangeAnchorIndex === flatIdx;
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() =>
+                        handleClickUnitItem(flatIdx, item, ch.title, sectionTitle)
+                      }
+                      title={`${ch.title} › ${sectionTitle}${
+                        isCompleted ? '（完了済）' : ''
+                      }`}
+                      className={`min-h-[38px] px-2 py-1.5 rounded-md border text-xs font-semibold font-mono transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                        isAnchor
+                          ? 'border-amber-500 ring-2 ring-amber-400/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                          : isSel
+                          ? isCompleted
+                            ? 'bg-emerald-600 text-white border-emerald-600'
+                            : ''
+                          : 'bg-zinc-50 dark:bg-zinc-800/40 text-zinc-400 dark:text-zinc-500 border-zinc-200 dark:border-zinc-800 line-through'
+                      }`}
+                      style={
+                        !isAnchor && isSel && !isCompleted
+                          ? {
+                              backgroundColor: accentColor,
+                              color: accentForeground,
+                              borderColor: accentColor,
+                            }
+                          : undefined
+                      }
+                    >
+                      {isSel && <Check className="w-3 h-3 shrink-0" />}
+                      <span className="truncate">{item.label}</span>
+                      {isCompleted && (
+                        <span className="text-[9px] opacity-90 shrink-0">済</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3 text-xs">
@@ -1003,133 +1211,49 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
-                {chapters.map((ch) => {
-                  const isExp = expandedChapters[ch.id] ?? true;
-                  const chAllEntries = ch.sections.flatMap((sec) =>
-                    sec.items.map((it) => ({ item: it, sectionTitle: sec.title }))
-                  );
-                  const selectedInCh = chAllEntries.filter(
-                    ({ item }) => !!selectedItemsMap[item.id]
-                  ).length;
-                  const allChSelected =
-                    chAllEntries.length > 0 && selectedInCh === chAllEntries.length;
-                  const visibleEntries = hideExcluded
-                    ? chAllEntries.filter(({ item }) => !!selectedItemsMap[item.id])
-                    : chAllEntries;
-                  const chPct = Math.round(
-                    (selectedInCh / Math.max(1, chAllEntries.length)) * 100
-                  );
+                {primaryChapters.map((ch) => renderChapterCard(ch))}
 
-                  return (
-                    <div
-                      key={ch.id}
-                      className="border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden"
+                {otherChapters.length > 0 && !showOtherChapters && (
+                  <div className="pt-1 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRangeAnchorIndex(null);
+                        setShowOtherChapters(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
                     >
-                      <div className="px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800/40 flex flex-wrap items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setExpandedChapters((prev) => ({ ...prev, [ch.id]: !isExp }))
-                          }
-                          className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 cursor-pointer"
-                        >
-                          {isExp ? (
-                            <ChevronDown className="w-4 h-4 text-zinc-500" />
-                          ) : (
-                            <ChevronRight className="w-4 h-4 text-zinc-500" />
-                          )}
-                          <span>{ch.title}</span>
-                          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums ml-1">
-                            選択 {selectedInCh} / {chAllEntries.length}問
-                          </span>
-                        </button>
+                      <ChevronDown className="w-3.5 h-3.5" />
+                      <span>
+                        その他の章を表示（他{otherChapters.length}章
+                        {otherChaptersSelectedCount > 0
+                          ? ` · ${otherChaptersSelectedCount}問選択中`
+                          : ''}
+                        ）
+                      </span>
+                    </button>
+                  </div>
+                )}
 
-                        <div className="flex items-center gap-2">
-                          <div className="hidden sm:block w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
-                            <div
-                              className="h-full rounded-full transition-all"
-                              style={{
-                                width: `${chPct}%`,
-                                backgroundColor: accentColor,
-                              }}
-                            />
-                          </div>
-                          {chAllEntries.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => toggleChapterAllItems(ch)}
-                              className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
-                            >
-                              {allChSelected ? 'この章を全部外す' : 'この章を全部残す'}
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {isExp && (
-                        <div className="p-3">
-                          {visibleEntries.length === 0 ? (
-                            <div className="py-3 text-center text-[11px] text-zinc-400">
-                              この章はすべて除外されています（「除外済みを非表示中」を解除して戻せます）
-                            </div>
-                          ) : (
-                            <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 tabular-nums">
-                              {visibleEntries.map(({ item, sectionTitle }) => {
-                                const draftItem = selectedItemsMap[item.id];
-                                const isSel = !!draftItem;
-                                const isCompleted = !!draftItem?.isCompleted;
-                                const flatIdx = entryIndexByItemId.get(item.id) ?? 0;
-                                const isAnchor = rangeAnchorIndex === flatIdx;
-
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    onClick={() =>
-                                      handleClickUnitItem(
-                                        flatIdx,
-                                        item,
-                                        ch.title,
-                                        sectionTitle
-                                      )
-                                    }
-                                    title={`${ch.title} › ${sectionTitle}${
-                                      isCompleted ? '（完了済）' : ''
-                                    }`}
-                                    className={`min-h-[38px] px-2 py-1.5 rounded-md border text-xs font-semibold font-mono transition-all cursor-pointer flex items-center justify-center gap-1 ${
-                                      isAnchor
-                                        ? 'border-amber-500 ring-2 ring-amber-400/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-                                        : isSel
-                                        ? isCompleted
-                                          ? 'bg-emerald-600 text-white border-emerald-600'
-                                          : ''
-                                        : 'bg-zinc-50 dark:bg-zinc-800/40 text-zinc-400 dark:text-zinc-500 border-zinc-200 dark:border-zinc-800 line-through'
-                                    }`}
-                                    style={
-                                      !isAnchor && isSel && !isCompleted
-                                        ? {
-                                            backgroundColor: accentColor,
-                                            color: accentForeground,
-                                            borderColor: accentColor,
-                                          }
-                                        : undefined
-                                    }
-                                  >
-                                    {isSel && <Check className="w-3 h-3 shrink-0" />}
-                                    <span className="truncate">{item.label}</span>
-                                    {isCompleted && (
-                                      <span className="text-[9px] opacity-90 shrink-0">済</span>
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      )}
+                {otherChapters.length > 0 && showOtherChapters && (
+                  <div className="pt-2 border-t border-dashed border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <span className="font-semibold">テスト範囲外の章（その他の章）</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRangeAnchorIndex(null);
+                          setShowOtherChapters(false);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                      >
+                        <ChevronUp className="w-3.5 h-3.5" />
+                        <span>その他の章を閉じる</span>
+                      </button>
                     </div>
-                  );
-                })}
+                    {otherChapters.map((ch) => renderChapterCard(ch))}
+                  </div>
+                )}
               </div>
             )}
 

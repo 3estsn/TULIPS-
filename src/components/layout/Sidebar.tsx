@@ -40,6 +40,27 @@ export const Sidebar: React.FC = () => {
 
   const isSystem = currentUser?.role === 'system';
   const isTeacher = currentUser?.role === 'teacher';
+  const [systemMenuScope, setSystemMenuScope] = useState<'student' | 'teacher' | 'admin'>('admin');
+
+  useEffect(() => {
+    if (!isSystem) return;
+    if (
+      activeTab === 'home' ||
+      activeTab === 'record' ||
+      activeTab === 'stats' ||
+      activeTab === 'schedule'
+    ) {
+      setSystemMenuScope('student');
+    } else if (
+      activeTab === 'teacher_stats' ||
+      activeTab === 'teacher_tasks' ||
+      activeTab === 'teacher_materials'
+    ) {
+      setSystemMenuScope('teacher');
+    } else if (activeTab === 'system_users' || activeTab === 'system_portal') {
+      setSystemMenuScope('admin');
+    }
+  }, [isSystem, activeTab]);
 
   const studentMenuItems: { id: NavTab; label: string; icon: LucideIcon }[] = [
     { id: 'home', label: 'ホーム', icon: Home },
@@ -56,15 +77,32 @@ export const Sidebar: React.FC = () => {
     { id: 'settings', label: '設定', icon: Settings },
   ];
 
-  const systemMenuItems: { id: NavTab; label: string; icon: LucideIcon }[] = [
+  const systemAdminMenuItems: { id: NavTab; label: string; icon: LucideIcon }[] = [
     { id: 'system_users', label: 'アカウント管理', icon: UserCog },
     { id: 'system_portal', label: 'システム管理', icon: ShieldCheck },
-    { id: 'teacher_stats', label: '教員画面', icon: Users },
-    { id: 'home', label: '生徒画面', icon: Home },
     { id: 'settings', label: '設定', icon: Settings },
   ];
 
-  const menuItems = isSystem ? systemMenuItems : isTeacher ? teacherMenuItems : studentMenuItems;
+  const menuItems = isSystem
+    ? systemMenuScope === 'student'
+      ? studentMenuItems
+      : systemMenuScope === 'teacher'
+      ? teacherMenuItems
+      : systemAdminMenuItems
+    : isTeacher
+    ? teacherMenuItems
+    : studentMenuItems;
+
+  const handleSelectSystemScope = (scope: 'student' | 'teacher' | 'admin') => {
+    setSystemMenuScope(scope);
+    if (scope === 'student') {
+      setActiveTab('home');
+    } else if (scope === 'teacher') {
+      setActiveTab('teacher_stats');
+    } else {
+      setActiveTab('system_users');
+    }
+  };
 
   return (
     <aside
@@ -102,41 +140,70 @@ export const Sidebar: React.FC = () => {
         </button>
       </div>
 
-      {/* システム管理者用：コンパクトモノクロ画面切替スイッチャー */}
-      {!isSidebarCollapsed && isSystem && (
-        <div className="px-3 pt-3">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-md bg-zinc-200/70 dark:bg-zinc-800/80 text-[11px]">
-            <button
-              onClick={() => setActiveTab('home')}
-              className={`px-1.5 py-1 rounded text-center font-semibold transition-colors cursor-pointer truncate ${
-                activeTab === 'home' || activeTab === 'record' || activeTab === 'stats' || activeTab === 'schedule'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              生徒
-            </button>
-            <button
-              onClick={() => setActiveTab('teacher_stats')}
-              className={`px-1.5 py-1 rounded text-center font-semibold transition-colors cursor-pointer truncate ${
-                activeTab === 'teacher_stats' || activeTab === 'teacher_tasks' || activeTab === 'teacher_materials'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              教員
-            </button>
-            <button
-              onClick={() => setActiveTab('system_users')}
-              className={`px-1.5 py-1 rounded text-center font-semibold transition-colors cursor-pointer truncate ${
-                activeTab === 'system_users' || activeTab === 'system_portal'
-                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              管理
-            </button>
-          </div>
+      {/* システム管理者用：常時表示のモノクロ画面切替タブ */}
+      {isSystem && (
+        <div className={isSidebarCollapsed ? 'px-2 pt-3' : 'px-3 pt-3'}>
+          {isSidebarCollapsed ? (
+            <div className="flex flex-col gap-1 p-1 rounded-md bg-zinc-200/70 dark:bg-zinc-800/80 text-[10px]">
+              {(
+                [
+                  { id: 'student', short: '生', label: '生徒メニュー' },
+                  { id: 'teacher', short: '教', label: '教員メニュー' },
+                  { id: 'admin', short: '管', label: '管理メニュー' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  title={tab.label}
+                  onClick={() => handleSelectSystemScope(tab.id)}
+                  className={`py-1 rounded text-center font-semibold transition-colors cursor-pointer ${
+                    systemMenuScope === tab.id
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {tab.short}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-md bg-zinc-200/70 dark:bg-zinc-800/80 text-[11px]">
+              <button
+                type="button"
+                onClick={() => handleSelectSystemScope('student')}
+                className={`px-1.5 py-1 rounded text-center font-semibold transition-colors cursor-pointer truncate ${
+                  systemMenuScope === 'student'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                生徒
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectSystemScope('teacher')}
+                className={`px-1.5 py-1 rounded text-center font-semibold transition-colors cursor-pointer truncate ${
+                  systemMenuScope === 'teacher'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                教員
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectSystemScope('admin')}
+                className={`px-1.5 py-1 rounded text-center font-semibold transition-colors cursor-pointer truncate ${
+                  systemMenuScope === 'admin'
+                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                }`}
+              >
+                管理
+              </button>
+            </div>
+          )}
         </div>
       )}
 
