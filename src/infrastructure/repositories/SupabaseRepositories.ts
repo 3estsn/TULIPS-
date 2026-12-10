@@ -646,11 +646,15 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
     const structureWithCategory = {
       ...(material.structure || { chapters: [] }),
       ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
+      ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
+      ...(material.isbn ? { isbn: material.isbn } : {}),
     };
     const created: Material = {
       ...material,
       id,
       ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
+      ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
+      ...(material.isbn ? { isbn: material.isbn } : {}),
       structure: structureWithCategory,
     };
 
@@ -703,10 +707,12 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
 
   async updateMaterial(id: string, updates: Partial<Omit<Material, 'id'>>): Promise<Material> {
     const mergedStructure =
-      updates.structure || updates.materialCategory
+      updates.structure || updates.materialCategory || updates.imageUrl !== undefined || updates.isbn !== undefined
         ? {
             ...(updates.structure || { chapters: [] }),
             ...(updates.materialCategory ? { materialCategory: updates.materialCategory } : {}),
+            ...(updates.imageUrl ? { imageUrl: updates.imageUrl } : {}),
+            ...(updates.isbn ? { isbn: updates.isbn } : {}),
           }
         : undefined;
 
@@ -731,10 +737,13 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       id,
       mergedStructure ? { ...updates, structure: mergedStructure } : updates
     );
+    const updatedStruct = updated.structure as (Material['structure'] & { imageUrl?: string; isbn?: string }) | undefined;
     return {
       ...updated,
       materialCategory:
         updated.materialCategory || updated.structure?.materialCategory,
+      imageUrl: updated.imageUrl || updatedStruct?.imageUrl,
+      isbn: updated.isbn || updatedStruct?.isbn,
     };
   }
 
@@ -1339,6 +1348,8 @@ function toMaterial(row: any): Material {
     name: row.name,
     isDefault: Boolean(row.is_default),
     materialCategory: row.material_category || row.structure?.materialCategory || undefined,
+    imageUrl: row.image_url || row.structure?.imageUrl || undefined,
+    isbn: row.isbn || row.structure?.isbn || undefined,
     structure: row.structure || undefined,
   };
 }

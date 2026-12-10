@@ -79,6 +79,8 @@ export interface Material {
   name: string;
   isDefault?: boolean;
   materialCategory?: MaterialCategory;
+  imageUrl?: string;
+  isbn?: string;
   structure?: MaterialStructure;
 }
 

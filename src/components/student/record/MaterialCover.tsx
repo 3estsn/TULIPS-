@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { BookOpen, FileText } from 'lucide-react';
 import { Material, Subject, getMaterialCategory } from '../../../domain/models/index.ts';
 
@@ -18,12 +18,33 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
   subject,
   size = 'md',
 }) => {
+  const [imageError, setImageError] = useState<boolean>(false);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [material.imageUrl]);
+
   const color = subject?.color || '#64748b';
   const subjectLabel = subject?.name || 'その他';
   const isTextbook = getMaterialCategory(material) === 'textbook';
   const shortTitle = material.name.replace(/\s+/g, ' ').trim();
+  const hasValidImage = Boolean(material.imageUrl && !imageError);
 
   if (size === 'sm') {
+    if (hasValidImage) {
+      return (
+        <div className="w-11 h-14 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 relative overflow-hidden shrink-0 select-none">
+          <img
+            src={material.imageUrl}
+            alt={material.name}
+            loading="lazy"
+            onError={() => setImageError(true)}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      );
+    }
+
     return (
       <div
         className="w-11 h-14 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 relative overflow-hidden shrink-0 flex flex-col justify-between p-1.5 select-none"
@@ -49,6 +70,20 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
         <span className="pl-1.5 text-[7px] font-semibold text-zinc-500 dark:text-zinc-400 leading-none truncate">
           {shortTitle}
         </span>
+      </div>
+    );
+  }
+
+  if (hasValidImage) {
+    return (
+      <div className="w-20 h-26 sm:w-22 sm:h-28 mx-auto rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 relative overflow-hidden select-none">
+        <img
+          src={material.imageUrl}
+          alt={material.name}
+          loading="lazy"
+          onError={() => setImageError(true)}
+          className="w-full h-full object-cover"
+        />
       </div>
     );
   }

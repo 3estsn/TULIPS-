@@ -329,6 +329,345 @@ app.get('/api/firebase-status', async (_req: Request, res: Response) => {
   }
 });
 
+// --- 国立国会図書館サーチ（NDLサーチ）API プロキシ ---
+interface NdlCoverCacheEntry {
+  buffer: Buffer;
+  contentType: string;
+  cachedAt: number;
+}
+
+const ndlCoverCache = new Map<string, NdlCoverCacheEntry>();
+const NDL_COVER_CACHE_TTL_MS = 1000 * 60 * 60; // 1時間
+
+function cacheNdlCover(isbn13: string, buffer: Buffer, contentType: string) {
+  if (ndlCoverCache.size >= 150) {
+    const oldestKey = ndlCoverCache.keys().next().value;
+    if (oldestKey) ndlCoverCache.delete(oldestKey);
+  }
+  ndlCoverCache.set(isbn13, {
+    buffer,
+    contentType,
+    cachedAt: Date.now(),
+  });
+}
+
+function getCachedNdlCover(isbn13: string): NdlCoverCacheEntry | null {
+  const entry = ndlCoverCache.get(isbn13);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > NDL_COVER_CACHE_TTL_MS) {
+    ndlCoverCache.delete(isbn13);
+    return null;
+  }
+  return entry;
+}
+
+function normalizeIsbnInput(raw: string): { isbn13?: string; error?: string } {
+  const halfWidth = raw
+    .replace(/[０-９Ａ-Ｚａ-ｚ]/g, (s) => String.fromCharCode(s.charCodeAt(0) - 0xfee0))
+    .replace(/[‐‑‒–—―ー−－\s]/g, '')
+    .toUpperCase();
+
+  if (!halfWidth) {
+    return { error: 'ISBNまたはバーコード番号を入力してください。' };
+  }
+
+  if (/^192\d{10}$/.test(halfWidth)) {
+    return {
+      error:
+        '「192」から始まるバーコードは書籍の分類・価格コードです。上段にある「978」または「979」から始まるISBNバーコードを読み取ってください。',
+    };
+  }
+
+  if (/^\d{9}[\dX]$/.test(halfWidth)) {
+    const body = `978${halfWidth.slice(0, 9)}`;
+    let sum = 0;
+    for (let i = 0; i < 12; i++) {
+      const d = Number(body[i]);
+      sum += d * (i % 2 === 0 ? 1 : 3);
+    }
+    const check = (10 - (sum % 10)) % 10;
+    return { isbn13: `${body}${check}` };
+  }
+
+  if (/^97[89]\d{10}$/.test(halfWidth)) {
+    return { isbn13: halfWidth };
+  }
+
+  if (/^\d{13}$/.test(halfWidth)) {
+    return {
+      error: '書籍用のISBNバーコード（978 または 979 から始まる13桁）を読み取ってください。',
+    };
+  }
+
+  return {
+    error: 'ISBNの形式が正しくありません（10桁または978/979から始まる13桁の数字を入力してください）。',
+  };
+}
+
+function decodeXmlEntities(str: string): string {
+  return str
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, dec) => String.fromCharCode(Number(dec)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractXmlTag(block: string, tagPattern: string): string {
+  const regex = new RegExp(`<${tagPattern}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagPattern}>`, 'i');
+  const match = block.match(regex);
+  return match ? decodeXmlEntities(match[1]) : '';
+}
+
+function extractXmlTags(block: string, tagPattern: string): string[] {
+  const regex = new RegExp(`<${tagPattern}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tagPattern}>`, 'gi');
+  const results: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(block)) !== null) {
+    const val = decodeXmlEntities(match[1]);
+    if (val) results.push(val);
+  }
+  return results;
+}
+
+async function fetchImageBufferIfValid(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  try {
+    const res = await fetch(url, {
+      redirect: 'follow',
+      headers: {
+        'User-Agent': 'TULIPS-Study-Tracker/1.0',
+        Accept: 'image/*,*/*;q=0.8',
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.startsWith('image/')) return null;
+    const arr = await res.arrayBuffer();
+    const buffer = Buffer.from(arr);
+    if (buffer.length < 512) return null;
+    return { buffer, contentType: ct.split(';')[0] || 'image/jpeg' };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchOpenBdFallback(isbn13: string): Promise<{
+  title?: string;
+  author?: string;
+  publisher?: string;
+  coverUrl?: string;
+} | null> {
+  try {
+    const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(isbn13)}`, {
+      headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const entry = Array.isArray(data) ? data[0] : null;
+    const summary = entry?.summary;
+    if (!summary) return null;
+    return {
+      title: typeof summary.title === 'string' ? summary.title.trim() : undefined,
+      author: typeof summary.author === 'string' ? summary.author.trim() : undefined,
+      publisher: typeof summary.publisher === 'string' ? summary.publisher.trim() : undefined,
+      coverUrl: typeof summary.cover === 'string' && summary.cover.trim() ? summary.cover.trim() : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function resolveCoverImageForIsbn(
+  isbn13: string,
+  openBdCoverUrl?: string
+): Promise<{ buffer: Buffer; contentType: string } | null> {
+  const cached = getCachedNdlCover(isbn13);
+  if (cached) return cached;
+
+  // 1. 国立国会図書館サーチ 書影API (Primary)
+  const ndlImg = await fetchImageBufferIfValid(`https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`);
+  if (ndlImg) {
+    cacheNdlCover(isbn13, ndlImg.buffer, ndlImg.contentType);
+    return ndlImg;
+  }
+
+  // 2. OpenBD 書影フォールバック
+  let fallbackUrl = openBdCoverUrl;
+  if (!fallbackUrl) {
+    const obd = await fetchOpenBdFallback(isbn13);
+    fallbackUrl = obd?.coverUrl;
+  }
+  if (fallbackUrl) {
+    const fallbackImg = await fetchImageBufferIfValid(fallbackUrl);
+    if (fallbackImg) {
+      cacheNdlCover(isbn13, fallbackImg.buffer, fallbackImg.contentType);
+      return fallbackImg;
+    }
+  }
+
+  // 3. 版元ドットコム 書影フォールバック（日本の参考書・教科書向け）
+  const hanmotoImg = await fetchImageBufferIfValid(`https://www.hanmoto.com/bd/img/${isbn13}.jpg`);
+  if (hanmotoImg) {
+    cacheNdlCover(isbn13, hanmotoImg.buffer, hanmotoImg.contentType);
+    return hanmotoImg;
+  }
+
+  return null;
+}
+
+app.get('/api/ndl/lookup', async (req: Request, res: Response) => {
+  const rawIsbn = String(req.query.isbn || '');
+  const normalized = normalizeIsbnInput(rawIsbn);
+  if (!normalized.isbn13) {
+    res.status(400).json({ error: normalized.error || 'ISBNが不正です。' });
+    return;
+  }
+
+  const isbn13 = normalized.isbn13;
+  let title = '';
+  let author = '';
+  let publisher = '';
+  let publishedDate = '';
+  let source: 'ndl' | 'openbd' | 'none' = 'none';
+
+  // 1. 国立国会図書館サーチ OpenSearch API
+  try {
+    const ndlRes = await fetch(
+      `https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${encodeURIComponent(isbn13)}`,
+      {
+        headers: {
+          'User-Agent': 'TULIPS-Study-Tracker/1.0',
+          Accept: 'application/xml, application/rss+xml, text/xml;q=0.9',
+        },
+        signal: AbortSignal.timeout(7000),
+      }
+    );
+
+    if (ndlRes.ok) {
+      const xml = await ndlRes.text();
+      const itemMatches = xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
+      const firstItem = itemMatches[0];
+      if (firstItem) {
+        const dcTitle = extractXmlTag(firstItem, 'dc:title');
+        const rssTitle = extractXmlTag(firstItem, 'title');
+        const volume = extractXmlTag(firstItem, 'dcndl:volume');
+        const baseTitle = dcTitle || rssTitle;
+        title =
+          volume && baseTitle && !baseTitle.includes(volume)
+            ? `${baseTitle} ${volume}`
+            : baseTitle;
+
+        const creators = extractXmlTags(firstItem, 'dc:creator');
+        const authors = extractXmlTags(firstItem, 'author');
+        author = (creators[0] || authors[0] || '').replace(/,\s*$/, '').trim();
+
+        const publishers = extractXmlTags(firstItem, 'dc:publisher');
+        publisher = publishers[0] || '';
+        publishedDate = extractXmlTag(firstItem, 'dc:date') || extractXmlTag(firstItem, 'pubDate');
+        if (title) {
+          source = 'ndl';
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[NDL Lookup] OpenSearch error:', err);
+  }
+
+  // 1b. NDL OpenSearch 未取得時は SRU API (dcndl) をフォールバック試行
+  if (!title) {
+    try {
+      const sruRes = await fetch(
+        `https://ndlsearch.ndl.go.jp/api/sru?operation=searchRetrieve&query=${encodeURIComponent(`isbn="${isbn13}"`)}&recordSchema=dcndl`,
+        {
+          headers: {
+            'User-Agent': 'TULIPS-Study-Tracker/1.0',
+            Accept: 'application/xml, text/xml;q=0.9',
+          },
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (sruRes.ok) {
+        const sruXml = await sruRes.text();
+        const recordMatches = sruXml.match(/<recordData\b[^>]*>[\s\S]*?<\/recordData>/gi) || [];
+        const firstRecord = recordMatches[0];
+        if (firstRecord) {
+          const dcTitle =
+            extractXmlTag(firstRecord, 'dcterms:title') || extractXmlTag(firstRecord, 'dc:title');
+          const volume = extractXmlTag(firstRecord, 'dcndl:volume');
+          title = volume && dcTitle && !dcTitle.includes(volume) ? `${dcTitle} ${volume}` : dcTitle;
+          author = extractXmlTag(firstRecord, 'dc:creator').replace(/,\s*$/, '').trim();
+          publisher = extractXmlTag(firstRecord, 'dc:publisher');
+          if (title) {
+            source = 'ndl';
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 2. OpenBD 補完（NDLで書誌がヒットしなかった場合や書影フォールバック用）
+  let openBdData: Awaited<ReturnType<typeof fetchOpenBdFallback>> = null;
+  if (!title || !getCachedNdlCover(isbn13)) {
+    openBdData = await fetchOpenBdFallback(isbn13);
+    if (!title && openBdData?.title) {
+      title = openBdData.title;
+      author = author || openBdData.author || '';
+      publisher = publisher || openBdData.publisher || '';
+      source = 'openbd';
+    }
+  }
+
+  // 3. 書影取得（NDL Thumbnail API → OpenBDカバー → 版元ドットコム）
+  const cover = await resolveCoverImageForIsbn(isbn13, openBdData?.coverUrl);
+  const imageUrl = cover ? `/api/ndl/thumbnail/${isbn13}` : null;
+
+  if (!title && !imageUrl) {
+    res.status(404).json({
+      found: false,
+      isbn: isbn13,
+      error:
+        '国立国会図書館サーチで該当する書籍情報が見つかりませんでした。「手動で追加」から登録することもできます。',
+    });
+    return;
+  }
+
+  res.json({
+    found: true,
+    isbn: isbn13,
+    title: title || `ISBN ${isbn13}`,
+    author,
+    publisher,
+    publishedDate,
+    imageUrl,
+    source,
+  });
+});
+
+app.get('/api/ndl/thumbnail/:isbn', async (req: Request, res: Response) => {
+  const isbn13 = String(req.params.isbn || '').replace(/[^0-9]/g, '');
+  if (!/^\d{13}$/.test(isbn13)) {
+    res.status(400).send('Invalid ISBN');
+    return;
+  }
+
+  const cover = await resolveCoverImageForIsbn(isbn13);
+  if (!cover) {
+    res.status(404).send('Cover not found');
+    return;
+  }
+
+  res.setHeader('Content-Type', cover.contentType);
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.send(cover.buffer);
+});
+
 // --- 教科 (Subjects) ---
 app.get('/api/subjects', (_req: Request, res: Response) => {
   res.json(db.subjects);

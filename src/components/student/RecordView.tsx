@@ -288,12 +288,25 @@ export const RecordView: React.FC = () => {
     name: string;
     subjectId: string;
     categoryIds: string[];
+    imageUrl?: string;
+    isbn?: string;
   }) => {
+    const resolvedCategory =
+      input.name.includes('教科書') &&
+      !input.name.includes('問題集') &&
+      !input.name.includes('ワーク') &&
+      !input.name.includes('演習') &&
+      !input.name.includes('プリント')
+        ? 'textbook'
+        : 'workbook';
+
     const created = await addMaterial({
       name: input.name,
       subjectId: input.subjectId,
       isDefault: false,
-      materialCategory: 'workbook',
+      materialCategory: resolvedCategory,
+      ...(input.imageUrl ? { imageUrl: input.imageUrl } : {}),
+      ...(input.isbn ? { isbn: input.isbn } : {}),
     });
     if (input.categoryIds.length > 0) {
       await setMaterialCategoriesForMaterial(created.id, input.categoryIds);
