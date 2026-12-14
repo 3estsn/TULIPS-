@@ -719,6 +719,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
   const [scanHint, setScanHint] = useState<string>('');
 
   const [isCameraActive, setIsCameraActive] = useState<boolean>(false);
+  const [liveCameraUnavailable, setLiveCameraUnavailable] = useState<boolean>(false);
   const [cameraError, setCameraError] = useState<string>('');
 
   // 教科カテゴリはバーコード取得後・手動入力いずれの場合も手動で選択する
@@ -730,6 +731,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
   const manualNameInputRef = useRef<HTMLInputElement | null>(null);
   const scannedNameInputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraCaptureInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const controlsRef = useRef<IScannerControls | null>(null);
   const scanSessionRef = useRef<number>(0);
@@ -801,17 +803,19 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
     setScanHint('');
     setErrorMsg('');
 
-    if (
-      typeof navigator === 'undefined' ||
-      !navigator.mediaDevices ||
-      typeof navigator.mediaDevices.getUserMedia !== 'function'
-    ) {
+    const hasMediaDevices =
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+
+    if (!hasMediaDevices) {
+      setLiveCameraUnavailable(true);
       setCameraError(
-        'この環境ではカメラを起動できません。下のISBN入力欄または画像からの読み取りをご利用ください。'
+        'ライブプレビュー非対応の環境です。「カメラを起動」からバーコードを撮影して読み取れます。'
       );
       return;
     }
 
+    setLiveCameraUnavailable(false);
     setIsCameraActive(true);
     try {
       const hints = new Map<DecodeHintType, any>();
@@ -876,22 +880,85 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
     } catch (err: any) {
       if (scanSessionRef.current !== sessionId) return;
       setIsCameraActive(false);
+      setLiveCameraUnavailable(true);
       const errName = err?.name || '';
       if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
         setCameraError(
-          'カメラの許可が得られませんでした。ブラウザのカメラ許可を確認するか、下のISBN入力・画像読み取りをご利用ください。'
+          'ライブカメラの許可が得られませんでした。「カメラを起動」から撮影して読み取るか、下のISBN検索をご利用ください。'
         );
       } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
         setCameraError(
-          '利用可能なカメラが見つかりませんでした。下のISBN入力または画像からの読み取りをご利用ください。'
+          'ライブカメラが見つかりませんでした。「カメラを起動」から撮影、または下のISBN検索をご利用ください。'
         );
       } else {
         setCameraError(
-          'カメラを起動できませんでした。下のISBN入力または画像からの読み取りをご利用ください。'
+          'ライブプレビューを開始できませんでした。「カメラを起動」から撮影して読み取れます。'
         );
       }
     }
   }, [lookupBookByIsbn, stopCamera]);
+
+  const handleLaunchCamera = () => {
+    const hasMediaDevices =
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function');
+
+    // iOS/iPadOSやiframe等でライブカメラが使えない環境では同期的にOSカメラ撮影を起動する
+    if (!hasMediaDevices || liveCameraUnavailable) {
+      cameraCaptureInputRef.current?.click();
+      return;
+    }
+    void startCamera();
+  };
+
+  const decodeBarcodeWithFallbacks = async (objectUrl: string): Promise<string> => {
+    const hints = new Map<DecodeHintType, any>();
+    hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8]);
+    hints.set(DecodeHintType.TRY_HARDER, true);
+    const reader = new BrowserMultiFormatReader(hints);
+
+    try {
+      const direct = await reader.decodeFromImageUrl(objectUrl);
+      return direct.getText().replace(/\D/g, '');
+    } catch {
+      // 高解像度スマホ写真向け: リサイズ・回転してリトライ
+    }
+
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Image load failed'));
+      el.src = objectUrl;
+    });
+
+    const maxSide = 1400;
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const targetW = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const targetH = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+
+    for (const deg of [0, 90, 270, 180]) {
+      const rotated = deg === 90 || deg === 270;
+      canvas.width = rotated ? targetH : targetW;
+      canvas.height = rotated ? targetW : targetH;
+      ctx.save();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((deg * Math.PI) / 180);
+      ctx.drawImage(img, -targetW / 2, -targetH / 2, targetW, targetH);
+      ctx.restore();
+      try {
+        const res = reader.decodeFromCanvas(canvas);
+        const digits = res.getText().replace(/\D/g, '');
+        if (digits) return digits;
+      } catch {}
+    }
+
+    throw new Error('Barcode not found');
+  };
 
   const handleImageFileScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -903,12 +970,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
     setIsLookingUp(true);
     const objectUrl = URL.createObjectURL(file);
     try {
-      const hints = new Map<DecodeHintType, any>();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.EAN_13, BarcodeFormat.EAN_8]);
-      hints.set(DecodeHintType.TRY_HARDER, true);
-      const reader = new BrowserMultiFormatReader(hints);
-      const result = await reader.decodeFromImageUrl(objectUrl);
-      const code = result.getText().replace(/\D/g, '');
+      const code = await decodeBarcodeWithFallbacks(objectUrl);
       if (/^192\d{10}$/.test(code)) {
         setIsLookingUp(false);
         setScanHint(
@@ -920,7 +982,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
       await lookupBookByIsbn(code);
     } catch {
       setIsLookingUp(false);
-      setErrorMsg('画像からバーコードを読み取れませんでした。ピントを合わせて再度お試しください。');
+      setErrorMsg('画像からバーコードを読み取れませんでした。バーコードにピントを合わせて再度お試しください。');
     } finally {
       URL.revokeObjectURL(objectUrl);
     }
@@ -936,6 +998,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
       setLookupResult(null);
       setIsLookingUp(false);
       setScanHint('');
+      setLiveCameraUnavailable(false);
       setCameraError('');
       setSubjectId('');
       setSelectedCategoryIds(defaultCategoryIds);
@@ -948,7 +1011,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
     };
   }, [isOpen, defaultCategoryIds, stopCamera]);
 
-  // 「バーコードを読み取る」モードかつ未取得時は自動でカメラを起動
+  // 「バーコードを読み取る」モードかつ未取得時は自動でライブカメラを試行
   useEffect(() => {
     if (!isOpen) return;
     if (entryMode === 'barcode' && !lookupResult) {
@@ -1108,6 +1171,23 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
             <div className="space-y-4">
               {!lookupResult ? (
                 <>
+                  {/* カメラ撮影用・画像選択用の非表示inputを明確に分離 */}
+                  <input
+                    ref={cameraCaptureInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleImageFileScan}
+                    className="hidden"
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImageFileScan}
+                    className="hidden"
+                  />
+
                   {/* カメラバーコードリーダー */}
                   <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-950 overflow-hidden">
                     <div className="relative aspect-[16/10] w-full flex items-center justify-center">
@@ -1132,17 +1212,22 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
                           </span>
                         </div>
                       ) : (
-                        <div className="p-5 text-center space-y-2.5 max-w-xs">
+                        <div className="p-5 text-center space-y-3 max-w-xs">
                           <div className="w-10 h-10 mx-auto rounded-md border border-zinc-700 bg-zinc-900 flex items-center justify-center text-zinc-400">
-                            <VideoOff className="w-5 h-5" />
+                            {liveCameraUnavailable ? (
+                              <Camera className="w-5 h-5" />
+                            ) : (
+                              <VideoOff className="w-5 h-5" />
+                            )}
                           </div>
                           <p className="text-xs text-zinc-300 leading-relaxed">
-                            {cameraError || 'カメラを待機しています。バーコード読み取りを開始できます。'}
+                            {cameraError || 'カメラを起動してバーコードを読み取れます。'}
                           </p>
                           <button
                             type="button"
-                            onClick={() => void startCamera()}
-                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-md text-xs font-bold cursor-pointer whitespace-nowrap"
+                            disabled={isLookingUp}
+                            onClick={handleLaunchCamera}
+                            className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                             style={{ backgroundColor: accentColor, color: accentForeground }}
                           >
                             <Camera className="w-3.5 h-3.5" />
@@ -1154,41 +1239,39 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
                       {isLookingUp && (
                         <div className="absolute inset-0 bg-black/70 flex flex-col items-center justify-center gap-2 text-white">
                           <Loader2 className="w-6 h-6 animate-spin" />
-                          <span className="text-xs font-semibold">国立国会図書館サーチで照会中...</span>
+                          <span className="text-xs font-semibold">読み取り・国立国会図書館サーチ照会中...</span>
                         </div>
                       )}
                     </div>
 
-                    {/* カメラ補助アクションバー */}
+                    {/* カメラ補助アクションバー（重複ボタンを排し、ライブ停止と画像選択を分離） */}
                     <div className="px-3 py-2 bg-zinc-900 border-t border-zinc-800 flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => (isCameraActive ? stopCamera() : void startCamera())}
-                        className="min-h-[34px] px-2.5 rounded text-[11px] font-semibold text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      >
-                        <Camera className="w-3.5 h-3.5" />
-                        <span>{isCameraActive ? 'カメラを停止' : 'カメラを再開'}</span>
-                      </button>
-
-                      <div>
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          onChange={handleImageFileScan}
-                          className="hidden"
-                        />
+                      {isCameraActive ? (
                         <button
                           type="button"
-                          disabled={isLookingUp}
-                          onClick={() => fileInputRef.current?.click()}
-                          className="min-h-[34px] px-2.5 rounded text-[11px] font-semibold text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          onClick={stopCamera}
+                          className="min-h-[34px] px-2.5 rounded text-[11px] font-semibold text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                         >
-                          <ImageUp className="w-3.5 h-3.5" />
-                          <span>画像から読み取る</span>
+                          <VideoOff className="w-3.5 h-3.5" />
+                          <span>カメラを停止</span>
                         </button>
-                      </div>
+                      ) : (
+                        <span className="text-[11px] text-zinc-400 truncate">
+                          {liveCameraUnavailable
+                            ? '写真撮影または画像選択に対応'
+                            : 'カメラ停止中'}
+                        </span>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={isLookingUp}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="min-h-[34px] px-2.5 rounded text-[11px] font-semibold text-zinc-200 hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                      >
+                        <ImageUp className="w-3.5 h-3.5" />
+                        <span>画像から読み取る</span>
+                      </button>
                     </div>
                   </div>
 

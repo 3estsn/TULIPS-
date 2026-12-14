@@ -199,6 +199,15 @@ function loadDatabase(): ConoHaDatabase {
       );
       // サンプル初期学習記録 (rec-init-1) も削除
       loaded.records = (loaded.records || []).filter((r) => r.id !== 'rec-init-1');
+      // 既存のシード教材で targetGrades 未設定のものへ初期対象学年を補完
+      const seedMaterialMap = new Map(INITIAL_MATERIALS.map((m) => [m.id, m]));
+      loaded.materials = (loaded.materials || []).map((m) => {
+        const seed = seedMaterialMap.get(m.id);
+        if (seed && m.targetGrades === undefined && seed.targetGrades) {
+          return { ...m, targetGrades: seed.targetGrades };
+        }
+        return m;
+      });
       return loaded;
     }
   } catch (err) {

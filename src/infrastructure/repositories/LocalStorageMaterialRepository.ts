@@ -22,7 +22,14 @@ export class LocalStorageMaterialRepository implements IMaterialRepository {
       try {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
-          this.materials = parsed;
+          const seedMap = new Map(INITIAL_MATERIALS.map((m) => [m.id, m]));
+          this.materials = parsed.map((m: Material) => {
+            const seed = seedMap.get(m.id);
+            if (seed && m.targetGrades === undefined && seed.targetGrades) {
+              return { ...m, targetGrades: seed.targetGrades };
+            }
+            return m;
+          });
           return;
         }
       } catch (e) {

@@ -18,6 +18,7 @@ interface AccountCreateModalProps {
 export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({ isOpen, onClose, onCreated }) => {
   const { switchUserRole, refreshData, accentColor, accentForeground } = useApp();
   const [selectedRole, setSelectedRole] = useState<UserRole>('student');
+  const [selectedGrade, setSelectedGrade] = useState<number>(2);
   const [accountName, setAccountName] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
 
@@ -39,7 +40,12 @@ export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({ isOpen, 
         name: nameToUse,
         email: '',
         role: selectedRole,
-        grade: selectedRole === 'student' ? 2 : undefined,
+        grade:
+          selectedRole === 'student'
+            ? selectedGrade || 2
+            : selectedRole === 'teacher' && selectedGrade >= 1 && selectedGrade <= 3
+            ? selectedGrade
+            : undefined,
         classRoom: selectedRole === 'student' ? '1組' : selectedRole === 'teacher' ? '数学科' : 'システム保守',
         studentNumber: selectedRole === 'student' ? 1 : undefined,
         weeklyGoalMinutes: 900,
@@ -130,6 +136,24 @@ export const AccountCreateModal: React.FC<AccountCreateModalProps> = ({ isOpen, 
               })}
             </div>
           </div>
+
+          {(selectedRole === 'student' || selectedRole === 'teacher') && (
+            <div>
+              <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                {selectedRole === 'teacher' ? '担当学年' : '学年'}
+              </label>
+              <select
+                value={selectedGrade}
+                onChange={(e) => setSelectedGrade(Number(e.target.value))}
+                className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+              >
+                {selectedRole === 'teacher' && <option value={0}>指定なし（全学年共通）</option>}
+                <option value={1}>1学年</option>
+                <option value={2}>2学年</option>
+                <option value={3}>3学年</option>
+              </select>
+            </div>
+          )}
 
           <button
             type="submit"

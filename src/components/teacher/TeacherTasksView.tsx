@@ -60,7 +60,9 @@ export const TeacherTasksView: React.FC = () => {
 
   const [title, setTitle] = useState<string>('2学期期末考査');
   const [subjectId, setSubjectId] = useState<string>('math');
-  const [targetGrade, setTargetGrade] = useState<number>(2);
+  const [targetGrade, setTargetGrade] = useState<number>(() =>
+    currentUser?.role === 'teacher' && currentUser?.grade ? currentUser.grade : 2
+  );
   const [targetClass, setTargetClass] = useState<string>('全クラス');
   const [scope, setScope] = useState<string>('');
   const [deadline, setDeadline] = useState<string>(() => {
@@ -116,10 +118,24 @@ export const TeacherTasksView: React.FC = () => {
       .catch(() => {});
   }, [tasks]);
 
-  // 教科に応じた教材（演習教材 / 教科書 に分離）
+  // 教科・対象学年に応じた教材（演習教材 / 教科書 に分離、生徒個人教材は除外）
+  const masterMaterials = useMemo(
+    () => materials.filter((m) => m.createdByRole !== 'student'),
+    [materials]
+  );
   const subjectMaterials = useMemo(
-    () => materials.filter((m) => m.subjectId === subjectId),
-    [materials, subjectId]
+    () =>
+      masterMaterials.filter((m) => {
+        if (m.subjectId !== subjectId) return false;
+        if (selectedMaterialIds.includes(m.id) || targetScopes.some((ts) => ts.materialId === m.id)) {
+          return true;
+        }
+        if (Array.isArray(m.targetGrades) && m.targetGrades.length > 0) {
+          return m.targetGrades.includes(targetGrade);
+        }
+        return true;
+      }),
+    [masterMaterials, subjectId, targetGrade, selectedMaterialIds, targetScopes]
   );
   const subjectPracticeMaterials = useMemo(
     () => subjectMaterials.filter((m) => isPracticeMaterial(m)),
@@ -227,7 +243,7 @@ export const TeacherTasksView: React.FC = () => {
     setEditingTaskId(null);
     setTitle('2学期期末考査');
     setSubjectId('math');
-    setTargetGrade(2);
+    setTargetGrade(currentUser?.role === 'teacher' && currentUser?.grade ? currentUser.grade : 2);
     setTargetClass('全クラス');
     setScope('');
     const d = new Date();
@@ -678,7 +694,7 @@ export const TeacherTasksView: React.FC = () => {
         >
           <Layers className="w-4 h-4" />
           <span>教材構造・種別マスター管理</span>
-          <span className="text-[11px] text-zinc-500 font-mono tabular-nums">({materials.length})</span>
+          <span className="text-[11px] text-zinc-500 font-mono tabular-nums">({masterMaterials.length})</span>
         </button>
       </div>
 

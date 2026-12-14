@@ -15,6 +15,7 @@ import {
   UserMaterialCategory,
   UserRole,
   calculateTaskPace,
+  canUserDeleteMaterial,
 } from '../domain/models/index.ts';
 import { services } from '../infrastructure/ServiceContainer.ts';
 import { subscribeToSupabaseRealtime, syncSupabaseConfigFromServer } from '../infrastructure/supabase.ts';
@@ -609,6 +610,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const deleteMaterial = async (id: string): Promise<boolean> => {
+    const target = materials.find((m) => m.id === id);
+    if (target && !canUserDeleteMaterial(target, currentUser)) {
+      return false;
+    }
     const ok = await services.materialRepository.deleteMaterial(id);
     if (ok) {
       refreshSeqRef.current += 1;

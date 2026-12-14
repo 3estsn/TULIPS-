@@ -83,7 +83,12 @@ export const UserManagementView: React.FC = () => {
         name: editingUser.name.trim(),
         role: editingUser.role,
         email: editingUser.email.trim(),
-        grade: editingUser.role === 'student' ? Number(editingUser.grade) : undefined,
+        grade:
+          editingUser.role === 'student' || editingUser.role === 'teacher'
+            ? editingUser.grade
+              ? Number(editingUser.grade)
+              : undefined
+            : undefined,
         classRoom: editingUser.classRoom?.trim(),
         studentNumber: editingUser.role === 'student' ? Number(editingUser.studentNumber) : undefined,
       });
@@ -127,8 +132,13 @@ export const UserManagementView: React.FC = () => {
         name: newUserData.name.trim(),
         email: newUserData.email?.trim() || '',
         role: newUserData.role || 'student',
-        grade: newUserData.role === 'student' ? Number(newUserData.grade) : undefined,
-        classRoom: newUserData.classRoom?.trim() || '1組',
+        grade:
+          newUserData.role === 'student' || newUserData.role === 'teacher'
+            ? newUserData.grade
+              ? Number(newUserData.grade)
+              : undefined
+            : undefined,
+        classRoom: newUserData.classRoom?.trim() || (newUserData.role === 'teacher' ? '担当教諭' : '1組'),
         studentNumber: newUserData.role === 'student' ? Number(newUserData.studentNumber) : undefined,
         weeklyGoalMinutes: 900,
         focusSubjectId: 'math',
@@ -334,8 +344,13 @@ export const UserManagementView: React.FC = () => {
                           <span>
                             {u.grade ? `${u.grade}年` : ''} {u.classRoom || '1組'} {u.studentNumber ? `${u.studentNumber}番` : ''}
                           </span>
+                        ) : u.role === 'teacher' ? (
+                          <span className="font-sans">
+                            {u.grade ? `${u.grade}学年担任 · ` : ''}
+                            {u.classRoom || '担当教諭'}
+                          </span>
                         ) : (
-                          <span className="font-sans">{u.classRoom || (u.role === 'teacher' ? '担当教諭' : 'システム管理')}</span>
+                          <span className="font-sans">{u.classRoom || 'システム管理'}</span>
                         )}
                       </td>
                       <td className="py-3 px-4 font-mono text-zinc-600 dark:text-zinc-400 max-w-xs">
@@ -522,6 +537,41 @@ export const UserManagementView: React.FC = () => {
                     />
                   </div>
                 </div>
+              ) : editingUser.role === 'teacher' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      担当学年（標準教材の初期設定に連動）
+                    </label>
+                    <select
+                      value={editingUser.grade || ''}
+                      onChange={(e) =>
+                        setEditingUser({
+                          ...editingUser,
+                          grade: e.target.value ? Number(e.target.value) : undefined,
+                        })
+                      }
+                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
+                    >
+                      <option value="">指定なし（全学年共通）</option>
+                      <option value={1}>1学年</option>
+                      <option value={2}>2学年</option>
+                      <option value={3}>3学年</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      担当・分掌
+                    </label>
+                    <input
+                      type="text"
+                      value={editingUser.classRoom || ''}
+                      onChange={(e) => setEditingUser({ ...editingUser, classRoom: e.target.value })}
+                      placeholder="例: 数学科・1学年担任"
+                      className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                    />
+                  </div>
+                </div>
               ) : (
                 <div>
                   <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
@@ -531,7 +581,7 @@ export const UserManagementView: React.FC = () => {
                     type="text"
                     value={editingUser.classRoom || ''}
                     onChange={(e) => setEditingUser({ ...editingUser, classRoom: e.target.value })}
-                    placeholder="例: 数学科・学年主任"
+                    placeholder="例: システム保守・運用管理"
                     className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
                   />
                 </div>
@@ -676,6 +726,41 @@ export const UserManagementView: React.FC = () => {
                     />
                   </div>
                 </div>
+              ) : newUserData.role === 'teacher' ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      担当学年（標準教材の初期設定に連動）
+                    </label>
+                    <select
+                      value={newUserData.grade || ''}
+                      onChange={(e) =>
+                        setNewUserData({
+                          ...newUserData,
+                          grade: e.target.value ? Number(e.target.value) : undefined,
+                        })
+                      }
+                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
+                    >
+                      <option value="">指定なし（全学年共通）</option>
+                      <option value={1}>1学年</option>
+                      <option value={2}>2学年</option>
+                      <option value={3}>3学年</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      担当・分掌
+                    </label>
+                    <input
+                      type="text"
+                      value={newUserData.classRoom || ''}
+                      onChange={(e) => setNewUserData({ ...newUserData, classRoom: e.target.value })}
+                      placeholder="例: 数学科・1学年担任"
+                      className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                    />
+                  </div>
+                </div>
               ) : (
                 <div>
                   <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
@@ -685,7 +770,7 @@ export const UserManagementView: React.FC = () => {
                     type="text"
                     value={newUserData.classRoom || ''}
                     onChange={(e) => setNewUserData({ ...newUserData, classRoom: e.target.value })}
-                    placeholder="例: 数学科・学年主任"
+                    placeholder="例: システム保守・運用管理"
                     className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
                   />
                 </div>

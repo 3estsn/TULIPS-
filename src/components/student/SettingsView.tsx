@@ -33,7 +33,9 @@ export const SettingsView: React.FC = () => {
   } = useApp();
 
   const [name, setName] = useState<string>(currentUser?.name || '');
-  const [grade, setGrade] = useState<number>(currentUser?.grade || 2);
+  const [grade, setGrade] = useState<number>(
+    currentUser?.role === 'teacher' ? currentUser?.grade || 0 : currentUser?.grade || 2
+  );
   const [classRoom, setClassRoom] = useState<string>(currentUser?.classRoom || '1組');
   const [studentNumber, setStudentNumber] = useState<number>(currentUser?.studentNumber || 1);
   const [weeklyGoalHours, setWeeklyGoalHours] = useState<number>(() =>
@@ -47,7 +49,7 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     if (!currentUser) return;
     setName(currentUser.name || '');
-    setGrade(currentUser.grade || 2);
+    setGrade(currentUser.role === 'teacher' ? currentUser.grade || 0 : currentUser.grade || 2);
     setClassRoom(
       currentUser.classRoom ||
         (currentUser.role === 'teacher'
@@ -80,7 +82,13 @@ export const SettingsView: React.FC = () => {
     e.preventDefault();
     await updateUserProfile({
       name: name.trim(),
-      grade: isStaff ? undefined : Number(grade),
+      grade: isSystem
+        ? undefined
+        : isTeacher
+        ? Number(grade) >= 1 && Number(grade) <= 3
+          ? Number(grade)
+          : undefined
+        : Number(grade),
       classRoom: classRoom.trim(),
       studentNumber: isStaff ? undefined : Number(studentNumber),
       weeklyGoalMinutes: isStaff ? undefined : Math.max(1, weeklyGoalHours) * 60,
@@ -501,16 +509,37 @@ export const SettingsView: React.FC = () => {
             </>
           )}
 
+          {isTeacher && (
+            <div>
+              <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
+                担当学年
+              </label>
+              <select
+                value={grade}
+                onChange={(e) => setGrade(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm"
+              >
+                <option value={0}>指定なし（全学年共通）</option>
+                <option value={1}>1学年</option>
+                <option value={2}>2学年</option>
+                <option value={3}>3学年</option>
+              </select>
+              <span className="text-[11px] text-zinc-400 mt-0.5 block">
+                新規教材登録時の初期対象学年に反映されます
+              </span>
+            </div>
+          )}
+
           {isStaff && (
             <div>
               <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
-                担当学年・分掌・教科
+                担当・分掌・教科
               </label>
               <input
                 type="text"
                 value={classRoom}
                 onChange={(e) => setClassRoom(e.target.value)}
-                placeholder={isSystem ? '例: システム保守・運用管理' : '例: 2学年団・数学科'}
+                placeholder={isSystem ? '例: システム保守・運用管理' : '例: 1学年担任・数学科'}
                 className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
               />
             </div>

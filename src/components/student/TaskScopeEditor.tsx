@@ -28,6 +28,7 @@ import {
   StudentTask,
   StudentTaskItem,
   calculateTaskPace,
+  canUserViewMaterialInRecord,
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
 import { splitItemLabelForResponsive } from '../../utils/materialStructureUtils.ts';
@@ -82,10 +83,13 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     return undefined;
   }, [intent.regularTask, editingTask, tasks]);
 
-  // 演習教材のみ抽出（教科書はタスク登録対象外）
+  // 演習教材のみ抽出（教科書・他学年標準教材・他生徒の個人教材は除外）
   const practiceMaterials = useMemo(
-    () => materials.filter((m) => isPracticeMaterial(m)),
-    [materials]
+    () =>
+      materials.filter(
+        (m) => isPracticeMaterial(m) && canUserViewMaterialInRecord(m, currentUser)
+      ),
+    [materials, currentUser]
   );
 
   // 定期テスト課題から推奨される演習教材リスト

@@ -622,7 +622,11 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
               subject_id: m.subjectId,
               name: m.name,
               is_default: m.isDefault ?? false,
-              structure: m.structure || {},
+              structure: {
+                ...(m.structure || { chapters: [] }),
+                ...(m.materialCategory ? { materialCategory: m.materialCategory } : {}),
+                ...(Array.isArray(m.targetGrades) ? { targetGrades: m.targetGrades } : {}),
+              },
             });
           } catch {}
         }
@@ -648,6 +652,9 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
       ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
       ...(material.isbn ? { isbn: material.isbn } : {}),
+      ...(Array.isArray(material.targetGrades) ? { targetGrades: material.targetGrades } : {}),
+      ...(material.createdByUserId ? { createdByUserId: material.createdByUserId } : {}),
+      ...(material.createdByRole ? { createdByRole: material.createdByRole } : {}),
     };
     const created: Material = {
       ...material,
@@ -655,6 +662,9 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
       ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
       ...(material.isbn ? { isbn: material.isbn } : {}),
+      ...(Array.isArray(material.targetGrades) ? { targetGrades: material.targetGrades } : {}),
+      ...(material.createdByUserId ? { createdByUserId: material.createdByUserId } : {}),
+      ...(material.createdByRole ? { createdByRole: material.createdByRole } : {}),
       structure: structureWithCategory,
     };
 
@@ -706,15 +716,26 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
   }
 
   async updateMaterial(id: string, updates: Partial<Omit<Material, 'id'>>): Promise<Material> {
-    const mergedStructure =
-      updates.structure || updates.materialCategory || updates.imageUrl !== undefined || updates.isbn !== undefined
-        ? {
-            ...(updates.structure || { chapters: [] }),
-            ...(updates.materialCategory ? { materialCategory: updates.materialCategory } : {}),
-            ...(updates.imageUrl ? { imageUrl: updates.imageUrl } : {}),
-            ...(updates.isbn ? { isbn: updates.isbn } : {}),
-          }
-        : undefined;
+    const hasMetaOrStructure =
+      updates.structure !== undefined ||
+      updates.materialCategory !== undefined ||
+      updates.imageUrl !== undefined ||
+      updates.isbn !== undefined ||
+      updates.targetGrades !== undefined ||
+      updates.createdByUserId !== undefined ||
+      updates.createdByRole !== undefined;
+
+    const mergedStructure = hasMetaOrStructure
+      ? {
+          ...(updates.structure || { chapters: [] }),
+          ...(updates.materialCategory ? { materialCategory: updates.materialCategory } : {}),
+          ...(updates.imageUrl ? { imageUrl: updates.imageUrl } : {}),
+          ...(updates.isbn ? { isbn: updates.isbn } : {}),
+          ...(Array.isArray(updates.targetGrades) ? { targetGrades: updates.targetGrades } : {}),
+          ...(updates.createdByUserId ? { createdByUserId: updates.createdByUserId } : {}),
+          ...(updates.createdByRole ? { createdByRole: updates.createdByRole } : {}),
+        }
+      : undefined;
 
     const client = getSupabaseClient();
     if (client) {
@@ -737,13 +758,24 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       id,
       mergedStructure ? { ...updates, structure: mergedStructure } : updates
     );
-    const updatedStruct = updated.structure as (Material['structure'] & { imageUrl?: string; isbn?: string }) | undefined;
+    const updatedStruct = updated.structure as
+      | (Material['structure'] & {
+          imageUrl?: string;
+          isbn?: string;
+          targetGrades?: number[];
+          createdByUserId?: string;
+          createdByRole?: UserRole;
+        })
+      | undefined;
     return {
       ...updated,
       materialCategory:
         updated.materialCategory || updated.structure?.materialCategory,
       imageUrl: updated.imageUrl || updatedStruct?.imageUrl,
       isbn: updated.isbn || updatedStruct?.isbn,
+      targetGrades: updated.targetGrades ?? updatedStruct?.targetGrades,
+      createdByUserId: updated.createdByUserId || updatedStruct?.createdByUserId,
+      createdByRole: updated.createdByRole || updatedStruct?.createdByRole,
     };
   }
 
@@ -786,7 +818,7 @@ function toFirestoreUserDoc(user: User): Record<string, any> {
     role: user.role,
   };
   if (user.authEmail !== undefined) payload.authEmail = String(user.authEmail).slice(0, 150);
-  if (user.role === 'student' && typeof user.grade === 'number' && user.grade >= 1 && user.grade <= 3) {
+  if ((user.role === 'student' || user.role === 'teacher') && typeof user.grade === 'number' && user.grade >= 1 && user.grade <= 3) {
     payload.grade = user.grade;
   }
   if (user.classRoom !== undefined && user.classRoom !== null) {
@@ -900,7 +932,7 @@ export class SupabaseAuthRepository implements IAuthRepository {
         name: user.name,
         email: user.email,
         role: user.role,
-        grade: user.role === 'student' ? user.grade || null : null,
+        grade: (user.role === 'student' || user.role === 'teacher') ? user.grade || null : null,
         class_room: user.classRoom || null,
         student_number: user.role === 'student' ? user.studentNumber || null : null,
         weekly_goal_minutes: user.weeklyGoalMinutes || 900,
@@ -1342,14 +1374,23 @@ function toStudentTask(row: any): StudentTask {
 }
 
 function toMaterial(row: any): Material {
+  const struct = row.structure as Record<string, any> | undefined;
+  const seedFallback = INITIAL_MATERIALS.find((m) => m.id === row.id);
+  const rawGrades = row.target_grades ?? struct?.targetGrades;
+  const parsedGrades = Array.isArray(rawGrades)
+    ? rawGrades.map((n: any) => Number(n)).filter((n: number) => n >= 1 && n <= 3)
+    : seedFallback?.targetGrades;
   return {
     id: row.id,
     subjectId: row.subject_id,
     name: row.name,
     isDefault: Boolean(row.is_default),
-    materialCategory: row.material_category || row.structure?.materialCategory || undefined,
-    imageUrl: row.image_url || row.structure?.imageUrl || undefined,
-    isbn: row.isbn || row.structure?.isbn || undefined,
+    materialCategory: row.material_category || struct?.materialCategory || undefined,
+    imageUrl: row.image_url || struct?.imageUrl || undefined,
+    isbn: row.isbn || struct?.isbn || undefined,
+    targetGrades: parsedGrades,
+    createdByUserId: row.created_by_user_id || struct?.createdByUserId || undefined,
+    createdByRole: row.created_by_role || struct?.createdByRole || undefined,
     structure: row.structure || undefined,
   };
 }

@@ -13,13 +13,21 @@ import {
   CheckCircle,
   Edit3,
   FolderCog,
+  Lock,
   MoreHorizontal,
   Plus,
   Timer,
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { Material, Subject, UserMaterialCategory } from '../../domain/models/index.ts';
+import {
+  Material,
+  Subject,
+  UserMaterialCategory,
+  canUserDeleteMaterial,
+  canUserViewMaterialInRecord,
+  isTeacherManagedMaterial,
+} from '../../domain/models/index.ts';
 import { formatTimerSeconds } from '../../utils/timeFormat.ts';
 import { MaterialCover } from './record/MaterialCover.tsx';
 import {
@@ -46,6 +54,7 @@ interface CatalogSection {
 
 export const RecordView: React.FC = () => {
   const {
+    currentUser,
     subjects,
     materials,
     userCategories,
@@ -123,16 +132,21 @@ export const RecordView: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const visibleMaterials = useMemo(
+    () => materials.filter((m) => canUserViewMaterialInRecord(m, currentUser)),
+    [materials, currentUser]
+  );
+
   // タスク計画画面などから指定教材で遷移してきた場合は自動で全画面記録シートを起動
   useEffect(() => {
     if (pendingRecordContext) {
       const targetExists = materials.some((m) => m.id === pendingRecordContext.materialId);
-      const fallbackBySubject = materials.find(
+      const fallbackBySubject = visibleMaterials.find(
         (m) => m.subjectId === pendingRecordContext.subjectId
       );
       const resolvedId = targetExists
         ? pendingRecordContext.materialId
-        : fallbackBySubject?.id || materials[0]?.id || null;
+        : fallbackBySubject?.id || visibleMaterials[0]?.id || null;
 
       setIsChangingMaterial(false);
       setActiveEntryMaterialId(resolvedId);
@@ -140,7 +154,7 @@ export const RecordView: React.FC = () => {
       setRecordDraft(buildDefaultDraft(pendingRecordContext.suggestedNote || ''));
       setPendingRecordContext(null);
     }
-  }, [pendingRecordContext, materials, setPendingRecordContext, buildDefaultDraft]);
+  }, [pendingRecordContext, materials, visibleMaterials, setPendingRecordContext, buildDefaultDraft]);
 
   // 外側クリックでカードメニューやヘッダーメニューを閉じる
   useEffect(() => {
@@ -169,6 +183,10 @@ export const RecordView: React.FC = () => {
   }, [subjects]);
 
   const materialMap = useMemo(() => {
+    return new Map<string, Material>(visibleMaterials.map((m) => [m.id, m]));
+  }, [visibleMaterials]);
+
+  const allMaterialMap = useMemo(() => {
     return new Map<string, Material>(materials.map((m) => [m.id, m]));
   }, [materials]);
 
@@ -205,7 +223,7 @@ export const RecordView: React.FC = () => {
     }
 
     for (const sub of subjects) {
-      const subMaterials = materials.filter((m) => m.subjectId === sub.id);
+      const subMaterials = visibleMaterials.filter((m) => m.subjectId === sub.id);
       if (subMaterials.length === 0 && selectedFilter !== `subject:${sub.id}`) {
         continue;
       }
@@ -219,8 +237,8 @@ export const RecordView: React.FC = () => {
       });
     }
 
-    const uncategorized = materials.filter((m) => !subjectMap.has(m.subjectId));
-    if (uncategorized.length > 0 || (materials.length === 0 && userCategories.length === 0)) {
+    const uncategorized = visibleMaterials.filter((m) => !subjectMap.has(m.subjectId));
+    if (uncategorized.length > 0 || (visibleMaterials.length === 0 && userCategories.length === 0)) {
       list.push({
         key: 'uncategorized',
         filterKey: 'uncategorized',
@@ -232,7 +250,7 @@ export const RecordView: React.FC = () => {
     }
 
     return list;
-  }, [userCategories, subjects, materials, materialMap, subjectMap, selectedFilter]);
+  }, [userCategories, subjects, visibleMaterials, materialMap, subjectMap, selectedFilter]);
 
   const visibleSections = useMemo(() => {
     if (selectedFilter === 'all') return sections;
@@ -240,7 +258,7 @@ export const RecordView: React.FC = () => {
   }, [sections, selectedFilter]);
 
   const activeEntryMaterial = activeEntryMaterialId
-    ? materialMap.get(activeEntryMaterialId) || null
+    ? materialMap.get(activeEntryMaterialId) || allMaterialMap.get(activeEntryMaterialId) || null
     : null;
 
   const isSheetVisible = Boolean(activeEntryMaterial && !isChangingMaterial);
@@ -260,7 +278,7 @@ export const RecordView: React.FC = () => {
     globalTimer.countdownFinished;
 
   const timerResumeMaterial =
-    materialMap.get(globalTimer.selectedMaterialId) || materials[0] || null;
+    materialMap.get(globalTimer.selectedMaterialId) || visibleMaterials[0] || null;
 
   const openEntryForMaterial = (mat: Material) => {
     setOpenCardMenuKey(null);
@@ -305,6 +323,8 @@ export const RecordView: React.FC = () => {
       subjectId: input.subjectId,
       isDefault: false,
       materialCategory: resolvedCategory,
+      createdByUserId: currentUser?.id,
+      createdByRole: 'student',
       ...(input.imageUrl ? { imageUrl: input.imageUrl } : {}),
       ...(input.isbn ? { isbn: input.isbn } : {}),
     });
@@ -316,6 +336,11 @@ export const RecordView: React.FC = () => {
 
   const handleConfirmDeleteMaterial = async () => {
     if (!confirmDeleteMaterial || isDeletingMaterial) return;
+    if (!canUserDeleteMaterial(confirmDeleteMaterial, currentUser)) {
+      setErrorMessage('先生・学校が登録した標準教材は生徒側で削除できません。');
+      setConfirmDeleteMaterial(null);
+      return;
+    }
     setIsDeletingMaterial(true);
     setErrorMessage('');
     try {
@@ -745,17 +770,24 @@ export const RecordView: React.FC = () => {
                             <Bookmark className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
                             <span>所属カテゴリを編集</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenCardMenuKey(null);
-                              setConfirmDeleteMaterial(mat);
-                            }}
-                            className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                            <span>教材を削除</span>
-                          </button>
+                          {canUserDeleteMaterial(mat, currentUser) ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenCardMenuKey(null);
+                                setConfirmDeleteMaterial(mat);
+                              }}
+                              className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>教材を削除</span>
+                            </button>
+                          ) : isTeacherManagedMaterial(mat) ? (
+                            <div className="px-3 py-1.5 mt-1 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-400 dark:text-zinc-500 flex items-center gap-1.5">
+                              <Lock className="w-3 h-3 shrink-0" />
+                              <span>標準教材（削除不可）</span>
+                            </div>
+                          ) : null}
                         </div>
                       )}
 
@@ -856,7 +888,7 @@ export const RecordView: React.FC = () => {
       <AddMaterialModal
         isOpen={isAddMaterialOpen}
         subjects={subjects}
-        materials={materials}
+        materials={visibleMaterials}
         userCategories={userCategories}
         defaultSubjectId={defaultAddSubjectId}
         defaultCategoryIds={addMaterialDefaultCategoryIds}
@@ -869,7 +901,7 @@ export const RecordView: React.FC = () => {
       <AssignMaterialsToCategoryModal
         isOpen={Boolean(assignTargetCategory)}
         category={assignTargetCategory}
-        materials={materials}
+        materials={visibleMaterials}
         subjects={subjects}
         accentColor={accentColor}
         accentForeground={accentForeground}

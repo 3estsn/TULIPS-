@@ -37,6 +37,7 @@ import {
   MaterialCategory,
   MaterialItemType,
   MaterialStructure,
+  formatTargetGradesLabel,
   getMaterialCategory,
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
@@ -102,6 +103,7 @@ export const TeacherMaterialStructureEditor: React.FC<
   TeacherMaterialStructureEditorProps
 > = ({ onReturnToTasks }) => {
   const {
+    currentUser,
     materials,
     subjects,
     accentColor,
@@ -114,9 +116,16 @@ export const TeacherMaterialStructureEditor: React.FC<
     setActiveTab,
   } = useApp();
 
+  // 教員・学校管理対象の教材のみ抽出（生徒が個人追加した私物教材は除外）
+  const masterMaterials = useMemo(
+    () => materials.filter((m) => m.createdByRole !== 'student'),
+    [materials]
+  );
+
   // 左レール絞り込み
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
+  const [selectedGradeFilter, setSelectedGradeFilter] = useState<'all' | '1' | '2' | '3'>('all');
   const [indexFilter, setIndexFilter] = useState<IndexFilterOption>('all');
 
   // 選択中教材 & 表示モード
@@ -132,6 +141,7 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [bookTitle, setBookTitle] = useState<string>('');
   const [bookSubjectId, setBookSubjectId] = useState<string>('math');
   const [bookCategory, setBookCategory] = useState<MaterialCategory>('workbook');
+  const [bookTargetGrades, setBookTargetGrades] = useState<number[]>([1, 2, 3]);
   const [draft, setDraft] = useState<MaterialStructureDraft>({
     itemType: 'numbered',
     prefix: '例題 ',
@@ -158,6 +168,7 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [newName, setNewName] = useState<string>('');
   const [newSubjectId, setNewSubjectId] = useState<string>('math');
   const [newCategory, setNewCategory] = useState<MaterialCategory>('workbook');
+  const [newTargetGrades, setNewTargetGrades] = useState<number[]>([1, 2, 3]);
   const [newItemType, setNewItemType] = useState<MaterialItemType>('numbered');
   const [newPrefix, setNewPrefix] = useState<string>('例題 ');
   const [newTemplateId, setNewTemplateId] = useState<string>('none');
@@ -165,17 +176,22 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [isCreatingSubmitting, setIsCreatingSubmitting] = useState<boolean>(false);
 
   const selectedMaterial = useMemo(
-    () => materials.find((m) => m.id === selectedMaterialId) || null,
-    [materials, selectedMaterialId]
+    () => masterMaterials.find((m) => m.id === selectedMaterialId) || null,
+    [masterMaterials, selectedMaterialId]
   );
 
   // 教材データをドラフトへ読み込み
   const loadMaterialIntoDraft = React.useCallback((mat: Material) => {
     const converted = convertMaterialToStructureDraft(mat);
+    const normalizedGrades =
+      Array.isArray(mat.targetGrades) && mat.targetGrades.length > 0
+        ? Array.from(new Set(mat.targetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
+        : [1, 2, 3];
     setSelectedMaterialId(mat.id);
     setBookTitle(mat.name || '');
     setBookSubjectId(mat.subjectId || 'math');
     setBookCategory(getMaterialCategory(mat));
+    setBookTargetGrades(normalizedGrades.length > 0 ? normalizedGrades : [1, 2, 3]);
     setDraft(converted);
     setBulkText(serializeDraftToBulkText(converted));
     setIsDirty(false);
@@ -196,44 +212,51 @@ export const TeacherMaterialStructureEditor: React.FC<
   // 外部遷移インテント処理
   useEffect(() => {
     if (materialEditorIntent?.materialId) {
-      const target = materials.find((m) => m.id === materialEditorIntent.materialId);
+      const target = masterMaterials.find((m) => m.id === materialEditorIntent.materialId);
       if (target) {
         loadMaterialIntoDraft(target);
         setMobilePane('detail');
         return;
       }
     }
-    if (!selectedMaterialId && materials.length > 0) {
-      loadMaterialIntoDraft(materials[0]);
+    if (!selectedMaterialId && masterMaterials.length > 0) {
+      loadMaterialIntoDraft(masterMaterials[0]);
     }
-  }, [materialEditorIntent?.materialId, materials, selectedMaterialId, loadMaterialIntoDraft]);
+  }, [materialEditorIntent?.materialId, masterMaterials, selectedMaterialId, loadMaterialIntoDraft]);
 
   useEffect(() => {
-    if (selectedMaterialId && !materials.some((m) => m.id === selectedMaterialId)) {
-      if (materials.length > 0) {
-        loadMaterialIntoDraft(materials[0]);
+    if (selectedMaterialId && !masterMaterials.some((m) => m.id === selectedMaterialId)) {
+      if (masterMaterials.length > 0) {
+        loadMaterialIntoDraft(masterMaterials[0]);
       } else {
         setSelectedMaterialId(null);
         setIsDirty(false);
       }
     }
-  }, [materials, selectedMaterialId, loadMaterialIntoDraft]);
+  }, [masterMaterials, selectedMaterialId, loadMaterialIntoDraft]);
 
   // サマリー集計
   const summaryCounts = useMemo(() => {
-    const total = materials.length;
-    const workbooks = materials.filter((m) => isPracticeMaterial(m)).length;
+    const total = masterMaterials.length;
+    const workbooks = masterMaterials.filter((m) => isPracticeMaterial(m)).length;
     const textbooks = total - workbooks;
-    const structured = materials.filter((m) => getMaterialStructureStats(m).isStructured).length;
+    const structured = masterMaterials.filter((m) => getMaterialStructureStats(m).isStructured).length;
     return { total, workbooks, textbooks, structured };
-  }, [materials]);
+  }, [masterMaterials]);
 
   // 絞り込みリスト
   const filteredMaterials = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return materials.filter((m) => {
+    return masterMaterials.filter((m) => {
       if (selectedSubjectFilter !== 'all' && m.subjectId !== selectedSubjectFilter) {
         return false;
+      }
+      if (selectedGradeFilter !== 'all') {
+        const gNum = Number(selectedGradeFilter);
+        const grades = m.targetGrades;
+        if (Array.isArray(grades) && grades.length > 0 && !grades.includes(gNum)) {
+          return false;
+        }
       }
       const cat = getMaterialCategory(m);
       const stats = getMaterialStructureStats(m);
@@ -248,16 +271,18 @@ export const TeacherMaterialStructureEditor: React.FC<
       }
       return true;
     });
-  }, [materials, subjects, searchQuery, selectedSubjectFilter, indexFilter]);
+  }, [masterMaterials, subjects, searchQuery, selectedSubjectFilter, selectedGradeFilter, indexFilter]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     selectedSubjectFilter !== 'all' ||
+    selectedGradeFilter !== 'all' ||
     indexFilter !== 'all';
 
   const resetFilters = () => {
     setSearchQuery('');
     setSelectedSubjectFilter('all');
+    setSelectedGradeFilter('all');
     setIndexFilter('all');
   };
 
@@ -383,15 +408,27 @@ export const TeacherMaterialStructureEditor: React.FC<
         bookCategory,
         selectedMaterial
       );
+      const normalizedGrades =
+        bookTargetGrades.length > 0
+          ? Array.from(new Set(bookTargetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
+          : [1, 2, 3];
       await updateMaterial(selectedMaterial.id, {
         name: bookTitle.trim(),
         subjectId: bookSubjectId,
+        isDefault: true,
         materialCategory: bookCategory,
+        targetGrades: normalizedGrades,
+        createdByUserId: selectedMaterial.createdByUserId || currentUser?.id,
+        createdByRole:
+          selectedMaterial.createdByRole ||
+          (currentUser?.role === 'system' ? 'system' : 'teacher'),
+        ...(selectedMaterial.imageUrl ? { imageUrl: selectedMaterial.imageUrl } : {}),
+        ...(selectedMaterial.isbn ? { isbn: selectedMaterial.isbn } : {}),
         structure: compiled,
       });
       setDraft(normalizedDraft);
       setIsDirty(false);
-      setFeedbackSuccess(`『${bookTitle.trim()}』の構成・種別を保存しました`);
+      setFeedbackSuccess(`『${bookTitle.trim()}』の構成・種別・対象学年を保存しました`);
       setTimeout(() => setFeedbackSuccess(''), 4000);
       return true;
     } catch (err) {
@@ -652,6 +689,27 @@ export const TeacherMaterialStructureEditor: React.FC<
     );
   };
 
+  const toggleBookTargetGrade = (gradeNum: number) => {
+    setBookTargetGrades((prev) => {
+      if (prev.includes(gradeNum)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((g) => g !== gradeNum);
+      }
+      return [...prev, gradeNum].sort((a, b) => a - b);
+    });
+    setIsDirty(true);
+  };
+
+  const toggleNewTargetGrade = (gradeNum: number) => {
+    setNewTargetGrades((prev) => {
+      if (prev.includes(gradeNum)) {
+        if (prev.length <= 1) return prev;
+        return prev.filter((g) => g !== gradeNum);
+      }
+      return [...prev, gradeNum].sort((a, b) => a - b);
+    });
+  };
+
   // 新規作成モーダル
   const handleOpenCreateModal = () => {
     setNewName('');
@@ -660,6 +718,16 @@ export const TeacherMaterialStructureEditor: React.FC<
         ? selectedSubjectFilter
         : subjects[0]?.id || 'math'
     );
+    const defaultGrades =
+      selectedGradeFilter !== 'all'
+        ? [Number(selectedGradeFilter)]
+        : currentUser?.role === 'teacher' &&
+          currentUser?.grade &&
+          currentUser.grade >= 1 &&
+          currentUser.grade <= 3
+        ? [currentUser.grade]
+        : [1, 2, 3];
+    setNewTargetGrades(defaultGrades);
     setNewCategory('workbook');
     setNewItemType('numbered');
     setNewPrefix('例題 ');
@@ -696,18 +764,28 @@ export const TeacherMaterialStructureEditor: React.FC<
         null
       );
 
+      const normalizedGrades =
+        newTargetGrades.length > 0
+          ? Array.from(new Set(newTargetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
+          : [1, 2, 3];
+
       const created = await addMaterial({
         name: newName.trim(),
         subjectId: newSubjectId,
-        isDefault: false,
+        isDefault: true,
         materialCategory: newCategory,
+        targetGrades: normalizedGrades,
+        createdByUserId: currentUser?.id,
+        createdByRole: currentUser?.role === 'system' ? 'system' : 'teacher',
         structure: compiled,
       });
 
       setIsCreatingModalOpen(false);
       loadMaterialIntoDraft(created);
       setMobilePane('detail');
-      setFeedbackSuccess(`新規教材『${created.name}』を登録しました`);
+      setFeedbackSuccess(
+        `新規教材『${created.name}』（${formatTargetGradesLabel(normalizedGrades)}）を登録しました`
+      );
       setTimeout(() => setFeedbackSuccess(''), 4000);
     } catch (err) {
       console.error(err);
@@ -900,6 +978,30 @@ export const TeacherMaterialStructureEditor: React.FC<
               </select>
             </div>
 
+            <div className="grid grid-cols-4 gap-1 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
+              {(
+                [
+                  { id: 'all', label: '全学年' },
+                  { id: '1', label: '1年' },
+                  { id: '2', label: '2年' },
+                  { id: '3', label: '3年' },
+                ] as const
+              ).map((gf) => (
+                <button
+                  key={gf.id}
+                  type="button"
+                  onClick={() => setSelectedGradeFilter(gf.id)}
+                  className={`py-1 rounded font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    selectedGradeFilter === gf.id
+                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                  }`}
+                >
+                  {gf.label}
+                </button>
+              ))}
+            </div>
+
             <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums px-0.5">
               <span>{filteredMaterials.length} 件</span>
               {hasActiveFilters && (
@@ -981,6 +1083,10 @@ export const TeacherMaterialStructureEditor: React.FC<
                       </span>
                       <span className="mx-1.5">·</span>
                       <span className="font-sans">{cat === 'workbook' ? '演習' : '教科書'}</span>
+                      <span className="mx-1.5">·</span>
+                      <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
+                        {formatTargetGradesLabel(mat.targetGrades)}
+                      </span>
                       {stats.isStructured && (
                         <>
                           <span className="mx-1.5">·</span>
@@ -1043,6 +1149,10 @@ export const TeacherMaterialStructureEditor: React.FC<
                       <span>·</span>
                       <span className="font-sans">
                         {bookCategory === 'workbook' ? '演習教材' : '教科書'}
+                      </span>
+                      <span>·</span>
+                      <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
+                        対象: {formatTargetGradesLabel(bookTargetGrades)}
                       </span>
                       <span>·</span>
                       <span>
@@ -1204,6 +1314,42 @@ export const TeacherMaterialStructureEditor: React.FC<
                         </button>
                       );
                     })}
+                  </div>
+
+                  {/* 表示対象学年（生徒の「記録する」に標準表示・生徒側削除不可） */}
+                  <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
+                    {[1, 2, 3].map((gNum) => {
+                      const active = bookTargetGrades.includes(gNum);
+                      return (
+                        <button
+                          key={gNum}
+                          type="button"
+                          onClick={() => toggleBookTargetGrade(gNum)}
+                          className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                          }`}
+                          title={`${gNum}学年の生徒に標準表示`}
+                        >
+                          {gNum}年
+                        </button>
+                      );
+                    })}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBookTargetGrades([1, 2, 3]);
+                        setIsDirty(true);
+                      }}
+                      className={`px-2 py-1 rounded font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                        bookTargetGrades.length === 3
+                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      全学年
+                    </button>
                   </div>
 
                   {/* 開始番号（教科書 p.8 等） */}
@@ -2083,6 +2229,46 @@ export const TeacherMaterialStructureEditor: React.FC<
                     className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
                   />
                 </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">
+                    表示対象学年（生徒の「記録する」に標準表示）
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setNewTargetGrades([1, 2, 3])}
+                    className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
+                  >
+                    全学年を選択
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[1, 2, 3].map((gNum) => {
+                    const selected = newTargetGrades.includes(gNum);
+                    return (
+                      <button
+                        key={gNum}
+                        type="button"
+                        onClick={() => toggleNewTargetGrade(gNum)}
+                        className={`py-2 px-3 rounded-md border text-xs font-bold transition-colors cursor-pointer ${
+                          selected
+                            ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                            : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {gNum}学年
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                  {formatTargetGradesLabel(newTargetGrades)}の生徒の「記録する」に標準表示されます（生徒側での削除はできません）。
+                  {currentUser?.role === 'teacher' && currentUser?.grade
+                    ? ` 担当学年（${currentUser.grade}学年）が初期選択されています。`
+                    : ''}
+                </p>
               </div>
 
               <div>

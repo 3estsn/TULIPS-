@@ -23,6 +23,7 @@ export const INITIAL_MATERIALS: Material[] = [
     name: '数学I・A 教科書',
     isDefault: true,
     materialCategory: 'textbook',
+    targetGrades: [1],
     structure: {
       materialCategory: 'textbook',
       itemTypeDefault: 'page',
@@ -96,6 +97,7 @@ export const INITIAL_MATERIALS: Material[] = [
     name: 'チャート式 基礎からの数学I+A（青チャート）',
     isDefault: true,
     materialCategory: 'workbook',
+    targetGrades: [1, 2],
     structure: {
       materialCategory: 'workbook',
       itemTypeDefault: 'numbered',
@@ -167,18 +169,19 @@ export const INITIAL_MATERIALS: Material[] = [
       ],
     },
   },
-  { id: 'm-math-3', subjectId: 'math', name: 'Focus Gold 数学I+A', isDefault: true, materialCategory: 'workbook' },
-  { id: 'm-math-4', subjectId: 'math', name: '4STEP 数学I+A 問題集', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-math-3', subjectId: 'math', name: 'Focus Gold 数学I+A', isDefault: true, materialCategory: 'workbook', targetGrades: [1, 2] },
+  { id: 'm-math-4', subjectId: 'math', name: '4STEP 数学I+A 問題集', isDefault: true, materialCategory: 'workbook', targetGrades: [1] },
   
   // 英語
-  { id: 'm-eng-1', subjectId: 'english', name: '英語コミュニケーションI 教科書', isDefault: true, materialCategory: 'textbook' },
-  { id: 'm-eng-2', subjectId: 'english', name: 'ターゲット1900（英単語）', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-eng-1', subjectId: 'english', name: '英語コミュニケーションI 教科書', isDefault: true, materialCategory: 'textbook', targetGrades: [1] },
+  { id: 'm-eng-2', subjectId: 'english', name: 'ターゲット1900（英単語）', isDefault: true, materialCategory: 'workbook', targetGrades: [1, 2, 3] },
   {
     id: 'm-eng-3',
     subjectId: 'english',
     name: 'Next Stage 英文法・語法問題',
     isDefault: true,
     materialCategory: 'workbook',
+    targetGrades: [2, 3],
     structure: {
       materialCategory: 'workbook',
       itemTypeDefault: 'numbered',
@@ -215,30 +218,30 @@ export const INITIAL_MATERIALS: Material[] = [
       ],
     },
   },
-  { id: 'm-eng-4', subjectId: 'english', name: '論理・表現I ワークノート', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-eng-4', subjectId: 'english', name: '論理・表現I ワークノート', isDefault: true, materialCategory: 'workbook', targetGrades: [1] },
 
   // 国語
-  { id: 'm-jp-1', subjectId: 'japanese', name: '現代の国語 教科書', isDefault: true, materialCategory: 'textbook' },
-  { id: 'm-jp-2', subjectId: 'japanese', name: '新編 言語文化 教科書', isDefault: true, materialCategory: 'textbook' },
-  { id: 'm-jp-3', subjectId: 'japanese', name: '古文単語315', isDefault: true, materialCategory: 'workbook' },
-  { id: 'm-jp-4', subjectId: 'japanese', name: '漢文必携', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-jp-1', subjectId: 'japanese', name: '現代の国語 教科書', isDefault: true, materialCategory: 'textbook', targetGrades: [1] },
+  { id: 'm-jp-2', subjectId: 'japanese', name: '新編 言語文化 教科書', isDefault: true, materialCategory: 'textbook', targetGrades: [1] },
+  { id: 'm-jp-3', subjectId: 'japanese', name: '古文単語315', isDefault: true, materialCategory: 'workbook', targetGrades: [1, 2, 3] },
+  { id: 'm-jp-4', subjectId: 'japanese', name: '漢文必携', isDefault: true, materialCategory: 'workbook', targetGrades: [2, 3] },
 
   // 理科
-  { id: 'm-sci-1', subjectId: 'science', name: '物理基礎 教科書', isDefault: true, materialCategory: 'textbook' },
-  { id: 'm-sci-2', subjectId: 'science', name: '化学基礎 教科書', isDefault: true, materialCategory: 'textbook' },
-  { id: 'm-sci-3', subjectId: 'science', name: 'セミナー化学基礎＋化学', isDefault: true, materialCategory: 'workbook' },
-  { id: 'm-sci-4', subjectId: 'science', name: 'リードα 物理基礎', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-sci-1', subjectId: 'science', name: '物理基礎 教科書', isDefault: true, materialCategory: 'textbook', targetGrades: [1, 2] },
+  { id: 'm-sci-2', subjectId: 'science', name: '化学基礎 教科書', isDefault: true, materialCategory: 'textbook', targetGrades: [1, 2] },
+  { id: 'm-sci-3', subjectId: 'science', name: 'セミナー化学基礎＋化学', isDefault: true, materialCategory: 'workbook', targetGrades: [2, 3] },
+  { id: 'm-sci-4', subjectId: 'science', name: 'リードα 物理基礎', isDefault: true, materialCategory: 'workbook', targetGrades: [1, 2] },
 
   // 地歴公民
-  { id: 'm-soc-1', subjectId: 'social', name: '歴史総合 教科書＆用語集', isDefault: true, materialCategory: 'textbook' },
-  { id: 'm-soc-2', subjectId: 'social', name: '公共 ワークブック', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-soc-1', subjectId: 'social', name: '歴史総合 教科書＆用語集', isDefault: true, materialCategory: 'textbook', targetGrades: [1, 2] },
+  { id: 'm-soc-2', subjectId: 'social', name: '公共 ワークブック', isDefault: true, materialCategory: 'workbook', targetGrades: [2, 3] },
 
   // 情報
-  { id: 'm-inf-1', subjectId: 'info', name: '情報I 教科書＆実習プリント', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-inf-1', subjectId: 'info', name: '情報I 教科書＆実習プリント', isDefault: true, materialCategory: 'workbook', targetGrades: [1] },
 
   // その他
-  { id: 'm-oth-1', subjectId: 'other', name: '模試の解き直し・復習ノート', isDefault: true, materialCategory: 'workbook' },
-  { id: 'm-oth-2', subjectId: 'other', name: '小テスト対策プリント', isDefault: true, materialCategory: 'workbook' },
+  { id: 'm-oth-1', subjectId: 'other', name: '模試の解き直し・復習ノート', isDefault: true, materialCategory: 'workbook', targetGrades: [1, 2, 3] },
+  { id: 'm-oth-2', subjectId: 'other', name: '小テスト対策プリント', isDefault: true, materialCategory: 'workbook', targetGrades: [1, 2, 3] },
 ];
 
 export const INITIAL_USER: User = {

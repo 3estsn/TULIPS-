@@ -81,6 +81,9 @@ export interface Material {
   materialCategory?: MaterialCategory;
   imageUrl?: string;
   isbn?: string;
+  targetGrades?: number[]; // 表示対象の生徒学年 (例: [1], [1, 2], [1, 2, 3])
+  createdByUserId?: string;
+  createdByRole?: UserRole;
   structure?: MaterialStructure;
 }
 
@@ -106,6 +109,79 @@ export function getMaterialCategory(material?: Partial<Material> | null): Materi
 
 export function isPracticeMaterial(material?: Partial<Material> | null): boolean {
   return getMaterialCategory(material) === 'workbook';
+}
+
+/**
+ * 教員・学校が登録した標準教材（生徒側で削除不可）かどうかを判定
+ */
+export function isTeacherManagedMaterial(material?: Partial<Material> | null): boolean {
+  if (!material) return false;
+  if (material.isDefault) return true;
+  if (material.createdByRole === 'teacher' || material.createdByRole === 'system') return true;
+  return false;
+}
+
+/**
+ * 生徒の「記録する」等に教材を表示すべきかを判定
+ * - 教員・標準教材: targetGrades に生徒の学年が含まれる場合のみ表示（未指定時は全学年共通）
+ * - 生徒個人追加教材: 本人が追加したもののみ表示
+ */
+export function canUserViewMaterialInRecord(
+  material: Material,
+  user?: Pick<User, 'id' | 'role' | 'grade'> | null
+): boolean {
+  if (!user) return true;
+  const isTeacherManaged = isTeacherManagedMaterial(material);
+
+  if (user.role === 'student') {
+    if (isTeacherManaged) {
+      const grades = material.targetGrades;
+      if (Array.isArray(grades) && grades.length > 0) {
+        const studentGrade = Number(user.grade);
+        if (!Number.isFinite(studentGrade) || studentGrade < 1) return false;
+        return grades.includes(studentGrade);
+      }
+      return true;
+    }
+    if (material.createdByUserId) {
+      return material.createdByUserId === user.id;
+    }
+    return true;
+  }
+
+  // 教員・システム管理者
+  if (isTeacherManaged) return true;
+  if (material.createdByUserId) {
+    return material.createdByUserId === user.id;
+  }
+  return true;
+}
+
+/**
+ * ユーザーが教材を削除できるかを判定（教員/標準教材は生徒側で削除不可）
+ */
+export function canUserDeleteMaterial(
+  material: Material,
+  user?: Pick<User, 'id' | 'role'> | null
+): boolean {
+  if (!user) return false;
+  if (user.role === 'teacher' || user.role === 'system') return true;
+  if (isTeacherManagedMaterial(material)) return false;
+  if (material.createdByUserId && material.createdByUserId !== user.id) return false;
+  return true;
+}
+
+export function formatTargetGradesLabel(targetGrades?: number[]): string {
+  if (!Array.isArray(targetGrades) || targetGrades.length === 0) {
+    return '全学年';
+  }
+  const unique = Array.from(new Set(targetGrades.filter((g) => g >= 1 && g <= 3))).sort(
+    (a, b) => a - b
+  );
+  if (unique.length === 0 || unique.length === 3) {
+    return '全学年';
+  }
+  return unique.map((g) => `${g}年`).join('・');
 }
 
 export const USER_CATEGORY_COLOR_PALETTE = [
