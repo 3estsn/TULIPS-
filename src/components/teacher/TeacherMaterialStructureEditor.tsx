@@ -59,6 +59,7 @@ import {
   recomputeDraftRanges,
   splitItemLabelForResponsive,
 } from '../../utils/materialStructureUtils.ts';
+import { BarcodeBookScanner, BookLookupResult } from '../common/BarcodeBookScanner.tsx';
 
 interface TeacherMaterialStructureEditorProps {
   onReturnToTasks?: () => void;
@@ -173,7 +174,11 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [newPrefix, setNewPrefix] = useState<string>('例題 ');
   const [newTemplateId, setNewTemplateId] = useState<string>('none');
   const [newInitialCount, setNewInitialCount] = useState<number>(10);
+  const [newImageUrl, setNewImageUrl] = useState<string | undefined>(undefined);
+  const [newIsbn, setNewIsbn] = useState<string>('');
+  const [hasResolvedCreateBook, setHasResolvedCreateBook] = useState<boolean>(false);
   const [isCreatingSubmitting, setIsCreatingSubmitting] = useState<boolean>(false);
+  const newNameInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const selectedMaterial = useMemo(
     () => masterMaterials.find((m) => m.id === selectedMaterialId) || null,
@@ -733,7 +738,45 @@ export const TeacherMaterialStructureEditor: React.FC<
     setNewPrefix('例題 ');
     setNewTemplateId('none');
     setNewInitialCount(10);
+    setNewImageUrl(undefined);
+    setNewIsbn('');
+    setHasResolvedCreateBook(false);
     setIsCreatingModalOpen(true);
+  };
+
+  const handleTeacherBookResolved = (book: BookLookupResult) => {
+    const resolvedTitle = book.title || '';
+    setNewName(resolvedTitle);
+    setNewImageUrl(book.imageUrl || undefined);
+    setNewIsbn(book.isbn || '');
+    setHasResolvedCreateBook(true);
+    if (
+      resolvedTitle.includes('教科書') &&
+      !resolvedTitle.includes('問題集') &&
+      !resolvedTitle.includes('ワーク') &&
+      !resolvedTitle.includes('演習') &&
+      !resolvedTitle.includes('プリント')
+    ) {
+      setNewCategory('textbook');
+    }
+  };
+
+  const handleTeacherBookCleared = () => {
+    setNewName('');
+    setNewImageUrl(undefined);
+    setNewIsbn('');
+    setHasResolvedCreateBook(false);
+  };
+
+  const handleTeacherBookNotFound = (attemptedIsbn?: string) => {
+    if (attemptedIsbn && /^97[89]\d{10}$/.test(attemptedIsbn)) {
+      setNewIsbn(attemptedIsbn);
+    } else {
+      setNewIsbn('');
+    }
+    setNewImageUrl(undefined);
+    setHasResolvedCreateBook(false);
+    setTimeout(() => newNameInputRef.current?.focus(), 40);
   };
 
   const handleCreateMaterialSubmit = async (e: React.FormEvent) => {
@@ -777,6 +820,8 @@ export const TeacherMaterialStructureEditor: React.FC<
         targetGrades: normalizedGrades,
         createdByUserId: currentUser?.id,
         createdByRole: currentUser?.role === 'system' ? 'system' : 'teacher',
+        ...(newImageUrl ? { imageUrl: newImageUrl } : {}),
+        ...(newIsbn ? { isbn: newIsbn } : {}),
         structure: compiled,
       });
 
@@ -1141,28 +1186,39 @@ export const TeacherMaterialStructureEditor: React.FC<
               {/* 上段：教材ヘッダー＋1行インライン種別・採番ルールバー */}
               <div className="p-4 sm:px-5 border-b border-zinc-200 dark:border-zinc-800 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
-                      <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
-                        {activeSubjectName}
-                      </span>
-                      <span>·</span>
-                      <span className="font-sans">
-                        {bookCategory === 'workbook' ? '演習教材' : '教科書'}
-                      </span>
-                      <span>·</span>
-                      <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
-                        対象: {formatTargetGradesLabel(bookTargetGrades)}
-                      </span>
-                      <span>·</span>
-                      <span>
-                        {draftStats.chapterCount}章 {draftStats.sectionCount}節 · 合計 {draftStats.itemCount}
-                        {countUnitLabel}
-                      </span>
+                  <div className="flex items-center gap-3 min-w-0">
+                    {selectedMaterial.imageUrl && (
+                      <div className="w-9 h-12 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 overflow-hidden shrink-0">
+                        <img
+                          src={selectedMaterial.imageUrl}
+                          alt={bookTitle || selectedMaterial.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+                        <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
+                          {activeSubjectName}
+                        </span>
+                        <span>·</span>
+                        <span className="font-sans">
+                          {bookCategory === 'workbook' ? '演習教材' : '教科書'}
+                        </span>
+                        <span>·</span>
+                        <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
+                          対象: {formatTargetGradesLabel(bookTargetGrades)}
+                        </span>
+                        <span>·</span>
+                        <span>
+                          {draftStats.chapterCount}章 {draftStats.sectionCount}節 · 合計 {draftStats.itemCount}
+                          {countUnitLabel}
+                        </span>
+                      </div>
+                      <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate mt-0.5">
+                        {bookTitle || selectedMaterial.name}
+                      </h2>
                     </div>
-                    <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate mt-0.5">
-                      {bookTitle || selectedMaterial.name}
-                    </h2>
                   </div>
 
                   {/* 保存・プレビュー・基本設定アクション */}
@@ -2180,10 +2236,22 @@ export const TeacherMaterialStructureEditor: React.FC<
 
       {/* 新規教材登録モーダル */}
       {isCreatingModalOpen && (
-        <div className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full p-5 sm:p-6 space-y-4 max-h-[90dvh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setIsCreatingModalOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="teacher-add-material-title"
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-lg sm:rounded-lg max-w-xl w-full p-4 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-              <h3 className="font-bold text-sm text-zinc-900 dark:text-zinc-100 flex items-center space-x-2">
+              <h3
+                id="teacher-add-material-title"
+                className="font-bold text-sm text-zinc-900 dark:text-zinc-100 flex items-center space-x-2"
+              >
                 <BookOpen className="w-4 h-4" style={{ color: accentColor }} />
                 <span>新規教材の登録</span>
               </h3>
@@ -2197,7 +2265,32 @@ export const TeacherMaterialStructureEditor: React.FC<
               </button>
             </div>
 
-            <form onSubmit={handleCreateMaterialSubmit} className="space-y-4 text-xs">
+            {/* 1. バーコード比率（7cm × 3.5cm）自動起動カメラ ＋ 「読み込む」ボタン ＋ 4API補完照会 */}
+            <BarcodeBookScanner
+              isOpen={isCreatingModalOpen}
+              accentColor={accentColor}
+              accentForeground={accentForeground}
+              onBookResolved={handleTeacherBookResolved}
+              onBookCleared={handleTeacherBookCleared}
+              onLookupNotFound={handleTeacherBookNotFound}
+            />
+
+            {/* 2. 「読み込む」の下に手動で追加・設定できるフォームを配置 */}
+            <form
+              onSubmit={handleCreateMaterialSubmit}
+              className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800 space-y-4 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                  {hasResolvedCreateBook ? '教材情報の確認・詳細設定' : '手動で追加・詳細設定'}
+                </span>
+                {!hasResolvedCreateBook && (
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                    DBにない教材はこちらから登録
+                  </span>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
@@ -2218,9 +2311,10 @@ export const TeacherMaterialStructureEditor: React.FC<
 
                 <div>
                   <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    教材名 *
+                    {hasResolvedCreateBook ? '教材名（編集可） *' : '教材名 *'}
                   </label>
                   <input
+                    ref={newNameInputRef}
                     type="text"
                     required
                     value={newName}

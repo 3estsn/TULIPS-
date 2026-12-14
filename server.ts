@@ -338,7 +338,26 @@ app.get('/api/firebase-status', async (_req: Request, res: Response) => {
   }
 });
 
-// --- 国立国会図書館サーチ（NDLサーチ）API プロキシ ---
+// --- 4つの書籍API（国立国会図書館サーチ / openAPI / 楽天ブックスAPI / Google Books API）統合プロキシ ---
+type BookApiSourceId = 'ndl' | 'openbd' | 'openlibrary' | 'rakuten' | 'google';
+
+const BOOK_SOURCE_LABELS: Record<BookApiSourceId, string> = {
+  ndl: '国立国会図書館サーチ',
+  openbd: 'openAPI (openBD)',
+  openlibrary: 'openAPI (Open Library)',
+  rakuten: '楽天ブックスAPI',
+  google: 'Google Books API',
+};
+
+interface PartialBookMetadata {
+  source: BookApiSourceId;
+  title?: string;
+  author?: string;
+  publisher?: string;
+  publishedDate?: string;
+  coverUrls?: string[];
+}
+
 interface NdlCoverCacheEntry {
   buffer: Buffer;
   contentType: string;
@@ -368,6 +387,43 @@ function getCachedNdlCover(isbn13: string): NdlCoverCacheEntry | null {
     return null;
   }
   return entry;
+}
+
+function isSafeExternalHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host.endsWith('.local') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isbn13ToIsbn10(isbn13: string): string | null {
+  if (!/^978\d{10}$/.test(isbn13)) return null;
+  const core = isbn13.slice(3, 12);
+  let sum = 0;
+  for (let i = 0; i < 9; i++) {
+    sum += Number(core[i]) * (10 - i);
+  }
+  const rem = (11 - (sum % 11)) % 11;
+  const check = rem === 10 ? 'X' : String(rem);
+  return `${core}${check}`;
 }
 
 function normalizeIsbnInput(raw: string): { isbn13?: string; error?: string } {
@@ -445,6 +501,7 @@ function extractXmlTags(block: string, tagPattern: string): string[] {
 }
 
 async function fetchImageBufferIfValid(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  if (!isSafeExternalHttpUrl(url)) return null;
   try {
     const res = await fetch(url, {
       redirect: 'follow',
@@ -466,87 +523,13 @@ async function fetchImageBufferIfValid(url: string): Promise<{ buffer: Buffer; c
   }
 }
 
-async function fetchOpenBdFallback(isbn13: string): Promise<{
-  title?: string;
-  author?: string;
-  publisher?: string;
-  coverUrl?: string;
-} | null> {
-  try {
-    const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(isbn13)}`, {
-      headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const entry = Array.isArray(data) ? data[0] : null;
-    const summary = entry?.summary;
-    if (!summary) return null;
-    return {
-      title: typeof summary.title === 'string' ? summary.title.trim() : undefined,
-      author: typeof summary.author === 'string' ? summary.author.trim() : undefined,
-      publisher: typeof summary.publisher === 'string' ? summary.publisher.trim() : undefined,
-      coverUrl: typeof summary.cover === 'string' && summary.cover.trim() ? summary.cover.trim() : undefined,
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function resolveCoverImageForIsbn(
-  isbn13: string,
-  openBdCoverUrl?: string
-): Promise<{ buffer: Buffer; contentType: string } | null> {
-  const cached = getCachedNdlCover(isbn13);
-  if (cached) return cached;
-
-  // 1. 国立国会図書館サーチ 書影API (Primary)
-  const ndlImg = await fetchImageBufferIfValid(`https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`);
-  if (ndlImg) {
-    cacheNdlCover(isbn13, ndlImg.buffer, ndlImg.contentType);
-    return ndlImg;
-  }
-
-  // 2. OpenBD 書影フォールバック
-  let fallbackUrl = openBdCoverUrl;
-  if (!fallbackUrl) {
-    const obd = await fetchOpenBdFallback(isbn13);
-    fallbackUrl = obd?.coverUrl;
-  }
-  if (fallbackUrl) {
-    const fallbackImg = await fetchImageBufferIfValid(fallbackUrl);
-    if (fallbackImg) {
-      cacheNdlCover(isbn13, fallbackImg.buffer, fallbackImg.contentType);
-      return fallbackImg;
-    }
-  }
-
-  // 3. 版元ドットコム 書影フォールバック（日本の参考書・教科書向け）
-  const hanmotoImg = await fetchImageBufferIfValid(`https://www.hanmoto.com/bd/img/${isbn13}.jpg`);
-  if (hanmotoImg) {
-    cacheNdlCover(isbn13, hanmotoImg.buffer, hanmotoImg.contentType);
-    return hanmotoImg;
-  }
-
-  return null;
-}
-
-app.get('/api/ndl/lookup', async (req: Request, res: Response) => {
-  const rawIsbn = String(req.query.isbn || '');
-  const normalized = normalizeIsbnInput(rawIsbn);
-  if (!normalized.isbn13) {
-    res.status(400).json({ error: normalized.error || 'ISBNが不正です。' });
-    return;
-  }
-
-  const isbn13 = normalized.isbn13;
+// 1. 国立国会図書館サーチ（NDLサーチ）API
+async function fetchFromNdlApi(isbn13: string): Promise<PartialBookMetadata | null> {
   let title = '';
   let author = '';
   let publisher = '';
   let publishedDate = '';
-  let source: 'ndl' | 'openbd' | 'none' = 'none';
 
-  // 1. 国立国会図書館サーチ OpenSearch API
   try {
     const ndlRes = await fetch(
       `https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${encodeURIComponent(isbn13)}`,
@@ -555,7 +538,7 @@ app.get('/api/ndl/lookup', async (req: Request, res: Response) => {
           'User-Agent': 'TULIPS-Study-Tracker/1.0',
           Accept: 'application/xml, application/rss+xml, text/xml;q=0.9',
         },
-        signal: AbortSignal.timeout(7000),
+        signal: AbortSignal.timeout(6500),
       }
     );
 
@@ -580,16 +563,13 @@ app.get('/api/ndl/lookup', async (req: Request, res: Response) => {
         const publishers = extractXmlTags(firstItem, 'dc:publisher');
         publisher = publishers[0] || '';
         publishedDate = extractXmlTag(firstItem, 'dc:date') || extractXmlTag(firstItem, 'pubDate');
-        if (title) {
-          source = 'ndl';
-        }
       }
     }
   } catch (err) {
-    console.warn('[NDL Lookup] OpenSearch error:', err);
+    console.warn('[Book Lookup][NDL OpenSearch] error:', err);
   }
 
-  // 1b. NDL OpenSearch 未取得時は SRU API (dcndl) をフォールバック試行
+  // OpenSearch未ヒット時は SRU API (dcndl) をフォールバック試行
   if (!title) {
     try {
       const sruRes = await fetch(
@@ -599,7 +579,7 @@ app.get('/api/ndl/lookup', async (req: Request, res: Response) => {
             'User-Agent': 'TULIPS-Study-Tracker/1.0',
             Accept: 'application/xml, text/xml;q=0.9',
           },
-          signal: AbortSignal.timeout(7000),
+          signal: AbortSignal.timeout(6500),
         }
       );
       if (sruRes.ok) {
@@ -611,41 +591,381 @@ app.get('/api/ndl/lookup', async (req: Request, res: Response) => {
             extractXmlTag(firstRecord, 'dcterms:title') || extractXmlTag(firstRecord, 'dc:title');
           const volume = extractXmlTag(firstRecord, 'dcndl:volume');
           title = volume && dcTitle && !dcTitle.includes(volume) ? `${dcTitle} ${volume}` : dcTitle;
-          author = extractXmlTag(firstRecord, 'dc:creator').replace(/,\s*$/, '').trim();
-          publisher = extractXmlTag(firstRecord, 'dc:publisher');
-          if (title) {
-            source = 'ndl';
-          }
+          author = author || extractXmlTag(firstRecord, 'dc:creator').replace(/,\s*$/, '').trim();
+          publisher = publisher || extractXmlTag(firstRecord, 'dc:publisher');
+          publishedDate = publishedDate || extractXmlTag(firstRecord, 'dcterms:issued');
         }
       }
     } catch {}
   }
 
-  // 2. OpenBD 補完（NDLで書誌がヒットしなかった場合や書影フォールバック用）
-  let openBdData: Awaited<ReturnType<typeof fetchOpenBdFallback>> = null;
-  if (!title || !getCachedNdlCover(isbn13)) {
-    openBdData = await fetchOpenBdFallback(isbn13);
-    if (!title && openBdData?.title) {
-      title = openBdData.title;
-      author = author || openBdData.author || '';
-      publisher = publisher || openBdData.publisher || '';
-      source = 'openbd';
+  const coverUrls = [`https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`];
+  if (!title && !author && !publisher && !publishedDate) {
+    return { source: 'ndl', coverUrls };
+  }
+  return {
+    source: 'ndl',
+    title: title || undefined,
+    author: author || undefined,
+    publisher: publisher || undefined,
+    publishedDate: publishedDate || undefined,
+    coverUrls,
+  };
+}
+
+// 2a. openAPI — openBD API (日本の出版書誌オープンAPI)
+async function fetchFromOpenBdApi(isbn13: string): Promise<PartialBookMetadata | null> {
+  try {
+    const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(isbn13)}`, {
+      headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const entry = Array.isArray(data) ? data[0] : null;
+    const summary = entry?.summary;
+    if (!summary) return null;
+
+    const coverUrls: string[] = [];
+    if (typeof summary.cover === 'string' && summary.cover.trim()) {
+      coverUrls.push(summary.cover.trim().replace(/^http:\/\//i, 'https://'));
+    }
+
+    return {
+      source: 'openbd',
+      title: typeof summary.title === 'string' && summary.title.trim() ? summary.title.trim() : undefined,
+      author: typeof summary.author === 'string' && summary.author.trim() ? summary.author.trim() : undefined,
+      publisher:
+        typeof summary.publisher === 'string' && summary.publisher.trim()
+          ? summary.publisher.trim()
+          : undefined,
+      publishedDate:
+        typeof summary.pubdate === 'string' && summary.pubdate.trim()
+          ? summary.pubdate.trim()
+          : undefined,
+      coverUrls,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// 2b. openAPI — Open Library API (国際オープン書籍API)
+async function fetchFromOpenLibraryApi(isbn13: string): Promise<PartialBookMetadata | null> {
+  const isbn10 = isbn13ToIsbn10(isbn13);
+  const keys = isbn10 ? `ISBN:${isbn13},ISBN:${isbn10}` : `ISBN:${isbn13}`;
+  try {
+    const res = await fetch(
+      `https://openlibrary.org/api/books?bibkeys=${encodeURIComponent(keys)}&format=json&jscmd=data`,
+      {
+        headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as Record<string, any>;
+    const record = data[`ISBN:${isbn13}`] || (isbn10 ? data[`ISBN:${isbn10}`] : null);
+
+    const coverUrls: string[] = [];
+    if (record?.cover?.large) coverUrls.push(String(record.cover.large));
+    if (record?.cover?.medium) coverUrls.push(String(record.cover.medium));
+    coverUrls.push(`https://covers.openlibrary.org/b/isbn/${isbn13}-L.jpg?default=false`);
+
+    if (!record) {
+      return { source: 'openlibrary', coverUrls };
+    }
+
+    const baseTitle = typeof record.title === 'string' ? record.title.trim() : '';
+    const subtitle = typeof record.subtitle === 'string' ? record.subtitle.trim() : '';
+    const title =
+      baseTitle && subtitle && !baseTitle.includes(subtitle)
+        ? `${baseTitle} ${subtitle}`
+        : baseTitle;
+    const author = Array.isArray(record.authors)
+      ? record.authors
+          .map((a: any) => (typeof a?.name === 'string' ? a.name.trim() : ''))
+          .filter(Boolean)
+          .join(', ')
+      : '';
+    const publisher = Array.isArray(record.publishers)
+      ? record.publishers
+          .map((p: any) => (typeof p?.name === 'string' ? p.name.trim() : ''))
+          .filter(Boolean)
+          .join(', ')
+      : '';
+    const publishedDate =
+      typeof record.publish_date === 'string' ? record.publish_date.trim() : '';
+
+    return {
+      source: 'openlibrary',
+      title: title || undefined,
+      author: author || undefined,
+      publisher: publisher || undefined,
+      publishedDate: publishedDate || undefined,
+      coverUrls,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// 3. 楽天ブックス書籍検索API
+async function fetchFromRakutenBooksApi(isbn13: string): Promise<PartialBookMetadata | null> {
+  const applicationId = (process.env.RAKUTEN_APPLICATION_ID || '').trim();
+  if (!applicationId) return null;
+
+  try {
+    const params = new URLSearchParams({
+      format: 'json',
+      isbn: isbn13,
+      applicationId,
+    });
+    const affiliateId = (process.env.RAKUTEN_AFFILIATE_ID || '').trim();
+    if (affiliateId) {
+      params.set('affiliateId', affiliateId);
+    }
+    const accessKey = (process.env.RAKUTEN_ACCESS_KEY || '').trim();
+    if (accessKey) {
+      params.set('accessKey', accessKey);
+    }
+
+    const res = await fetch(
+      `https://app.rakuten.co.jp/services/api/BooksBook/Search/20170404?${params.toString()}`,
+      {
+        headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
+        signal: AbortSignal.timeout(6000),
+      }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as any;
+    const item = data?.Items?.[0]?.Item;
+    if (!item) return null;
+
+    const baseTitle = typeof item.title === 'string' ? item.title.trim() : '';
+    const subTitle = typeof item.subTitle === 'string' ? item.subTitle.trim() : '';
+    const title =
+      baseTitle && subTitle && subTitle.length <= 40 && !baseTitle.includes(subTitle)
+        ? `${baseTitle} ${subTitle}`
+        : baseTitle;
+
+    const coverUrls = [item.largeImageUrl, item.mediumImageUrl, item.smallImageUrl]
+      .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      .map((u) => u.trim().replace(/^http:\/\//i, 'https://').split('?')[0]);
+
+    return {
+      source: 'rakuten',
+      title: title || undefined,
+      author: typeof item.author === 'string' && item.author.trim() ? item.author.trim() : undefined,
+      publisher:
+        typeof item.publisherName === 'string' && item.publisherName.trim()
+          ? item.publisherName.trim()
+          : undefined,
+      publishedDate:
+        typeof item.salesDate === 'string' && item.salesDate.trim()
+          ? item.salesDate.trim()
+          : undefined,
+      coverUrls,
+    };
+  } catch (err) {
+    console.warn('[Book Lookup][Rakuten] error:', err);
+    return null;
+  }
+}
+
+// 4. Google Books API
+async function fetchFromGoogleBooksApi(isbn13: string): Promise<PartialBookMetadata | null> {
+  const apiKey = (process.env.GOOGLE_BOOKS_API_KEY || '').trim();
+  const isbn10 = isbn13ToIsbn10(isbn13);
+  const query = isbn10 ? `isbn:${isbn13}+OR+isbn:${isbn10}` : `isbn:${isbn13}`;
+
+  try {
+    const url = new URL('https://www.googleapis.com/books/v1/volumes');
+    url.searchParams.set('q', query);
+    url.searchParams.set('maxResults', '3');
+    if (apiKey) {
+      url.searchParams.set('key', apiKey);
+    }
+
+    const res = await fetch(url.toString(), {
+      headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as any;
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const vol = items.find((it: any) => it?.volumeInfo?.title)?.volumeInfo || items[0]?.volumeInfo;
+    if (!vol) return null;
+
+    const baseTitle = typeof vol.title === 'string' ? vol.title.trim() : '';
+    const subtitle = typeof vol.subtitle === 'string' ? vol.subtitle.trim() : '';
+    const title =
+      baseTitle && subtitle && subtitle.length <= 45 && !baseTitle.includes(subtitle)
+        ? `${baseTitle} ${subtitle}`
+        : baseTitle;
+
+    const author = Array.isArray(vol.authors)
+      ? vol.authors.map((a: unknown) => String(a || '').trim()).filter(Boolean).join(', ')
+      : '';
+    const publisher = typeof vol.publisher === 'string' ? vol.publisher.trim() : '';
+    const publishedDate = typeof vol.publishedDate === 'string' ? vol.publishedDate.trim() : '';
+
+    const links = vol.imageLinks || {};
+    const coverUrls = [
+      links.extraLarge,
+      links.large,
+      links.medium,
+      links.thumbnail,
+      links.smallThumbnail,
+    ]
+      .filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      .map((u) => u.trim().replace(/^http:\/\//i, 'https://').replace(/&edge=curl/gi, ''));
+
+    return {
+      source: 'google',
+      title: title || undefined,
+      author: author || undefined,
+      publisher: publisher || undefined,
+      publishedDate: publishedDate || undefined,
+      coverUrls,
+    };
+  } catch (err) {
+    console.warn('[Book Lookup][Google Books] error:', err);
+    return null;
+  }
+}
+
+async function resolveCoverImageForIsbn(
+  isbn13: string,
+  orderedCandidates: string[] = []
+): Promise<{ buffer: Buffer; contentType: string; matchedFromUrl?: string } | null> {
+  const cached = getCachedNdlCover(isbn13);
+  if (cached) return cached;
+
+  const fallbackPool = [
+    ...orderedCandidates,
+    `https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`,
+    `https://www.hanmoto.com/bd/img/${isbn13}.jpg`,
+    `https://covers.openlibrary.org/b/isbn/${isbn13}-L.jpg?default=false`,
+  ];
+
+  // 候補が渡されていない場合（直接サムネイルエンドポイントへアクセス時）は openBD / Google Books も補完取得
+  if (orderedCandidates.length === 0) {
+    const [obd, rakuten, google] = await Promise.all([
+      fetchFromOpenBdApi(isbn13),
+      fetchFromRakutenBooksApi(isbn13),
+      fetchFromGoogleBooksApi(isbn13),
+    ]);
+    for (const meta of [rakuten, obd, google]) {
+      if (meta?.coverUrls) {
+        fallbackPool.unshift(...meta.coverUrls);
+      }
+    }
+    fallbackPool.unshift(`https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`);
+  }
+
+  const seen = new Set<string>();
+  for (const url of fallbackPool) {
+    const trimmed = (url || '').trim();
+    if (!trimmed || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    const img = await fetchImageBufferIfValid(trimmed);
+    if (img) {
+      cacheNdlCover(isbn13, img.buffer, img.contentType);
+      return { ...img, matchedFromUrl: trimmed };
     }
   }
 
-  // 3. 書影取得（NDL Thumbnail API → OpenBDカバー → 版元ドットコム）
-  const cover = await resolveCoverImageForIsbn(isbn13, openBdData?.coverUrl);
-  const imageUrl = cover ? `/api/ndl/thumbnail/${isbn13}` : null;
+  return null;
+}
+
+async function handleUnifiedBookLookup(req: Request, res: Response) {
+  const rawIsbn = String(req.query.isbn || '');
+  const normalized = normalizeIsbnInput(rawIsbn);
+  if (!normalized.isbn13) {
+    res.status(400).json({ error: normalized.error || 'ISBNが不正です。' });
+    return;
+  }
+
+  const isbn13 = normalized.isbn13;
+
+  // 4つのAPIを並列照会して欠損項目を相互補完
+  const [ndlRes, openBdRes, openLibRes, rakutenRes, googleRes] = await Promise.all([
+    fetchFromNdlApi(isbn13),
+    fetchFromOpenBdApi(isbn13),
+    fetchFromOpenLibraryApi(isbn13),
+    fetchFromRakutenBooksApi(isbn13),
+    fetchFromGoogleBooksApi(isbn13),
+  ]);
+
+  const orderedMetas: PartialBookMetadata[] = [
+    ndlRes,
+    rakutenRes,
+    openBdRes,
+    googleRes,
+    openLibRes,
+  ].filter((m): m is PartialBookMetadata => Boolean(m));
+
+  const pickFirstField = (
+    getter: (m: PartialBookMetadata) => string | undefined
+  ): { value: string; source?: BookApiSourceId } => {
+    for (const m of orderedMetas) {
+      const val = getter(m)?.trim();
+      if (val) return { value: val, source: m.source };
+    }
+    return { value: '' };
+  };
+
+  const titlePicked = pickFirstField((m) => m.title);
+  const authorPicked = pickFirstField((m) => m.author);
+  const publisherPicked = pickFirstField((m) => m.publisher);
+  const publishedDatePicked = pickFirstField((m) => m.publishedDate);
+
+  const contributingSources = new Set<BookApiSourceId>();
+  for (const m of orderedMetas) {
+    if (m.title || m.author || m.publisher || m.publishedDate) {
+      contributingSources.add(m.source);
+    }
+  }
+
+  // 書影候補を優先順で統合（NDL → 楽天ブックス → openBD → Google Books → Open Library → 版元ドットコム）
+  const coverUrlPriorityList: { url: string; source?: BookApiSourceId }[] = [
+    { url: `https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`, source: 'ndl' },
+    ...(rakutenRes?.coverUrls || []).map((url) => ({ url, source: 'rakuten' as const })),
+    ...(openBdRes?.coverUrls || []).map((url) => ({ url, source: 'openbd' as const })),
+    ...(googleRes?.coverUrls || []).map((url) => ({ url, source: 'google' as const })),
+    ...(openLibRes?.coverUrls || []).map((url) => ({ url, source: 'openlibrary' as const })),
+    { url: `https://www.hanmoto.com/bd/img/${isbn13}.jpg` },
+  ];
+
+  const cover = await resolveCoverImageForIsbn(
+    isbn13,
+    coverUrlPriorityList.map((c) => c.url)
+  );
+  if (cover?.matchedFromUrl) {
+    const matchedCoverMeta = coverUrlPriorityList.find((c) => c.url === cover.matchedFromUrl);
+    if (matchedCoverMeta?.source) {
+      contributingSources.add(matchedCoverMeta.source);
+    }
+  }
+
+  const imageUrl = cover ? `/api/books/thumbnail/${isbn13}` : null;
+  const title = titlePicked.value;
+  const author = authorPicked.value;
+  const publisher = publisherPicked.value;
+  const publishedDate = publishedDatePicked.value;
 
   if (!title && !imageUrl) {
     res.status(404).json({
       found: false,
       isbn: isbn13,
       error:
-        '国立国会図書館サーチで該当する書籍情報が見つかりませんでした。「手動で追加」から登録することもできます。',
+        '4つの書籍DB（国立国会図書館サーチ・openAPI・楽天ブックス・Google Books）で該当する書籍情報が見つかりませんでした。下の入力欄から手動で追加できます。',
     });
     return;
   }
+
+  const sources = Array.from(contributingSources);
+  const sourceLabels = Array.from(new Set(sources.map((s) => BOOK_SOURCE_LABELS[s])));
 
   res.json({
     found: true,
@@ -655,11 +975,13 @@ app.get('/api/ndl/lookup', async (req: Request, res: Response) => {
     publisher,
     publishedDate,
     imageUrl,
-    source,
+    source: titlePicked.source || sources[0] || 'none',
+    sources,
+    sourceLabels,
   });
-});
+}
 
-app.get('/api/ndl/thumbnail/:isbn', async (req: Request, res: Response) => {
+async function handleUnifiedBookThumbnail(req: Request, res: Response) {
   const isbn13 = String(req.params.isbn || '').replace(/[^0-9]/g, '');
   if (!/^\d{13}$/.test(isbn13)) {
     res.status(400).send('Invalid ISBN');
@@ -675,7 +997,12 @@ app.get('/api/ndl/thumbnail/:isbn', async (req: Request, res: Response) => {
   res.setHeader('Content-Type', cover.contentType);
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(cover.buffer);
-});
+}
+
+app.get('/api/books/lookup', handleUnifiedBookLookup);
+app.get('/api/books/thumbnail/:isbn', handleUnifiedBookThumbnail);
+app.get('/api/ndl/lookup', handleUnifiedBookLookup);
+app.get('/api/ndl/thumbnail/:isbn', handleUnifiedBookThumbnail);
 
 // --- 教科 (Subjects) ---
 app.get('/api/subjects', (_req: Request, res: Response) => {
