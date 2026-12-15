@@ -5,6 +5,7 @@
 
 import express, { Request, Response, NextFunction } from 'express';
 import http from 'http';
+import https from 'https';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
@@ -367,6 +368,31 @@ interface NdlCoverCacheEntry {
 const ndlCoverCache = new Map<string, NdlCoverCacheEntry>();
 const NDL_COVER_CACHE_TTL_MS = 1000 * 60 * 60; // 1時間
 
+interface BookLookupCacheEntry {
+  payload: Record<string, unknown>;
+  cachedAt: number;
+}
+const bookLookupCache = new Map<string, BookLookupCacheEntry>();
+const BOOK_LOOKUP_CACHE_TTL_MS = 1000 * 60 * 60; // 1時間
+
+function getCachedBookLookup(isbn13: string): Record<string, unknown> | null {
+  const entry = bookLookupCache.get(isbn13);
+  if (!entry) return null;
+  if (Date.now() - entry.cachedAt > BOOK_LOOKUP_CACHE_TTL_MS) {
+    bookLookupCache.delete(isbn13);
+    return null;
+  }
+  return entry.payload;
+}
+
+function setCachedBookLookup(isbn13: string, payload: Record<string, unknown>) {
+  if (bookLookupCache.size >= 300) {
+    const oldestKey = bookLookupCache.keys().next().value;
+    if (oldestKey) bookLookupCache.delete(oldestKey);
+  }
+  bookLookupCache.set(isbn13, { payload, cachedAt: Date.now() });
+}
+
 function cacheNdlCover(isbn13: string, buffer: Buffer, contentType: string) {
   if (ndlCoverCache.size >= 150) {
     const oldestKey = ndlCoverCache.keys().next().value;
@@ -500,24 +526,115 @@ function extractXmlTags(block: string, tagPattern: string): string[] {
   return results;
 }
 
+interface NodeHttpResponse {
+  statusCode: number;
+  headers: http.IncomingHttpHeaders;
+  buffer: Buffer;
+}
+
+function fetchUrlWithNode(
+  rawUrl: string,
+  opts: { headers?: Record<string, string>; timeoutMs?: number; maxRedirects?: number } = {}
+): Promise<NodeHttpResponse> {
+  const timeoutMs = opts.timeoutMs ?? 8000;
+  const maxRedirects = opts.maxRedirects ?? 4;
+
+  const attempt = (currentUrl: string, redirectsLeft: number): Promise<NodeHttpResponse> => {
+    if (!isSafeExternalHttpUrl(currentUrl)) {
+      return Promise.reject(new Error('Unsafe URL'));
+    }
+
+    return new Promise((resolve, reject) => {
+      let parsed: URL;
+      try {
+        parsed = new URL(currentUrl);
+      } catch (err) {
+        reject(err);
+        return;
+      }
+
+      const client = parsed.protocol === 'http:' ? http : https;
+      let settled = false;
+      const done = (fn: () => void) => {
+        if (settled) return;
+        settled = true;
+        fn();
+      };
+
+      const req = client.get(
+        parsed,
+        {
+          headers: {
+            'User-Agent': 'TULIPS-Study-Tracker/1.0',
+            ...(opts.headers || {}),
+          },
+        },
+        (res) => {
+          const status = res.statusCode || 0;
+          const loc = res.headers.location;
+          if (loc && status >= 300 && status < 400 && redirectsLeft > 0) {
+            res.resume();
+            try {
+              const nextUrl = new URL(loc, parsed).toString();
+              done(() => {
+                attempt(nextUrl, redirectsLeft - 1).then(resolve, reject);
+              });
+            } catch (err) {
+              done(() => reject(err));
+            }
+            return;
+          }
+
+          const chunks: Buffer[] = [];
+          let totalBytes = 0;
+          const MAX_BYTES = 5 * 1024 * 1024;
+          res.on('data', (chunk: Buffer) => {
+            totalBytes += chunk.length;
+            if (totalBytes <= MAX_BYTES) {
+              chunks.push(chunk);
+            } else {
+              res.destroy();
+              done(() => reject(new Error('Response too large')));
+            }
+          });
+          res.on('end', () => {
+            done(() =>
+              resolve({
+                statusCode: status,
+                headers: res.headers,
+                buffer: Buffer.concat(chunks),
+              })
+            );
+          });
+          res.on('error', (err) => done(() => reject(err)));
+        }
+      );
+
+      req.setTimeout(timeoutMs, () => {
+        req.destroy(new Error(`Request timeout after ${timeoutMs}ms`));
+      });
+      req.on('error', (err) => done(() => reject(err)));
+    });
+  };
+
+  return attempt(rawUrl, maxRedirects);
+}
+
 async function fetchImageBufferIfValid(url: string): Promise<{ buffer: Buffer; contentType: string } | null> {
   if (!isSafeExternalHttpUrl(url)) return null;
   try {
-    const res = await fetch(url, {
-      redirect: 'follow',
+    const res = await fetchUrlWithNode(url, {
       headers: {
-        'User-Agent': 'TULIPS-Study-Tracker/1.0',
         Accept: 'image/*,*/*;q=0.8',
       },
-      signal: AbortSignal.timeout(5000),
+      timeoutMs: 3800,
     });
-    if (!res.ok) return null;
-    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    const rawCt = res.headers['content-type'];
+    const ct = (Array.isArray(rawCt) ? rawCt[0] : rawCt || '').toLowerCase();
     if (!ct.startsWith('image/')) return null;
-    const arr = await res.arrayBuffer();
-    const buffer = Buffer.from(arr);
-    if (buffer.length < 512) return null;
-    return { buffer, contentType: ct.split(';')[0] || 'image/jpeg' };
+    if (res.buffer.length < 512) return null;
+    return { buffer: res.buffer, contentType: ct.split(';')[0] || 'image/jpeg' };
   } catch {
     return null;
   }
@@ -530,60 +647,82 @@ async function fetchFromNdlApi(isbn13: string): Promise<PartialBookMetadata | nu
   let publisher = '';
   let publishedDate = '';
 
-  try {
-    const ndlRes = await fetch(
-      `https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${encodeURIComponent(isbn13)}`,
-      {
-        headers: {
-          'User-Agent': 'TULIPS-Study-Tracker/1.0',
-          Accept: 'application/xml, application/rss+xml, text/xml;q=0.9',
-        },
-        signal: AbortSignal.timeout(6500),
-      }
-    );
-
-    if (ndlRes.ok) {
-      const xml = await ndlRes.text();
-      const itemMatches = xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
-      const firstItem = itemMatches[0];
-      if (firstItem) {
-        const dcTitle = extractXmlTag(firstItem, 'dc:title');
-        const rssTitle = extractXmlTag(firstItem, 'title');
-        const volume = extractXmlTag(firstItem, 'dcndl:volume');
-        const baseTitle = dcTitle || rssTitle;
-        title =
-          volume && baseTitle && !baseTitle.includes(volume)
-            ? `${baseTitle} ${volume}`
-            : baseTitle;
-
-        const creators = extractXmlTags(firstItem, 'dc:creator');
-        const authors = extractXmlTags(firstItem, 'author');
-        author = (creators[0] || authors[0] || '').replace(/,\s*$/, '').trim();
-
-        const publishers = extractXmlTags(firstItem, 'dc:publisher');
-        publisher = publishers[0] || '';
-        publishedDate = extractXmlTag(firstItem, 'dc:date') || extractXmlTag(firstItem, 'pubDate');
-      }
+  const isbn10 = isbn13ToIsbn10(isbn13);
+  const parseOpenSearchXml = (xml: string) => {
+    const itemMatches = xml.match(/<item\b[^>]*>[\s\S]*?<\/item>/gi) || [];
+    const firstItem = itemMatches[0];
+    if (!firstItem) return false;
+    const dcTitle = extractXmlTag(firstItem, 'dc:title');
+    const rssTitle = extractXmlTag(firstItem, 'title');
+    const seriesTitle = extractXmlTag(firstItem, 'dcndl:seriesTitle');
+    const volume = extractXmlTag(firstItem, 'dcndl:volume');
+    const baseTitle = dcTitle || rssTitle;
+    let combinedTitle = baseTitle;
+    if (volume && combinedTitle && !combinedTitle.includes(volume)) {
+      combinedTitle = `${combinedTitle} ${volume}`;
     }
-  } catch (err) {
-    console.warn('[Book Lookup][NDL OpenSearch] error:', err);
-  }
+    if (seriesTitle && combinedTitle && !combinedTitle.includes(seriesTitle) && seriesTitle.length <= 30) {
+      combinedTitle = `${seriesTitle} ${combinedTitle}`;
+    }
+    title = combinedTitle;
 
-  // OpenSearch未ヒット時は SRU API (dcndl) をフォールバック試行
-  if (!title) {
+    const creators = extractXmlTags(firstItem, 'dc:creator');
+    const authors = extractXmlTags(firstItem, 'author');
+    author = (creators[0] || authors[0] || '').replace(/,\s*$/, '').trim();
+
+    const publishers = extractXmlTags(firstItem, 'dc:publisher');
+    publisher = publishers[0] || '';
+    publishedDate =
+      extractXmlTag(firstItem, 'dcterms:issued') ||
+      extractXmlTag(firstItem, 'dc:date') ||
+      extractXmlTag(firstItem, 'pubDate');
+    return Boolean(title || author || publisher);
+  };
+
+  let shouldTryFallback = true;
+  for (const candidateIsbn of isbn10 ? [isbn13, isbn10] : [isbn13]) {
     try {
-      const sruRes = await fetch(
-        `https://ndlsearch.ndl.go.jp/api/sru?operation=searchRetrieve&query=${encodeURIComponent(`isbn="${isbn13}"`)}&recordSchema=dcndl`,
+      const ndlRes = await fetchUrlWithNode(
+        `https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${encodeURIComponent(candidateIsbn)}`,
         {
           headers: {
-            'User-Agent': 'TULIPS-Study-Tracker/1.0',
-            Accept: 'application/xml, text/xml;q=0.9',
+            Accept: 'application/xml, application/rss+xml, text/xml;q=0.9',
           },
-          signal: AbortSignal.timeout(6500),
+          timeoutMs: 4500,
         }
       );
-      if (sruRes.ok) {
-        const sruXml = await sruRes.text();
+
+      if (ndlRes.statusCode >= 200 && ndlRes.statusCode < 300) {
+        const xml = ndlRes.buffer.toString('utf-8');
+        if (parseOpenSearchXml(xml)) break;
+      } else if (ndlRes.statusCode === 429 || ndlRes.statusCode >= 500) {
+        shouldTryFallback = false;
+        break;
+      }
+    } catch (err) {
+      console.warn('[Book Lookup][NDL OpenSearch] error:', err);
+      shouldTryFallback = false;
+      break;
+    }
+  }
+
+  // OpenSearchが正常応答で未ヒット時のみ SRU API (dcndl) をフォールバック試行
+  if (!title && shouldTryFallback) {
+    try {
+      const sruQuery = isbn10
+        ? `isbn="${isbn13}" OR isbn="${isbn10}"`
+        : `isbn="${isbn13}"`;
+      const sruRes = await fetchUrlWithNode(
+        `https://ndlsearch.ndl.go.jp/api/sru?operation=searchRetrieve&query=${encodeURIComponent(sruQuery)}&recordSchema=dcndl`,
+        {
+          headers: {
+            Accept: 'application/xml, text/xml;q=0.9',
+          },
+          timeoutMs: 4500,
+        }
+      );
+      if (sruRes.statusCode >= 200 && sruRes.statusCode < 300) {
+        const sruXml = sruRes.buffer.toString('utf-8');
         const recordMatches = sruXml.match(/<recordData\b[^>]*>[\s\S]*?<\/recordData>/gi) || [];
         const firstRecord = recordMatches[0];
         if (firstRecord) {
@@ -616,12 +755,12 @@ async function fetchFromNdlApi(isbn13: string): Promise<PartialBookMetadata | nu
 // 2a. openAPI — openBD API (日本の出版書誌オープンAPI)
 async function fetchFromOpenBdApi(isbn13: string): Promise<PartialBookMetadata | null> {
   try {
-    const res = await fetch(`https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(isbn13)}`, {
-      headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
+    const res = await fetchUrlWithNode(
+      `https://api.openbd.jp/v1/get?isbn=${encodeURIComponent(isbn13)}`,
+      { timeoutMs: 5000 }
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    const data = JSON.parse(res.buffer.toString('utf-8'));
     const entry = Array.isArray(data) ? data[0] : null;
     const summary = entry?.summary;
     if (!summary) return null;
@@ -655,15 +794,12 @@ async function fetchFromOpenLibraryApi(isbn13: string): Promise<PartialBookMetad
   const isbn10 = isbn13ToIsbn10(isbn13);
   const keys = isbn10 ? `ISBN:${isbn13},ISBN:${isbn10}` : `ISBN:${isbn13}`;
   try {
-    const res = await fetch(
+    const res = await fetchUrlWithNode(
       `https://openlibrary.org/api/books?bibkeys=${encodeURIComponent(keys)}&format=json&jscmd=data`,
-      {
-        headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
-        signal: AbortSignal.timeout(5000),
-      }
+      { timeoutMs: 5000 }
     );
-    if (!res.ok) return null;
-    const data = (await res.json()) as Record<string, any>;
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    const data = JSON.parse(res.buffer.toString('utf-8')) as Record<string, any>;
     const record = data[`ISBN:${isbn13}`] || (isbn10 ? data[`ISBN:${isbn10}`] : null);
 
     const coverUrls: string[] = [];
@@ -729,15 +865,12 @@ async function fetchFromRakutenBooksApi(isbn13: string): Promise<PartialBookMeta
       params.set('accessKey', accessKey);
     }
 
-    const res = await fetch(
+    const res = await fetchUrlWithNode(
       `https://app.rakuten.co.jp/services/api/BooksBook/Search/20170404?${params.toString()}`,
-      {
-        headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
-        signal: AbortSignal.timeout(6000),
-      }
+      { timeoutMs: 6000 }
     );
-    if (!res.ok) return null;
-    const data = (await res.json()) as any;
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    const data = JSON.parse(res.buffer.toString('utf-8')) as any;
     const item = data?.Items?.[0]?.Item;
     if (!item) return null;
 
@@ -776,7 +909,7 @@ async function fetchFromRakutenBooksApi(isbn13: string): Promise<PartialBookMeta
 async function fetchFromGoogleBooksApi(isbn13: string): Promise<PartialBookMetadata | null> {
   const apiKey = (process.env.GOOGLE_BOOKS_API_KEY || '').trim();
   const isbn10 = isbn13ToIsbn10(isbn13);
-  const query = isbn10 ? `isbn:${isbn13}+OR+isbn:${isbn10}` : `isbn:${isbn13}`;
+  const query = isbn10 ? `isbn:${isbn13} OR isbn:${isbn10}` : `isbn:${isbn13}`;
 
   try {
     const url = new URL('https://www.googleapis.com/books/v1/volumes');
@@ -786,12 +919,9 @@ async function fetchFromGoogleBooksApi(isbn13: string): Promise<PartialBookMetad
       url.searchParams.set('key', apiKey);
     }
 
-    const res = await fetch(url.toString(), {
-      headers: { 'User-Agent': 'TULIPS-Study-Tracker/1.0' },
-      signal: AbortSignal.timeout(6000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as any;
+    const res = await fetchUrlWithNode(url.toString(), { timeoutMs: 6000 });
+    if (res.statusCode < 200 || res.statusCode >= 300) return null;
+    const data = JSON.parse(res.buffer.toString('utf-8')) as any;
     const items = Array.isArray(data?.items) ? data.items : [];
     const vol = items.find((it: any) => it?.volumeInfo?.title)?.volumeInfo || items[0]?.volumeInfo;
     if (!vol) return null;
@@ -864,15 +994,25 @@ async function resolveCoverImageForIsbn(
   }
 
   const seen = new Set<string>();
+  const uniqueUrls: string[] = [];
   for (const url of fallbackPool) {
     const trimmed = (url || '').trim();
     if (!trimmed || seen.has(trimmed)) continue;
     seen.add(trimmed);
-    const img = await fetchImageBufferIfValid(trimmed);
-    if (img) {
-      cacheNdlCover(isbn13, img.buffer, img.contentType);
-      return { ...img, matchedFromUrl: trimmed };
-    }
+    uniqueUrls.push(trimmed);
+  }
+
+  // 優先順を保ちつつ並列取得し、最初に有効な書影が取れたものを利用（待ち時間を短縮）
+  const results = await Promise.all(
+    uniqueUrls.map(async (url) => {
+      const img = await fetchImageBufferIfValid(url);
+      return img ? { ...img, matchedFromUrl: url } : null;
+    })
+  );
+  const firstHit = results.find((r): r is NonNullable<typeof r> => r !== null);
+  if (firstHit) {
+    cacheNdlCover(isbn13, firstHit.buffer, firstHit.contentType);
+    return firstHit;
   }
 
   return null;
@@ -887,6 +1027,11 @@ async function handleUnifiedBookLookup(req: Request, res: Response) {
   }
 
   const isbn13 = normalized.isbn13;
+  const cachedLookup = getCachedBookLookup(isbn13);
+  if (cachedLookup) {
+    res.json(cachedLookup);
+    return;
+  }
 
   // 4つのAPIを並列照会して欠損項目を相互補完
   const [ndlRes, openBdRes, openLibRes, rakutenRes, googleRes] = await Promise.all([
@@ -927,14 +1072,14 @@ async function handleUnifiedBookLookup(req: Request, res: Response) {
     }
   }
 
-  // 書影候補を優先順で統合（NDL → 楽天ブックス → openBD → Google Books → Open Library → 版元ドットコム）
+  // 書影候補を優先順で統合（楽天ブックス → openBD → Google Books → NDL → 版元ドットコム → Open Library）
   const coverUrlPriorityList: { url: string; source?: BookApiSourceId }[] = [
-    { url: `https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`, source: 'ndl' },
     ...(rakutenRes?.coverUrls || []).map((url) => ({ url, source: 'rakuten' as const })),
     ...(openBdRes?.coverUrls || []).map((url) => ({ url, source: 'openbd' as const })),
     ...(googleRes?.coverUrls || []).map((url) => ({ url, source: 'google' as const })),
-    ...(openLibRes?.coverUrls || []).map((url) => ({ url, source: 'openlibrary' as const })),
+    { url: `https://ndlsearch.ndl.go.jp/thumbnail/${isbn13}.jpg`, source: 'ndl' },
     { url: `https://www.hanmoto.com/bd/img/${isbn13}.jpg` },
+    ...(openLibRes?.coverUrls || []).map((url) => ({ url, source: 'openlibrary' as const })),
   ];
 
   const cover = await resolveCoverImageForIsbn(
@@ -967,7 +1112,7 @@ async function handleUnifiedBookLookup(req: Request, res: Response) {
   const sources = Array.from(contributingSources);
   const sourceLabels = Array.from(new Set(sources.map((s) => BOOK_SOURCE_LABELS[s])));
 
-  res.json({
+  const payload = {
     found: true,
     isbn: isbn13,
     title: title || `ISBN ${isbn13}`,
@@ -978,7 +1123,9 @@ async function handleUnifiedBookLookup(req: Request, res: Response) {
     source: titlePicked.source || sources[0] || 'none',
     sources,
     sourceLabels,
-  });
+  };
+  setCachedBookLookup(isbn13, payload);
+  res.json(payload);
 }
 
 async function handleUnifiedBookThumbnail(req: Request, res: Response) {

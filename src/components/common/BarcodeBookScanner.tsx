@@ -319,13 +319,14 @@ export const BarcodeBookScanner: React.FC<BarcodeBookScannerProps> = ({
       const fullMatch = tryCanvasDecode();
       if (fullMatch) return fullMatch;
 
-      // 2段バーコード対策: 上半分・中央帯を切り出して再スキャン
+      // 2段バーコード対策: 上半分・中央帯・下半分を切り出して再スキャン
       const bandCanvas = document.createElement('canvas');
       const bandCtx = bandCanvas.getContext('2d');
       if (bandCtx) {
         const bandSpecs = [
           { sy: 0, sh: Math.round(fullH * 0.58) },
           { sy: Math.round(fullH * 0.22), sh: Math.round(fullH * 0.56) },
+          { sy: Math.round(fullH * 0.36), sh: Math.round(fullH * 0.56) },
         ];
         for (const band of bandSpecs) {
           if (band.sh < 20) continue;
@@ -372,7 +373,7 @@ export const BarcodeBookScanner: React.FC<BarcodeBookScannerProps> = ({
       setLookupNotice(
         '画像からバーコードを読み取れませんでした。下の入力欄からISBN検索または手動で追加できます。'
       );
-      onLookupNotFound?.();
+      onLookupNotFoundRef.current?.();
     } finally {
       URL.revokeObjectURL(objectUrl);
     }

@@ -178,6 +178,7 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [newIsbn, setNewIsbn] = useState<string>('');
   const [hasResolvedCreateBook, setHasResolvedCreateBook] = useState<boolean>(false);
   const [isCreatingSubmitting, setIsCreatingSubmitting] = useState<boolean>(false);
+  const [createErrorMsg, setCreateErrorMsg] = useState<string>('');
   const newNameInputRef = React.useRef<HTMLInputElement | null>(null);
 
   const selectedMaterial = useMemo(
@@ -741,6 +742,7 @@ export const TeacherMaterialStructureEditor: React.FC<
     setNewImageUrl(undefined);
     setNewIsbn('');
     setHasResolvedCreateBook(false);
+    setCreateErrorMsg('');
     setIsCreatingModalOpen(true);
   };
 
@@ -750,6 +752,7 @@ export const TeacherMaterialStructureEditor: React.FC<
     setNewImageUrl(book.imageUrl || undefined);
     setNewIsbn(book.isbn || '');
     setHasResolvedCreateBook(true);
+    setCreateErrorMsg('');
     if (
       resolvedTitle.includes('教科書') &&
       !resolvedTitle.includes('問題集') &&
@@ -766,6 +769,7 @@ export const TeacherMaterialStructureEditor: React.FC<
     setNewImageUrl(undefined);
     setNewIsbn('');
     setHasResolvedCreateBook(false);
+    setCreateErrorMsg('');
   };
 
   const handleTeacherBookNotFound = (attemptedIsbn?: string) => {
@@ -776,12 +780,23 @@ export const TeacherMaterialStructureEditor: React.FC<
     }
     setNewImageUrl(undefined);
     setHasResolvedCreateBook(false);
-    setTimeout(() => newNameInputRef.current?.focus(), 40);
+    setTimeout(() => {
+      newNameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      newNameInputRef.current?.focus();
+    }, 60);
   };
 
   const handleCreateMaterialSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || isCreatingSubmitting) return;
+    if (isCreatingSubmitting) return;
+    const trimmedName = newName.trim();
+    if (!trimmedName) {
+      setCreateErrorMsg('教材名を入力してください。');
+      newNameInputRef.current?.focus();
+      return;
+    }
+    const resolvedSubjectId = newSubjectId || subjects[0]?.id || 'math';
+    setCreateErrorMsg('');
     setIsCreatingSubmitting(true);
     try {
       const tpl = MATERIAL_STRUCTURE_TEMPLATES.find((t) => t.id === newTemplateId);
@@ -813,8 +828,8 @@ export const TeacherMaterialStructureEditor: React.FC<
           : [1, 2, 3];
 
       const created = await addMaterial({
-        name: newName.trim(),
-        subjectId: newSubjectId,
+        name: trimmedName,
+        subjectId: resolvedSubjectId,
         isDefault: true,
         materialCategory: newCategory,
         targetGrades: normalizedGrades,
@@ -834,7 +849,12 @@ export const TeacherMaterialStructureEditor: React.FC<
       setTimeout(() => setFeedbackSuccess(''), 4000);
     } catch (err) {
       console.error(err);
-      setFeedbackWarning('新規教材の登録中にエラーが発生しました。');
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : '新規教材の登録中にエラーが発生しました。';
+      setCreateErrorMsg(msg);
+      setFeedbackWarning(msg);
     } finally {
       setIsCreatingSubmitting(false);
     }
@@ -2476,6 +2496,13 @@ export const TeacherMaterialStructureEditor: React.FC<
                 </div>
               )}
 
+              {createErrorMsg && (
+                <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{createErrorMsg}</span>
+                </div>
+              )}
+
               <div className="flex justify-end space-x-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
@@ -2486,7 +2513,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                 </button>
                 <button
                   type="submit"
-                  disabled={isCreatingSubmitting || !newName.trim()}
+                  disabled={isCreatingSubmitting}
                   className="px-4 py-2 rounded-md font-bold cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
                   style={{ backgroundColor: accentColor, color: accentForeground }}
                 >

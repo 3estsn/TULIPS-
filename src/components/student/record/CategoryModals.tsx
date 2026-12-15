@@ -701,9 +701,13 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
   const [errorMsg, setErrorMsg] = useState<string>('');
 
   const manualNameInputRef = useRef<HTMLInputElement | null>(null);
+  const subjectPickerRef = useRef<HTMLDivElement | null>(null);
+  const prevIsOpenRef = useRef<boolean>(false);
 
   useEffect(() => {
-    if (isOpen) {
+    const wasOpen = prevIsOpenRef.current;
+    prevIsOpenRef.current = isOpen;
+    if (isOpen && !wasOpen) {
       setName('');
       setImageUrl(undefined);
       setIsbn('');
@@ -746,18 +750,24 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
     }
     setImageUrl(undefined);
     setHasResolvedBook(false);
-    setTimeout(() => manualNameInputRef.current?.focus(), 40);
+    setTimeout(() => {
+      manualNameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      manualNameInputRef.current?.focus();
+    }, 60);
   };
 
   const handleSubmit = async () => {
+    if (isSubmitting) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setErrorMsg('教材名を入力してください。');
+      manualNameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       manualNameInputRef.current?.focus();
       return;
     }
     if (!subjectId) {
       setErrorMsg('登録する教科のカテゴリを手動で選択してください。');
+      subjectPickerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }
     if (materials.some((m) => m.subjectId === subjectId && m.name.trim() === trimmed)) {
@@ -782,7 +792,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
     }
   };
 
-  const canSubmit = Boolean(name.trim() && subjectId && !isSubmitting);
+  const canSubmit = !isSubmitting;
 
   return (
     <div
@@ -865,7 +875,7 @@ export const AddMaterialModal: React.FC<AddMaterialModalProps> = ({
               />
             </div>
 
-            <div>
+            <div ref={subjectPickerRef}>
               <div className="flex items-center justify-between gap-2 mb-2">
                 <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                   教科カテゴリ（手動選択）
@@ -1015,6 +1025,23 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
     }
   };
 
+  const moveSelectedMaterial = (index: number, direction: -1 | 1) => {
+    setSelectedMaterialIds((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const materialLookup = new Map(materials.map((m) => [m.id, m]));
+  const subjectLookup = new Map(subjects.map((s) => [s.id, s]));
+  const orderedSelectedMaterials = selectedMaterialIds
+    .map((id) => materialLookup.get(id))
+    .filter((m): m is Material => Boolean(m));
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -1037,7 +1064,7 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
               id="assign-materials-title"
               className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate"
             >
-              「{category.name}」に含める教材を選択
+              「{category.name}」の教材・順番を編集
             </h2>
           </div>
           <button
@@ -1051,6 +1078,64 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
         </div>
 
         <div className="p-4 overflow-y-auto space-y-4">
+          {/* 現在の並び順（上にある教材ほど先に表示） */}
+          {orderedSelectedMaterials.length > 0 && (
+            <div className="space-y-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
+                  表示順（{orderedSelectedMaterials.length}冊）
+                </span>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                  ↑↓で順番を変更
+                </span>
+              </div>
+              <div className="divide-y divide-zinc-200 dark:divide-zinc-800 border border-zinc-200 dark:border-zinc-800 rounded-md overflow-hidden">
+                {orderedSelectedMaterials.map((mat, idx) => {
+                  const sub = subjectLookup.get(mat.subjectId);
+                  return (
+                    <div
+                      key={mat.id}
+                      className="px-3 py-2 bg-zinc-50/60 dark:bg-zinc-800/40 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-5 text-[11px] font-mono tabular-nums text-zinc-400 shrink-0">
+                          {idx + 1}.
+                        </span>
+                        <span
+                          className="w-2 h-2 rounded-xs shrink-0"
+                          style={{ backgroundColor: sub?.color || '#64748b' }}
+                        />
+                        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                          {mat.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveSelectedMaterial(idx, -1)}
+                          aria-label={`${mat.name} を前へ移動`}
+                          className="w-8 h-8 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === orderedSelectedMaterials.length - 1}
+                          onClick={() => moveSelectedMaterial(idx, 1)}
+                          aria-label={`${mat.name} を後ろへ移動`}
+                          className="w-8 h-8 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {subjects.map((sub) => {
             const subMaterials = materials.filter((m) => m.subjectId === sub.id);
             if (subMaterials.length === 0) return null;

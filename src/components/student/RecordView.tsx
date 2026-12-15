@@ -6,10 +6,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
+  ArrowUpDown,
   Bookmark,
   BookPlus,
   CalendarCheck,
+  Check,
   CheckCircle,
   Edit3,
   FolderCog,
@@ -50,6 +53,54 @@ interface CatalogSection {
   color: string;
   materials: Material[];
   userCategory?: UserMaterialCategory;
+}
+
+const CATEGORY_ORDER_STORAGE_PREFIX = 'tulips_category_material_order_';
+
+function readCategoryOrderMap(userId?: string): Record<string, string[]> {
+  if (typeof window === 'undefined' || !userId) return {};
+  try {
+    const raw = localStorage.getItem(`${CATEGORY_ORDER_STORAGE_PREFIX}${userId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const result: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (Array.isArray(v)) {
+        result[k] = v.filter((id): id is string => typeof id === 'string' && id.length > 0);
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeCategoryOrderMap(userId: string | undefined, map: Record<string, string[]>): void {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    localStorage.setItem(`${CATEGORY_ORDER_STORAGE_PREFIX}${userId}`, JSON.stringify(map));
+  } catch {}
+}
+
+function applyCustomMaterialOrder(items: Material[], orderIds?: string[]): Material[] {
+  if (!orderIds || orderIds.length === 0 || items.length <= 1) return items;
+  const itemMap = new Map(items.map((m) => [m.id, m]));
+  const ordered: Material[] = [];
+  const placed = new Set<string>();
+  for (const id of orderIds) {
+    const found = itemMap.get(id);
+    if (found && !placed.has(id)) {
+      ordered.push(found);
+      placed.add(id);
+    }
+  }
+  for (const item of items) {
+    if (!placed.has(item.id)) {
+      ordered.push(item);
+    }
+  }
+  return ordered;
 }
 
 export const RecordView: React.FC = () => {
@@ -131,6 +182,18 @@ export const RecordView: React.FC = () => {
   const [bannerMessage, setBannerMessage] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string>('');
   const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // カテゴリ内の教材並び替え状態
+  const [reorderingSectionKey, setReorderingSectionKey] = useState<string | null>(null);
+  const [draggingCard, setDraggingCard] = useState<{ sectionKey: string; index: number } | null>(null);
+  const [categoryOrderMap, setCategoryOrderMap] = useState<Record<string, string[]>>(() =>
+    readCategoryOrderMap(currentUser?.id)
+  );
+
+  useEffect(() => {
+    setCategoryOrderMap(readCategoryOrderMap(currentUser?.id));
+    setReorderingSectionKey(null);
+  }, [currentUser?.id]);
 
   const visibleMaterials = useMemo(
     () => materials.filter((m) => canUserViewMaterialInRecord(m, currentUser)),
@@ -223,34 +286,35 @@ export const RecordView: React.FC = () => {
     }
 
     for (const sub of subjects) {
-      const subMaterials = visibleMaterials.filter((m) => m.subjectId === sub.id);
-      if (subMaterials.length === 0 && selectedFilter !== `subject:${sub.id}`) {
+      const rawSubMaterials = visibleMaterials.filter((m) => m.subjectId === sub.id);
+      if (rawSubMaterials.length === 0 && selectedFilter !== `subject:${sub.id}`) {
         continue;
       }
+      const filterKey = `subject:${sub.id}`;
       list.push({
-        key: `subject:${sub.id}`,
-        filterKey: `subject:${sub.id}`,
+        key: filterKey,
+        filterKey,
         kind: 'subject',
         title: sub.name,
         color: sub.color,
-        materials: subMaterials,
+        materials: applyCustomMaterialOrder(rawSubMaterials, categoryOrderMap[filterKey]),
       });
     }
 
-    const uncategorized = visibleMaterials.filter((m) => !subjectMap.has(m.subjectId));
-    if (uncategorized.length > 0 || (visibleMaterials.length === 0 && userCategories.length === 0)) {
+    const rawUncategorized = visibleMaterials.filter((m) => !subjectMap.has(m.subjectId));
+    if (rawUncategorized.length > 0 || (visibleMaterials.length === 0 && userCategories.length === 0)) {
       list.push({
         key: 'uncategorized',
         filterKey: 'uncategorized',
         kind: 'uncategorized',
         title: 'カテゴリなし',
         color: '#84cc16',
-        materials: uncategorized,
+        materials: applyCustomMaterialOrder(rawUncategorized, categoryOrderMap['uncategorized']),
       });
     }
 
     return list;
-  }, [userCategories, subjects, visibleMaterials, materialMap, subjectMap, selectedFilter]);
+  }, [userCategories, subjects, visibleMaterials, materialMap, subjectMap, selectedFilter, categoryOrderMap]);
 
   const visibleSections = useMemo(() => {
     if (selectedFilter === 'all') return sections;
@@ -359,6 +423,52 @@ export const RecordView: React.FC = () => {
     } finally {
       setIsDeletingMaterial(false);
     }
+  };
+
+  const handleMoveMaterialInSection = async (
+    section: CatalogSection,
+    fromIndex: number,
+    toIndex: number
+  ) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= section.materials.length ||
+      toIndex >= section.materials.length
+    ) {
+      return;
+    }
+
+    const reorderedVisibleIds = section.materials.map((m) => m.id);
+    const [movedId] = reorderedVisibleIds.splice(fromIndex, 1);
+    reorderedVisibleIds.splice(toIndex, 0, movedId);
+
+    if (section.kind === 'user' && section.userCategory) {
+      const visibleSet = new Set(reorderedVisibleIds);
+      let cursor = 0;
+      const mergedIds = section.userCategory.materialIds.map((id) =>
+        visibleSet.has(id) ? reorderedVisibleIds[cursor++] : id
+      );
+      while (cursor < reorderedVisibleIds.length) {
+        mergedIds.push(reorderedVisibleIds[cursor++]);
+      }
+      try {
+        await updateUserCategory(section.userCategory.id, { materialIds: mergedIds });
+      } catch {
+        setErrorMessage('教材の並び替え保存に失敗しました。');
+      }
+      return;
+    }
+
+    setCategoryOrderMap((prev) => {
+      const next = {
+        ...prev,
+        [section.filterKey]: reorderedVisibleIds,
+      };
+      writeCategoryOrderMap(currentUser?.id, next);
+      return next;
+    });
   };
 
   const defaultAddSubjectId = useMemo(() => {
@@ -643,177 +753,284 @@ export const RecordView: React.FC = () => {
 
       {/* カテゴリ別 教材セクション一覧 */}
       <div className="space-y-6 pt-1">
-        {visibleSections.map((section) => (
-          <section key={section.key} className="space-y-3">
-            {/* カテゴリ見出し */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <Bookmark
-                  className="w-4 h-4 shrink-0 fill-current"
-                  style={{ color: section.color }}
-                />
-                <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                  {section.title}
-                </h2>
-                <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono tabular-nums shrink-0">
-                  {section.materials.length}冊
-                </span>
-              </div>
+        {visibleSections.map((section) => {
+          const isReorderingSection = reorderingSectionKey === section.key;
 
-              {section.kind === 'user' && section.userCategory && (
-                <button
-                  type="button"
-                  onClick={() => setAssignTargetCategory(section.userCategory!)}
-                  className="text-xs font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0"
-                  style={{ color: accentColor }}
-                >
-                  教材を編集
-                </button>
-              )}
-            </div>
+          return (
+            <section key={section.key} className="space-y-3">
+              {/* カテゴリ見出し */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Bookmark
+                    className="w-4 h-4 shrink-0 fill-current"
+                    style={{ color: section.color }}
+                  />
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                    {section.title}
+                  </h2>
+                  <span className="text-xs text-zinc-400 dark:text-zinc-500 font-mono tabular-nums shrink-0">
+                    {section.materials.length}冊
+                  </span>
+                </div>
 
-            {section.materials.length === 0 ? (
-              <div className="py-6 px-4 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-center space-y-2">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {section.kind === 'user'
-                    ? `「${section.title}」にはまだ教材が登録されていません。`
-                    : `「${section.title}」の教材はまだありません。`}
-                </p>
-                {section.kind === 'user' && section.userCategory ? (
-                  <button
-                    type="button"
-                    onClick={() => setAssignTargetCategory(section.userCategory!)}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>教材を割り当てる</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleOpenAddMaterial}
-                    className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>教材を追加</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                {section.materials.map((mat) => {
-                  const sub = subjectMap.get(mat.subjectId);
-                  const cardMenuKey = `${section.key}::${mat.id}`;
-                  const isMenuOpen = openCardMenuKey === cardMenuKey;
-                  const assignedCats = categoriesByMaterialId.get(mat.id) || [];
-
-                  const secondaryLabel =
-                    section.kind === 'user'
-                      ? sub?.name || 'その他'
-                      : assignedCats.length > 0
-                      ? assignedCats.map((c) => c.name).join(' · ')
-                      : '';
-
-                  return (
-                    <div
-                      key={cardMenuKey}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openEntryForMaterial(mat)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          openEntryForMaterial(mat);
-                        }
+                <div className="flex items-center gap-2 shrink-0">
+                  {section.materials.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenCardMenuKey(null);
+                        setReorderingSectionKey((prev) =>
+                          prev === section.key ? null : section.key
+                        );
                       }}
-                      className="group relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 flex flex-col justify-between gap-2.5 text-left hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-zinc-400"
+                      className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+                        isReorderingSection
+                          ? 'border-transparent'
+                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                      }`}
+                      style={
+                        isReorderingSection
+                          ? { backgroundColor: accentColor, color: accentForeground }
+                          : undefined
+                      }
                     >
-                      {/* カード右上 … メニュー */}
-                      <div className="flex justify-end -mt-1 -mr-1">
-                        <button
-                          type="button"
-                          aria-label={`${mat.name} のメニュー`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setOpenHeaderMenu(false);
-                            setOpenCardMenuKey((prev) =>
-                              prev === cardMenuKey ? null : cardMenuKey
-                            );
-                          }}
-                          className="w-8 h-8 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                        >
-                          <MoreHorizontal className="w-4 h-4" />
-                        </button>
-                      </div>
+                      {isReorderingSection ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>並び替え完了</span>
+                        </>
+                      ) : (
+                        <>
+                          <ArrowUpDown className="w-3.5 h-3.5" />
+                          <span>順番変更</span>
+                        </>
+                      )}
+                    </button>
+                  )}
 
-                      {isMenuOpen && (
-                        <div
-                          onClick={(e) => e.stopPropagation()}
-                          className="absolute right-2 top-10 z-20 w-48 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-1.5"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openEntryForMaterial(mat)}
-                            className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer"
+                  {section.kind === 'user' && section.userCategory && (
+                    <button
+                      type="button"
+                      onClick={() => setAssignTargetCategory(section.userCategory!)}
+                      className="text-xs font-semibold hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                      style={{ color: accentColor }}
+                    >
+                      教材を編集
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {isReorderingSection && (
+                <div className="px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 text-[11px] text-zinc-600 dark:text-zinc-300 flex items-center justify-between gap-2">
+                  <span>カードの ← / → ボタン（またはドラッグ）で表示順を変更できます</span>
+                </div>
+              )}
+
+              {section.materials.length === 0 ? (
+                <div className="py-6 px-4 rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-center space-y-2">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {section.kind === 'user'
+                      ? `「${section.title}」にはまだ教材が登録されていません。`
+                      : `「${section.title}」の教材はまだありません。`}
+                  </p>
+                  {section.kind === 'user' && section.userCategory ? (
+                    <button
+                      type="button"
+                      onClick={() => setAssignTargetCategory(section.userCategory!)}
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>教材を割り当てる</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleOpenAddMaterial}
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>教材を追加</span>
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                  {section.materials.map((mat, matIdx) => {
+                    const sub = subjectMap.get(mat.subjectId);
+                    const cardMenuKey = `${section.key}::${mat.id}`;
+                    const isMenuOpen = openCardMenuKey === cardMenuKey;
+                    const assignedCats = categoriesByMaterialId.get(mat.id) || [];
+
+                    const secondaryLabel =
+                      section.kind === 'user'
+                        ? sub?.name || 'その他'
+                        : assignedCats.length > 0
+                        ? assignedCats.map((c) => c.name).join(' · ')
+                        : '';
+
+                    const isDragSource =
+                      draggingCard?.sectionKey === section.key && draggingCard.index === matIdx;
+
+                    return (
+                      <div
+                        key={cardMenuKey}
+                        role={isReorderingSection ? undefined : 'button'}
+                        tabIndex={isReorderingSection ? undefined : 0}
+                        draggable={isReorderingSection}
+                        onDragStart={() => {
+                          if (!isReorderingSection) return;
+                          setDraggingCard({ sectionKey: section.key, index: matIdx });
+                        }}
+                        onDragOver={(e) => {
+                          if (!isReorderingSection || draggingCard?.sectionKey !== section.key) return;
+                          e.preventDefault();
+                        }}
+                        onDrop={(e) => {
+                          if (!isReorderingSection || draggingCard?.sectionKey !== section.key) return;
+                          e.preventDefault();
+                          void handleMoveMaterialInSection(section, draggingCard.index, matIdx);
+                          setDraggingCard(null);
+                        }}
+                        onDragEnd={() => setDraggingCard(null)}
+                        onClick={() => {
+                          if (isReorderingSection) return;
+                          openEntryForMaterial(mat);
+                        }}
+                        onKeyDown={(e) => {
+                          if (isReorderingSection) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            openEntryForMaterial(mat);
+                          }
+                        }}
+                        className={`group relative bg-white dark:bg-zinc-900 border rounded-lg p-3 flex flex-col justify-between gap-2.5 text-left transition-colors ${
+                          isReorderingSection
+                            ? isDragSource
+                              ? 'border-zinc-500 dark:border-zinc-400 opacity-60 cursor-grabbing'
+                              : 'border-zinc-300 dark:border-zinc-700 cursor-grab'
+                            : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 cursor-pointer focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-zinc-400'
+                        }`}
+                      >
+                        {/* カード右上 … メニュー or 並び替えバー */}
+                        {isReorderingSection ? (
+                          <div className="flex items-center justify-between gap-1 -mt-0.5 pb-1 border-b border-zinc-100 dark:border-zinc-800">
+                            <button
+                              type="button"
+                              disabled={matIdx === 0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleMoveMaterialInSection(section, matIdx, matIdx - 1);
+                              }}
+                              aria-label={`${mat.name} を前へ移動`}
+                              className="w-8 h-8 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowLeft className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="text-[11px] font-mono font-bold tabular-nums text-zinc-500 dark:text-zinc-400">
+                              {matIdx + 1} / {section.materials.length}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={matIdx === section.materials.length - 1}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleMoveMaterialInSection(section, matIdx, matIdx + 1);
+                              }}
+                              aria-label={`${mat.name} を後ろへ移動`}
+                              className="w-8 h-8 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex justify-end -mt-1 -mr-1">
+                            <button
+                              type="button"
+                              aria-label={`${mat.name} のメニュー`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenHeaderMenu(false);
+                                setOpenCardMenuKey((prev) =>
+                                  prev === cardMenuKey ? null : cardMenuKey
+                                );
+                              }}
+                              className="w-8 h-8 rounded-md flex items-center justify-center text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+
+                        {!isReorderingSection && isMenuOpen && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute right-2 top-10 z-20 w-48 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg py-1.5"
                           >
-                            <Edit3 className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                            <span>学習を記録する</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOpenCardMenuKey(null);
-                              setMembershipTargetMaterial(mat);
-                            }}
-                            className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer"
-                          >
-                            <Bookmark className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
-                            <span>所属カテゴリを編集</span>
-                          </button>
-                          {canUserDeleteMaterial(mat, currentUser) ? (
+                            <button
+                              type="button"
+                              onClick={() => openEntryForMaterial(mat)}
+                              className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                              <span>学習を記録する</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => {
                                 setOpenCardMenuKey(null);
-                                setConfirmDeleteMaterial(mat);
+                                setMembershipTargetMaterial(mat);
                               }}
-                              className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
+                              className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer"
                             >
-                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                              <span>教材を削除</span>
+                              <Bookmark className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                              <span>所属カテゴリを編集</span>
                             </button>
-                          ) : isTeacherManagedMaterial(mat) ? (
-                            <div className="px-3 py-1.5 mt-1 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-400 dark:text-zinc-500 flex items-center gap-1.5">
-                              <Lock className="w-3 h-3 shrink-0" />
-                              <span>標準教材（削除不可）</span>
-                            </div>
-                          ) : null}
-                        </div>
-                      )}
-
-                      {/* 表紙サムネイル */}
-                      <div className="py-1">
-                        <MaterialCover material={mat} subject={sub} size="md" />
-                      </div>
-
-                      {/* 教材名 ＋ 控えめな所属サブテキスト */}
-                      <div className="space-y-0.5 min-w-0">
-                        <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-snug line-clamp-2">
-                          {mat.name}
-                        </div>
-                        {secondaryLabel && (
-                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                            {secondaryLabel}
+                            {canUserDeleteMaterial(mat, currentUser) ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenCardMenuKey(null);
+                                  setConfirmDeleteMaterial(mat);
+                                }}
+                                className="w-full min-h-[38px] px-3 py-1.5 text-left text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-2 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>教材を削除</span>
+                              </button>
+                            ) : isTeacherManagedMaterial(mat) ? (
+                              <div className="px-3 py-1.5 mt-1 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-zinc-400 dark:text-zinc-500 flex items-center gap-1.5">
+                                <Lock className="w-3 h-3 shrink-0" />
+                                <span>標準教材（削除不可）</span>
+                              </div>
+                            ) : null}
                           </div>
                         )}
+
+                        {/* 表紙サムネイル */}
+                        <div className="py-1">
+                          <MaterialCover material={mat} subject={sub} size="md" />
+                        </div>
+
+                        {/* 教材名 ＋ 控えめな所属サブテキスト */}
+                        <div className="space-y-0.5 min-w-0">
+                          <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-snug line-clamp-2">
+                            {mat.name}
+                          </div>
+                          {secondaryLabel && (
+                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                              {secondaryLabel}
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        ))}
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
 
       {/* 下部中央「教材を追加」ボタン */}
