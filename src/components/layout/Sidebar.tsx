@@ -73,7 +73,7 @@ export const Sidebar: React.FC = () => {
   const teacherMenuItems: { id: NavTab; label: string; icon: LucideIcon }[] = [
     { id: 'teacher_stats', label: '生徒学習統計', icon: Users },
     { id: 'teacher_tasks', label: '課題配信', icon: ClipboardList },
-    { id: 'teacher_materials', label: '教材構造マスター', icon: Layers },
+    { id: 'teacher_materials', label: '教材管理', icon: Layers },
     { id: 'settings', label: '設定', icon: Settings },
   ];
 

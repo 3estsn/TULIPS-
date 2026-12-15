@@ -15,7 +15,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   settings: '設定',
   teacher_stats: '生徒学習統計',
   teacher_tasks: '課題配信',
-  teacher_materials: '教材構造マスター',
+  teacher_materials: '教材管理',
   system_portal: 'システム管理',
   system_users: 'アカウント管理',
 };

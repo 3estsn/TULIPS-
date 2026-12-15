@@ -22,7 +22,13 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { StudyRecord, User, calculateTaskPace } from '../../domain/models/index.ts';
+import {
+  StudyRecord,
+  User,
+  calculateTaskPace,
+  formatElectiveSubjectsLabel,
+  formatStudentTrackLabel,
+} from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { formatMinutes } from '../../utils/timeFormat.ts';
 import { useSupabaseRealtime } from '../../hooks/useSupabaseRealtime.ts';
@@ -322,7 +328,19 @@ export const TeacherDashboardView: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap font-medium font-mono tabular-nums">
-                        {s.user.grade}年 {s.user.classRoom} {s.user.studentNumber ? `${s.user.studentNumber}番` : ''}
+                        <div>
+                          {s.user.grade}年 {s.user.classRoom} {s.user.studentNumber ? `${s.user.studentNumber}番` : ''}
+                        </div>
+                        <div className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400 mt-0.5">
+                          {Number(s.user.grade) === 1
+                            ? '1年共通履修'
+                            : formatStudentTrackLabel(s.user.track)}
+                          {Number(s.user.grade) !== 1 &&
+                          Array.isArray(s.user.electiveSubjects) &&
+                          s.user.electiveSubjects.length > 0
+                            ? ` · ${formatElectiveSubjectsLabel(s.user.electiveSubjects)}`
+                            : ''}
+                        </div>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap font-mono tabular-nums">
                         <span className="font-bold text-zinc-900 dark:text-zinc-100 text-sm">
@@ -387,9 +405,20 @@ export const TeacherDashboardView: React.FC = () => {
             {/* モーダルヘッダー */}
             <div className="p-4 sm:p-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
               <div>
-                <div className="flex items-center space-x-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="text-xs font-semibold font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
                     {selectedStudent.user.grade}年 {selectedStudent.user.classRoom} {selectedStudent.user.studentNumber ? `${selectedStudent.user.studentNumber}番` : ''}
+                  </span>
+                  <span className="text-xs text-zinc-400">·</span>
+                  <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">
+                    {Number(selectedStudent.user.grade) === 1
+                      ? '1年共通履修'
+                      : formatStudentTrackLabel(selectedStudent.user.track)}
+                    {Number(selectedStudent.user.grade) !== 1 &&
+                    Array.isArray(selectedStudent.user.electiveSubjects) &&
+                    selectedStudent.user.electiveSubjects.length > 0
+                      ? ` · ${formatElectiveSubjectsLabel(selectedStudent.user.electiveSubjects)}`
+                      : ''}
                   </span>
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 mt-0.5">

@@ -204,10 +204,18 @@ function loadDatabase(): ConoHaDatabase {
       const seedMaterialMap = new Map(INITIAL_MATERIALS.map((m) => [m.id, m]));
       loaded.materials = (loaded.materials || []).map((m) => {
         const seed = seedMaterialMap.get(m.id);
-        if (seed && m.targetGrades === undefined && seed.targetGrades) {
-          return { ...m, targetGrades: seed.targetGrades };
+        if (!seed) return m;
+        let patched = m;
+        if (patched.targetGrades === undefined && seed.targetGrades) {
+          patched = { ...patched, targetGrades: seed.targetGrades };
         }
-        return m;
+        if (patched.targetTracks === undefined && seed.targetTracks) {
+          patched = { ...patched, targetTracks: seed.targetTracks };
+        }
+        if (patched.targetElectiveSubjects === undefined && seed.targetElectiveSubjects) {
+          patched = { ...patched, targetElectiveSubjects: seed.targetElectiveSubjects };
+        }
+        return patched;
       });
       return loaded;
     }
@@ -1166,21 +1174,42 @@ app.get('/api/materials', (req: Request, res: Response) => {
   }
 });
 
+function normalizeMaterialPayload(mat: Material): Material {
+  const cleaned = { ...mat };
+  if (cleaned.imageUrl === '') {
+    delete cleaned.imageUrl;
+  }
+  if (cleaned.isbn === '') {
+    delete cleaned.isbn;
+  }
+  if (cleaned.structure && typeof cleaned.structure === 'object') {
+    const struct = { ...(cleaned.structure as Record<string, any>) };
+    if (cleaned.imageUrl === undefined) delete struct.imageUrl;
+    if (cleaned.isbn === undefined) delete struct.isbn;
+    cleaned.structure = struct as Material['structure'];
+  }
+  return cleaned;
+}
+
 app.post('/api/materials', (req: Request, res: Response) => {
   const matId =
     req.body?.id ||
     `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
   const existingIdx = db.materials.findIndex((m) => m.id === matId);
   if (existingIdx !== -1) {
-    db.materials[existingIdx] = { ...db.materials[existingIdx], ...req.body, id: matId };
+    db.materials[existingIdx] = normalizeMaterialPayload({
+      ...db.materials[existingIdx],
+      ...req.body,
+      id: matId,
+    });
     saveDatabase(db);
     res.status(200).json(db.materials[existingIdx]);
     return;
   }
-  const newMaterial: Material = {
+  const newMaterial: Material = normalizeMaterialPayload({
     ...req.body,
     id: matId,
-  };
+  });
   db.materials.push(newMaterial);
   saveDatabase(db);
   res.status(201).json(newMaterial);
@@ -1191,7 +1220,7 @@ app.put('/api/materials/:id', (req: Request, res: Response) => {
   const idx = db.materials.findIndex((m) => m.id === id);
   if (idx === -1) {
     if (req.body && req.body.name && req.body.subjectId) {
-      const upserted: Material = { ...req.body, id };
+      const upserted: Material = normalizeMaterialPayload({ ...req.body, id });
       db.materials.push(upserted);
       saveDatabase(db);
       res.json(upserted);
@@ -1200,7 +1229,7 @@ app.put('/api/materials/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Material not found' });
     return;
   }
-  db.materials[idx] = { ...db.materials[idx], ...req.body, id };
+  db.materials[idx] = normalizeMaterialPayload({ ...db.materials[idx], ...req.body, id });
   saveDatabase(db);
   res.json(db.materials[idx]);
 });
@@ -1442,6 +1471,10 @@ app.post('/api/auth/session', (req: Request, res: Response) => {
       profileInitialized: isFixedAdmin ? true : Boolean(incoming.profileInitialized ?? false),
       weeklyGoalMinutes: incoming.weeklyGoalMinutes || 900,
       focusSubjectId: incoming.focusSubjectId || 'math',
+      ...(incoming.track ? { track: incoming.track } : {}),
+      ...(Array.isArray(incoming.electiveSubjects)
+        ? { electiveSubjects: incoming.electiveSubjects }
+        : {}),
     };
     db.users.push(resolvedUser);
   }

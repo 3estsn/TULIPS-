@@ -38,6 +38,7 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
             src={material.imageUrl}
             alt={material.name}
             loading="lazy"
+            referrerPolicy="no-referrer"
             onError={() => setImageError(true)}
             className="w-full h-full object-cover"
           />
@@ -81,6 +82,7 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
           src={material.imageUrl}
           alt={material.name}
           loading="lazy"
+          referrerPolicy="no-referrer"
           onError={() => setImageError(true)}
           className="w-full h-full object-cover"
         />

@@ -80,8 +80,13 @@ CREATE TABLE IF NOT EXISTS public.users (
     class_room TEXT,
     student_number INTEGER,
     weekly_goal_minutes INTEGER DEFAULT 900,
-    focus_subject_id TEXT DEFAULT 'math'
+    focus_subject_id TEXT DEFAULT 'math',
+    track TEXT DEFAULT 'undecided',
+    elective_subjects JSONB DEFAULT '[]'::jsonb
 );
+
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS track TEXT DEFAULT 'undecided';
+ALTER TABLE public.users ADD COLUMN IF NOT EXISTS elective_subjects JSONB DEFAULT '[]'::jsonb;
 
 -- ==============================================================
 -- Supabase Realtime (リアルタイム同期) の有効化

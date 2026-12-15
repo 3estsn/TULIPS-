@@ -6,6 +6,8 @@
 import React, { useState } from 'react';
 import { Check, RefreshCw, UserCheck } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
+import { StudentTrack, applyCurriculumForGradeAndTrack } from '../../domain/models/index.ts';
+import { StudentCurriculumFields } from '../common/StudentCurriculumFields.tsx';
 
 export const FirstLoginProfileModal: React.FC = () => {
   const { currentUser, updateUserProfile, accentColor, accentForeground } = useApp();
@@ -13,12 +15,23 @@ export const FirstLoginProfileModal: React.FC = () => {
   const [grade, setGrade] = useState<number>(currentUser?.grade || 2);
   const [classRoom, setClassRoom] = useState<string>(currentUser?.classRoom || '1組');
   const [studentNumber, setStudentNumber] = useState<number>(currentUser?.studentNumber || 1);
+  const [track, setTrack] = useState<StudentTrack>(currentUser?.track || 'undecided');
+  const [electiveSubjects, setElectiveSubjects] = useState<string[]>(
+    currentUser?.electiveSubjects || []
+  );
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [avatarBroken, setAvatarBroken] = useState<boolean>(false);
 
   if (!currentUser || currentUser.role !== 'student' || currentUser.profileInitialized !== false) {
     return null;
   }
+
+  const handleGradeChange = (nextGrade: number) => {
+    const synced = applyCurriculumForGradeAndTrack(nextGrade, track, electiveSubjects, grade);
+    setGrade(nextGrade);
+    setTrack(synced.track);
+    setElectiveSubjects(synced.electiveSubjects);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,6 +42,8 @@ export const FirstLoginProfileModal: React.FC = () => {
         grade: Number(grade),
         classRoom: classRoom.trim() || '1組',
         studentNumber: Number(studentNumber),
+        track,
+        electiveSubjects,
         profileInitialized: true,
       });
     } finally {
@@ -46,9 +61,9 @@ export const FirstLoginProfileModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto overscroll-contain">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-md w-full p-6 space-y-5 my-auto">
-        <div className="flex items-center space-x-3 border-b border-zinc-200 dark:border-zinc-800 pb-3.5">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 flex items-center space-x-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
           {currentUser.avatarUrl && !avatarBroken ? (
             <img
               src={currentUser.avatarUrl}
@@ -78,72 +93,87 @@ export const FirstLoginProfileModal: React.FC = () => {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs sm:text-sm">
-          <div>
-            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-              表示名（氏名）
-            </label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="例: 山田 花子"
-              className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
-            />
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
+        <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4 text-xs sm:text-sm">
             <div>
               <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                学年
-              </label>
-              <select
-                value={grade}
-                onChange={(e) => setGrade(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums"
-              >
-                <option value={1}>1年</option>
-                <option value={2}>2年</option>
-                <option value={3}>3年</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                クラス
+                表示名（氏名）
               </label>
               <input
                 type="text"
                 required
-                value={classRoom}
-                onChange={(e) => setClassRoom(e.target.value)}
-                placeholder="1組"
-                className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="例: 山田 花子"
+                className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                出席番号
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={60}
-                required
-                value={studentNumber}
-                onChange={(e) => setStudentNumber(Number(e.target.value))}
-                className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums focus:outline-hidden"
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  学年
+                </label>
+                <select
+                  value={grade}
+                  onChange={(e) => handleGradeChange(Number(e.target.value))}
+                  className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums"
+                >
+                  <option value={1}>1年</option>
+                  <option value={2}>2年</option>
+                  <option value={3}>3年</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  クラス
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={classRoom}
+                  onChange={(e) => setClassRoom(e.target.value)}
+                  placeholder="1組"
+                  className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-sm focus:outline-hidden"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  出席番号
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={60}
+                  required
+                  value={studentNumber}
+                  onChange={(e) => setStudentNumber(Number(e.target.value))}
+                  className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-sm font-mono tabular-nums focus:outline-hidden"
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800">
+              <StudentCurriculumFields
+                compact
+                grade={grade}
+                track={track}
+                electiveSubjects={electiveSubjects}
+                onChange={(next) => {
+                  setTrack(next.track);
+                  setElectiveSubjects(next.electiveSubjects);
+                }}
               />
             </div>
           </div>
 
-          <div className="pt-2 space-y-2">
+          <div className="px-6 py-3.5 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 space-y-1.5 shrink-0">
             <button
               type="submit"
               disabled={isSaving}
-              className="w-full py-3 rounded-md font-bold text-sm flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+              className="w-full py-2.5 rounded-md font-bold text-sm flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity whitespace-nowrap"
               style={{ backgroundColor: accentColor, color: accentForeground }}
             >
               {isSaving ? (
@@ -159,7 +189,7 @@ export const FirstLoginProfileModal: React.FC = () => {
               type="button"
               onClick={handleSkip}
               disabled={isSaving}
-              className="w-full py-2 text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
+              className="w-full py-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer"
             >
               あとで設定画面から変更する
             </button>

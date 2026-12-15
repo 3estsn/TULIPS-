@@ -12,6 +12,56 @@ export function isFixedSystemAdminEmail(email?: string | null): boolean {
   return email.trim().toLowerCase() === FIXED_SYSTEM_ADMIN_EMAIL.toLowerCase();
 }
 
+export type StudentTrack = 'humanities' | 'science' | 'undecided';
+export type MaterialTargetTrack = 'humanities' | 'science';
+
+export interface ElectiveSubjectOption {
+  id: string;
+  label: string;
+  subjectId: string;
+  recommendedTracks: MaterialTargetTrack[];
+  curriculumGroup: 'grade1_core' | 'track_choice' | 'extra';
+}
+
+export const ELECTIVE_SUBJECT_OPTIONS: readonly ElectiveSubjectOption[] = [
+  // 1年次共通・理科/社会基礎
+  { id: 'biology', label: '生物', subjectId: 'science', recommendedTracks: ['science'], curriculumGroup: 'track_choice' },
+  { id: 'physics', label: '物理', subjectId: 'science', recommendedTracks: ['science'], curriculumGroup: 'track_choice' },
+  { id: 'chemistry', label: '化学', subjectId: 'science', recommendedTracks: ['humanities', 'science'], curriculumGroup: 'grade1_core' },
+  { id: 'geography', label: '地理', subjectId: 'social', recommendedTracks: ['science'], curriculumGroup: 'grade1_core' },
+  { id: 'modern_history', label: '歴史総合', subjectId: 'social', recommendedTracks: ['humanities', 'science'], curriculumGroup: 'grade1_core' },
+  { id: 'public_civics', label: '公共', subjectId: 'social', recommendedTracks: ['humanities', 'science'], curriculumGroup: 'grade1_core' },
+  // 2・3年 文系/理系 選択科目
+  { id: 'japanese_history', label: '日本史', subjectId: 'social', recommendedTracks: ['humanities'], curriculumGroup: 'track_choice' },
+  { id: 'world_history', label: '世界史', subjectId: 'social', recommendedTracks: ['humanities'], curriculumGroup: 'track_choice' },
+  { id: 'politics_economics', label: '政治・経済', subjectId: 'social', recommendedTracks: ['humanities'], curriculumGroup: 'track_choice' },
+  // その他・発展選択科目
+  { id: 'math_3c', label: '数学III・C', subjectId: 'math', recommendedTracks: ['science'], curriculumGroup: 'extra' },
+  { id: 'earth_science', label: '地学', subjectId: 'science', recommendedTracks: ['humanities', 'science'], curriculumGroup: 'extra' },
+  { id: 'ethics', label: '倫理', subjectId: 'social', recommendedTracks: ['humanities'], curriculumGroup: 'extra' },
+];
+
+export const SCHOOL_CURRICULUM = {
+  grade1: {
+    coreSubjectNames: ['国語', '英語', '数学', '生物', '物理', '地理', '歴史総合', '公共'] as readonly string[],
+    autoElectiveIds: ['biology', 'physics', 'geography', 'modern_history', 'public_civics'] as readonly string[],
+  },
+  grade23: {
+    commonSubjectNames: ['国語', '英語', '数学'] as readonly string[],
+    humanities: {
+      commonSubjectNames: ['国語', '英語', '数学', '化学', '政治・経済'] as readonly string[],
+      autoElectiveIds: ['chemistry', 'politics_economics'] as readonly string[],
+      exclusiveElectiveIds: ['japanese_history', 'world_history'] as readonly string[],
+    },
+    science: {
+      commonSubjectNames: ['国語', '英語', '数学', '化学', '地理'] as readonly string[],
+      autoElectiveIds: ['chemistry', 'geography'] as readonly string[],
+      exclusiveElectiveIds: ['biology', 'physics'] as readonly string[],
+    },
+  },
+  extraElectiveIds: ['math_3c', 'earth_science', 'ethics'] as readonly string[],
+} as const;
+
 export interface User {
   id: string;
   name: string;
@@ -21,6 +71,8 @@ export interface User {
   grade?: number; // 1, 2, 3
   classRoom?: string; // "1組", "2組" など
   studentNumber?: number; // 出席番号
+  track?: StudentTrack; // 文理選択 ('humanities' | 'science' | 'undecided')
+  electiveSubjects?: string[]; // 選択科目IDの配列 (ELECTIVE_SUBJECT_OPTIONS)
   avatarUrl?: string;
   isGoogleAccount?: boolean;
   profileInitialized?: boolean; // 初回Googleログイン時のプロフィール初期確認済みフラグ
@@ -82,6 +134,8 @@ export interface Material {
   imageUrl?: string;
   isbn?: string;
   targetGrades?: number[]; // 表示対象の生徒学年 (例: [1], [1, 2], [1, 2, 3])
+  targetTracks?: MaterialTargetTrack[]; // 対象文理 (未指定・空・両方=文理共通, ['humanities']=文系, ['science']=理系)
+  targetElectiveSubjects?: string[]; // 対象選択科目 (未指定・空=全生徒共通)
   createdByUserId?: string;
   createdByRole?: UserRole;
   structure?: MaterialStructure;
@@ -122,25 +176,143 @@ export function isTeacherManagedMaterial(material?: Partial<Material> | null): b
 }
 
 /**
+ * 導入校の学年・文理カリキュラムを踏まえた「実質履修中の選択科目ID」を返す
+ */
+export function getEffectiveStudentElectives(
+  user?: Pick<User, 'grade' | 'track' | 'electiveSubjects'> | null
+): string[] {
+  const explicit = Array.isArray(user?.electiveSubjects)
+    ? user.electiveSubjects.filter(Boolean)
+    : [];
+  const merged = new Set<string>(explicit);
+  const grade = Number(user?.grade);
+
+  if (grade === 1) {
+    for (const id of SCHOOL_CURRICULUM.grade1.autoElectiveIds) {
+      merged.add(id);
+    }
+    return Array.from(merged);
+  }
+
+  if (user?.track === 'humanities') {
+    for (const id of SCHOOL_CURRICULUM.grade23.humanities.autoElectiveIds) {
+      merged.add(id);
+    }
+  } else if (user?.track === 'science') {
+    for (const id of SCHOOL_CURRICULUM.grade23.science.autoElectiveIds) {
+      merged.add(id);
+    }
+  }
+
+  return Array.from(merged);
+}
+
+/**
+ * 学年または文理の切替時に、導入校カリキュラムに沿って文理・選択科目配列を整形する
+ */
+export function applyCurriculumForGradeAndTrack(
+  nextGrade: number | undefined,
+  nextTrack: StudentTrack,
+  currentElectives: string[] = [],
+  prevGrade?: number
+): { track: StudentTrack; electiveSubjects: string[] } {
+  const extras = currentElectives.filter((id) =>
+    (SCHOOL_CURRICULUM.extraElectiveIds as readonly string[]).includes(id)
+  );
+
+  if (Number(nextGrade) === 1) {
+    return {
+      track: 'undecided',
+      electiveSubjects: Array.from(
+        new Set([...SCHOOL_CURRICULUM.grade1.autoElectiveIds, ...extras])
+      ),
+    };
+  }
+
+  if (nextTrack === 'humanities') {
+    const pickedExclusive = currentElectives.find((id) =>
+      (SCHOOL_CURRICULUM.grade23.humanities.exclusiveElectiveIds as readonly string[]).includes(id)
+    );
+    return {
+      track: 'humanities',
+      electiveSubjects: Array.from(
+        new Set([
+          ...SCHOOL_CURRICULUM.grade23.humanities.autoElectiveIds,
+          ...(pickedExclusive ? [pickedExclusive] : []),
+          ...extras,
+        ])
+      ),
+    };
+  }
+
+  if (nextTrack === 'science') {
+    const pickedExclusive = currentElectives.find((id) =>
+      (SCHOOL_CURRICULUM.grade23.science.exclusiveElectiveIds as readonly string[]).includes(id)
+    );
+    return {
+      track: 'science',
+      electiveSubjects: Array.from(
+        new Set([
+          ...SCHOOL_CURRICULUM.grade23.science.autoElectiveIds,
+          ...(pickedExclusive ? [pickedExclusive] : []),
+          ...extras,
+        ])
+      ),
+    };
+  }
+
+  // 1年 -> 2/3年(文理未選択)へ移行した場合は1年共通バンドルを外して未設定状態に戻す
+  if (Number(prevGrade) === 1) {
+    return {
+      track: 'undecided',
+      electiveSubjects: extras,
+    };
+  }
+
+  return {
+    track: 'undecided',
+    electiveSubjects: Array.from(new Set(currentElectives)),
+  };
+}
+
+/**
  * 生徒の「記録する」等に教材を表示すべきかを判定
- * - 教員・標準教材: targetGrades に生徒の学年が含まれる場合のみ表示（未指定時は全学年共通）
+ * - 教員・標準教材: targetGrades / targetTracks / targetElectiveSubjects が生徒属性と合致する場合に表示
  * - 生徒個人追加教材: 本人が追加したもののみ表示
  */
 export function canUserViewMaterialInRecord(
   material: Material,
-  user?: Pick<User, 'id' | 'role' | 'grade'> | null
+  user?: Pick<User, 'id' | 'role' | 'grade' | 'track' | 'electiveSubjects'> | null
 ): boolean {
   if (!user) return true;
   const isTeacherManaged = isTeacherManagedMaterial(material);
 
   if (user.role === 'student') {
     if (isTeacherManaged) {
+      // 1. 学年一致チェック
       const grades = material.targetGrades;
       if (Array.isArray(grades) && grades.length > 0) {
         const studentGrade = Number(user.grade);
         if (!Number.isFinite(studentGrade) || studentGrade < 1) return false;
-        return grades.includes(studentGrade);
+        if (!grades.includes(studentGrade)) return false;
       }
+
+      // 2. 文理選択チェック（教材側で文系/理系のいずれかのみに限定されている場合）
+      const tracks = material.targetTracks;
+      if (Array.isArray(tracks) && tracks.length === 1) {
+        if (!user.track || user.track === 'undecided') return false;
+        if (!tracks.includes(user.track)) return false;
+      }
+
+      // 3. 選択科目チェック（導入校カリキュラムによる自動履修科目も含めて1つ以上一致すれば表示）
+      const matElectives = material.targetElectiveSubjects;
+      if (Array.isArray(matElectives) && matElectives.length > 0) {
+        const effectiveElectives = getEffectiveStudentElectives(user);
+        if (effectiveElectives.length === 0) return false;
+        const hasMatch = matElectives.some((el) => effectiveElectives.includes(el));
+        if (!hasMatch) return false;
+      }
+
       return true;
     }
     if (material.createdByUserId) {
@@ -155,6 +327,53 @@ export function canUserViewMaterialInRecord(
     return material.createdByUserId === user.id;
   }
   return true;
+}
+
+/**
+ * 記録画面で、生徒の文理・選択科目（2・3年の択一など）が未設定のために非表示になっている教員教材があるか判定
+ */
+export function needsStudentCurriculumSetup(
+  user: Pick<User, 'id' | 'role' | 'grade' | 'track' | 'electiveSubjects'> | null | undefined,
+  materials: Material[]
+): boolean {
+  if (!user || user.role !== 'student') return false;
+  const studentGrade = Number(user.grade);
+  const effectiveElectives = getEffectiveStudentElectives(user);
+
+  const isGrade1 = studentGrade === 1;
+  const hasUnsetTrack = !isGrade1 && (!user.track || user.track === 'undecided');
+  const needsHumanitiesExclusive =
+    !isGrade1 &&
+    user.track === 'humanities' &&
+    !SCHOOL_CURRICULUM.grade23.humanities.exclusiveElectiveIds.some((id) =>
+      effectiveElectives.includes(id)
+    );
+  const needsScienceExclusive =
+    !isGrade1 &&
+    user.track === 'science' &&
+    !SCHOOL_CURRICULUM.grade23.science.exclusiveElectiveIds.some((id) =>
+      effectiveElectives.includes(id)
+    );
+
+  if (!hasUnsetTrack && !needsHumanitiesExclusive && !needsScienceExclusive) {
+    return false;
+  }
+
+  return materials.some((m) => {
+    if (!isTeacherManagedMaterial(m)) return false;
+    if (Array.isArray(m.targetGrades) && m.targetGrades.length > 0) {
+      if (!Number.isFinite(studentGrade) || !m.targetGrades.includes(studentGrade)) return false;
+    }
+    if (canUserViewMaterialInRecord(m, user)) return false;
+
+    const blockedByTrack =
+      hasUnsetTrack && Array.isArray(m.targetTracks) && m.targetTracks.length === 1;
+    const blockedByExclusive =
+      (hasUnsetTrack || needsHumanitiesExclusive || needsScienceExclusive) &&
+      Array.isArray(m.targetElectiveSubjects) &&
+      m.targetElectiveSubjects.length > 0;
+    return blockedByTrack || blockedByExclusive;
+  });
 }
 
 /**
@@ -182,6 +401,31 @@ export function formatTargetGradesLabel(targetGrades?: number[]): string {
     return '全学年';
   }
   return unique.map((g) => `${g}年`).join('・');
+}
+
+export function formatStudentTrackLabel(track?: StudentTrack | null): string {
+  if (track === 'humanities') return '文系';
+  if (track === 'science') return '理系';
+  return '文理未選択';
+}
+
+export function formatTargetTracksLabel(targetTracks?: MaterialTargetTrack[]): string {
+  if (!Array.isArray(targetTracks) || targetTracks.length === 0 || targetTracks.length >= 2) {
+    return '文理共通';
+  }
+  return targetTracks[0] === 'humanities' ? '文系のみ' : '理系のみ';
+}
+
+export function getElectiveSubjectLabel(id: string): string {
+  const found = ELECTIVE_SUBJECT_OPTIONS.find((opt) => opt.id === id);
+  return found ? found.label : id;
+}
+
+export function formatElectiveSubjectsLabel(electives?: string[]): string {
+  if (!Array.isArray(electives) || electives.length === 0) {
+    return '指定なし';
+  }
+  return electives.map(getElectiveSubjectLabel).join('・');
 }
 
 export const USER_CATEGORY_COLOR_PALETTE = [

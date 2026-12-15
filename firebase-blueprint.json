@@ -17,7 +17,9 @@
         "isGoogleAccount": { "type": "boolean" },
         "profileInitialized": { "type": "boolean" },
         "weeklyGoalMinutes": { "type": "number" },
-        "focusSubjectId": { "type": "string", "maxLength": 50 }
+        "focusSubjectId": { "type": "string", "maxLength": 50 },
+        "track": { "type": "string", "enum": ["humanities", "science", "undecided"] },
+        "electiveSubjects": { "type": "array" }
       },
       "required": ["id", "name", "email", "role"]
     },
@@ -84,7 +86,16 @@
         "id": { "type": "string" },
         "subjectId": { "type": "string", "maxLength": 50 },
         "name": { "type": "string", "maxLength": 200 },
-        "isDefault": { "type": "boolean" }
+        "isDefault": { "type": "boolean" },
+        "materialCategory": { "type": "string", "maxLength": 50 },
+        "imageUrl": { "type": "string", "maxLength": 400000 },
+        "isbn": { "type": "string", "maxLength": 30 },
+        "targetGrades": { "type": "array" },
+        "targetTracks": { "type": "array" },
+        "targetElectiveSubjects": { "type": "array" },
+        "createdByUserId": { "type": "string", "maxLength": 128 },
+        "createdByRole": { "type": "string", "enum": ["student", "teacher", "system"] },
+        "structure": { "type": "object" }
       },
       "required": ["id", "subjectId", "name"]
     },

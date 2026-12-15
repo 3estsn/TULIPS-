@@ -93,10 +93,12 @@ export class LocalStorageMaterialRepository implements IMaterialRepository {
       }
       throw new Error(`Material not found with id: ${id}`);
     }
-    const updated = {
+    const updated: Material = {
       ...this.materials[index],
       ...updates,
     };
+    if (updates.imageUrl === '') delete updated.imageUrl;
+    if (updates.isbn === '') delete updated.isbn;
     this.materials[index] = updated;
     this.save();
     return updated;

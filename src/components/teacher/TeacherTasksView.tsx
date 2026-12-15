@@ -693,7 +693,7 @@ export const TeacherTasksView: React.FC = () => {
           }}
         >
           <Layers className="w-4 h-4" />
-          <span>教材構造・種別マスター管理</span>
+          <span>教材管理</span>
           <span className="text-[11px] text-zinc-500 font-mono tabular-nums">({masterMaterials.length})</span>
         </button>
       </div>
@@ -855,7 +855,7 @@ export const TeacherTasksView: React.FC = () => {
                 {subjectPracticeMaterials.length === 0 ? (
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
                     <span>
-                      この教科に登録された演習教材はありません。教材構造・種別マスター管理から登録できます。
+                      この教科に登録された演習教材はありません。教材管理から登録できます。
                     </span>
                     <button
                       type="button"

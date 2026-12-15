@@ -21,10 +21,18 @@ import {
   User as UserIcon,
   RefreshCw,
 } from 'lucide-react';
-import { User, UserRole, isFixedSystemAdminEmail } from '../../domain/models/index.ts';
+import {
+  User,
+  UserRole,
+  applyCurriculumForGradeAndTrack,
+  formatElectiveSubjectsLabel,
+  formatStudentTrackLabel,
+  isFixedSystemAdminEmail,
+} from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { useApp } from '../../context/AppContext.tsx';
 import { useSupabaseRealtime } from '../../hooks/useSupabaseRealtime.ts';
+import { StudentCurriculumFields } from '../common/StudentCurriculumFields.tsx';
 
 export const UserManagementView: React.FC = () => {
   const { accentColor, accentForeground, currentUser, refreshData } = useApp();
@@ -46,6 +54,8 @@ export const UserManagementView: React.FC = () => {
     grade: 2,
     classRoom: '1組',
     studentNumber: 1,
+    track: 'undecided',
+    electiveSubjects: [],
   });
 
   const loadUsers = useCallback(async () => {
@@ -91,6 +101,9 @@ export const UserManagementView: React.FC = () => {
             : undefined,
         classRoom: editingUser.classRoom?.trim(),
         studentNumber: editingUser.role === 'student' ? Number(editingUser.studentNumber) : undefined,
+        track: editingUser.role === 'student' ? editingUser.track || 'undecided' : undefined,
+        electiveSubjects:
+          editingUser.role === 'student' ? editingUser.electiveSubjects || [] : undefined,
       });
 
       setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
@@ -140,12 +153,24 @@ export const UserManagementView: React.FC = () => {
             : undefined,
         classRoom: newUserData.classRoom?.trim() || (newUserData.role === 'teacher' ? '担当教諭' : '1組'),
         studentNumber: newUserData.role === 'student' ? Number(newUserData.studentNumber) : undefined,
+        track: newUserData.role === 'student' ? newUserData.track || 'undecided' : undefined,
+        electiveSubjects:
+          newUserData.role === 'student' ? newUserData.electiveSubjects || [] : undefined,
         weeklyGoalMinutes: 900,
         focusSubjectId: 'math',
       });
       setUsers((prev) => [created, ...prev]);
       setIsAddModalOpen(false);
-      setNewUserData({ name: '', email: '', role: 'student', grade: 2, classRoom: '1組', studentNumber: 1 });
+      setNewUserData({
+        name: '',
+        email: '',
+        role: 'student',
+        grade: 2,
+        classRoom: '1組',
+        studentNumber: 1,
+        track: 'undecided',
+        electiveSubjects: [],
+      });
       showNotification('success', `${created.name} のアカウントを作成しました。`);
       await refreshData();
     } catch (err: any) {
@@ -341,9 +366,21 @@ export const UserManagementView: React.FC = () => {
                       </td>
                       <td className="py-3 px-4 text-zinc-600 dark:text-zinc-400 font-mono tabular-nums">
                         {u.role === 'student' ? (
-                          <span>
-                            {u.grade ? `${u.grade}年` : ''} {u.classRoom || '1組'} {u.studentNumber ? `${u.studentNumber}番` : ''}
-                          </span>
+                          <div>
+                            <div>
+                              {u.grade ? `${u.grade}年` : ''} {u.classRoom || '1組'} {u.studentNumber ? `${u.studentNumber}番` : ''}
+                            </div>
+                            <div className="text-[11px] font-sans text-zinc-500 dark:text-zinc-400 mt-0.5">
+                              {Number(u.grade) === 1
+                                ? '1年共通履修'
+                                : formatStudentTrackLabel(u.track)}
+                              {Number(u.grade) !== 1 &&
+                              Array.isArray(u.electiveSubjects) &&
+                              u.electiveSubjects.length > 0
+                                ? ` · ${formatElectiveSubjectsLabel(u.electiveSubjects)}`
+                                : ''}
+                            </div>
+                          </div>
                         ) : u.role === 'teacher' ? (
                           <span className="font-sans">
                             {u.grade ? `${u.grade}学年担任 · ` : ''}
@@ -419,8 +456,8 @@ export const UserManagementView: React.FC = () => {
       {/* アカウント編集モーダル */}
       {editingUser && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 shrink-0">
               <div className="flex items-center space-x-2.5">
                 <div className="w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center">
                   <Edit2 className="w-4 h-4" />
@@ -438,127 +475,174 @@ export const UserManagementView: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSaveEdit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  氏名
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={editingUser.name}
-                  onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
-                />
-              </div>
+            <form onSubmit={handleSaveEdit} className="flex-1 min-h-0 flex flex-col">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    氏名
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editingUser.name}
+                    onChange={(e) => setEditingUser({ ...editingUser, name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  アカウントのロール（権限）
-                </label>
-                {isFixedSystemAdminEmail(editingUser.authEmail) || isFixedSystemAdminEmail(editingUser.email) ? (
-                  <div className="p-3 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
-                    システム管理者固定アカウントのため、ロールは「システム」に固定されています。
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    アカウントのロール（権限）
+                  </label>
+                  {isFixedSystemAdminEmail(editingUser.authEmail) || isFixedSystemAdminEmail(editingUser.email) ? (
+                    <div className="p-3 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                      システム管理者固定アカウントのため、ロールは「システム」に固定されています。
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 gap-2">
+                      {(['student', 'teacher', 'system'] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setEditingUser({ ...editingUser, role: r })}
+                          className={`py-2 px-3 rounded-md border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                            editingUser.role === r
+                              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                              : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                          }`}
+                        >
+                          {r === 'student' ? '生徒' : r === 'teacher' ? '先生' : 'システム'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    メールアドレス
+                  </label>
+                  <input
+                    type="email"
+                    value={editingUser.email || ''}
+                    onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
+                    placeholder="name@tulips-high.ed.jp"
+                    className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
+                  />
+                </div>
+
+                {editingUser.role === 'student' ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          学年
+                        </label>
+                        <select
+                          value={editingUser.grade || 2}
+                          onChange={(e) => {
+                            const nextGrade = Number(e.target.value);
+                            const synced = applyCurriculumForGradeAndTrack(
+                              nextGrade,
+                              editingUser.track || 'undecided',
+                              editingUser.electiveSubjects || [],
+                              editingUser.grade
+                            );
+                            setEditingUser({
+                              ...editingUser,
+                              grade: nextGrade,
+                              track: synced.track,
+                              electiveSubjects: synced.electiveSubjects,
+                            });
+                          }}
+                          className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                        >
+                          <option value={1}>1年生</option>
+                          <option value={2}>2年生</option>
+                          <option value={3}>3年生</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          クラス
+                        </label>
+                        <input
+                          type="text"
+                          value={editingUser.classRoom || ''}
+                          onChange={(e) => setEditingUser({ ...editingUser, classRoom: e.target.value })}
+                          placeholder="例: 1組"
+                          className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          出席番号
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="60"
+                          value={editingUser.studentNumber || 1}
+                          onChange={(e) => setEditingUser({ ...editingUser, studentNumber: Number(e.target.value) })}
+                          className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-mono tabular-nums focus:outline-hidden"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                      <StudentCurriculumFields
+                        compact
+                        grade={editingUser.grade || 2}
+                        track={editingUser.track || 'undecided'}
+                        electiveSubjects={editingUser.electiveSubjects || []}
+                        onChange={(next) =>
+                          setEditingUser({
+                            ...editingUser,
+                            track: next.track,
+                            electiveSubjects: next.electiveSubjects,
+                          })
+                        }
+                      />
+                    </div>
+                  </div>
+                ) : editingUser.role === 'teacher' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                        担当学年（標準教材の初期設定に連動）
+                      </label>
+                      <select
+                        value={editingUser.grade || ''}
+                        onChange={(e) =>
+                          setEditingUser({
+                            ...editingUser,
+                            grade: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
+                        className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                      >
+                        <option value="">指定なし（全学年共通）</option>
+                        <option value={1}>1学年</option>
+                        <option value={2}>2学年</option>
+                        <option value={3}>3学年</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                        担当・分掌
+                      </label>
+                      <input
+                        type="text"
+                        value={editingUser.classRoom || ''}
+                        onChange={(e) => setEditingUser({ ...editingUser, classRoom: e.target.value })}
+                        placeholder="例: 数学科・1学年担任"
+                        className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                      />
+                    </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['student', 'teacher', 'system'] as const).map((r) => (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => setEditingUser({ ...editingUser, role: r })}
-                        className={`py-2 px-3 rounded-md border text-xs font-bold transition-colors cursor-pointer ${
-                          editingUser.role === r
-                            ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                            : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
-                        }`}
-                      >
-                        {r === 'student' ? '生徒' : r === 'teacher' ? '先生' : 'システム'}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  メールアドレス
-                </label>
-                <input
-                  type="email"
-                  value={editingUser.email || ''}
-                  onChange={(e) => setEditingUser({ ...editingUser, email: e.target.value })}
-                  placeholder="name@tulips-high.ed.jp"
-                  className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
-                />
-              </div>
-
-              {editingUser.role === 'student' ? (
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      学年
-                    </label>
-                    <select
-                      value={editingUser.grade || 2}
-                      onChange={(e) => setEditingUser({ ...editingUser, grade: Number(e.target.value) })}
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                    >
-                      <option value={1}>1年生</option>
-                      <option value={2}>2年生</option>
-                      <option value={3}>3年生</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      クラス
-                    </label>
-                    <input
-                      type="text"
-                      value={editingUser.classRoom || ''}
-                      onChange={(e) => setEditingUser({ ...editingUser, classRoom: e.target.value })}
-                      placeholder="例: 1組"
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      出席番号
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="60"
-                      value={editingUser.studentNumber || 1}
-                      onChange={(e) => setEditingUser({ ...editingUser, studentNumber: Number(e.target.value) })}
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono tabular-nums focus:outline-hidden"
-                    />
-                  </div>
-                </div>
-              ) : editingUser.role === 'teacher' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      担当学年（標準教材の初期設定に連動）
-                    </label>
-                    <select
-                      value={editingUser.grade || ''}
-                      onChange={(e) =>
-                        setEditingUser({
-                          ...editingUser,
-                          grade: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                    >
-                      <option value="">指定なし（全学年共通）</option>
-                      <option value={1}>1学年</option>
-                      <option value={2}>2学年</option>
-                      <option value={3}>3学年</option>
-                    </select>
-                  </div>
                   <div>
                     <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
                       担当・分掌
@@ -567,38 +651,25 @@ export const UserManagementView: React.FC = () => {
                       type="text"
                       value={editingUser.classRoom || ''}
                       onChange={(e) => setEditingUser({ ...editingUser, classRoom: e.target.value })}
-                      placeholder="例: 数学科・1学年担任"
-                      className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                      placeholder="例: システム保守・運用管理"
+                      className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
                     />
                   </div>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    担当・分掌
-                  </label>
-                  <input
-                    type="text"
-                    value={editingUser.classRoom || ''}
-                    onChange={(e) => setEditingUser({ ...editingUser, classRoom: e.target.value })}
-                    placeholder="例: システム保守・運用管理"
-                    className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
-                  />
-                </div>
-              )}
+                )}
+              </div>
 
-              <div className="flex items-center justify-end space-x-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              <div className="px-6 py-3.5 flex items-center justify-end space-x-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
                 <button
                   type="button"
                   onClick={() => setEditingUser(null)}
-                  className="px-4 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold text-xs cursor-pointer"
+                  className="px-4 py-2 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold text-xs cursor-pointer whitespace-nowrap shrink-0"
                 >
                   キャンセル
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-md font-bold text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+                  className="px-5 py-2 rounded-md font-bold text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
                   style={{ backgroundColor: accentColor, color: accentForeground }}
                 >
                   <Save className="w-3.5 h-3.5" />
@@ -613,8 +684,8 @@ export const UserManagementView: React.FC = () => {
       {/* 新規アカウント作成モーダル */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full p-6 space-y-5 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
+          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg max-w-lg w-full max-h-[90dvh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 shrink-0">
               <div className="flex items-center space-x-2.5">
                 <div className="w-8 h-8 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center">
                   <Plus className="w-4 h-4" />
@@ -632,122 +703,169 @@ export const UserManagementView: React.FC = () => {
               </button>
             </div>
 
-            <form onSubmit={handleCreateUser} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  氏名
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="例: 佐藤 健太"
-                  value={newUserData.name || ''}
-                  onChange={(e) => setNewUserData({ ...newUserData, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  アカウントのロール
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['student', 'teacher', 'system'] as const).map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setNewUserData({ ...newUserData, role: r })}
-                      className={`py-2 px-3 rounded-md border text-xs font-bold transition-colors cursor-pointer ${
-                        newUserData.role === r
-                          ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
-                      }`}
-                    >
-                      {r === 'student' ? '生徒' : r === 'teacher' ? '先生' : 'システム'}
-                    </button>
-                  ))}
+            <form onSubmit={handleCreateUser} className="flex-1 min-h-0 flex flex-col">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    氏名
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="例: 佐藤 健太"
+                    value={newUserData.name || ''}
+                    onChange={(e) => setNewUserData({ ...newUserData, name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                  />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  メールアドレス
-                </label>
-                <input
-                  type="email"
-                  placeholder="例: sato@tulips-high.ed.jp"
-                  value={newUserData.email || ''}
-                  onChange={(e) => setNewUserData({ ...newUserData, email: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
-                />
-              </div>
-
-              {newUserData.role === 'student' ? (
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      学年
-                    </label>
-                    <select
-                      value={newUserData.grade || 2}
-                      onChange={(e) => setNewUserData({ ...newUserData, grade: Number(e.target.value) })}
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                    >
-                      <option value={1}>1年生</option>
-                      <option value={2}>2年生</option>
-                      <option value={3}>3年生</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      クラス
-                    </label>
-                    <input
-                      type="text"
-                      value={newUserData.classRoom || '1組'}
-                      onChange={(e) => setNewUserData({ ...newUserData, classRoom: e.target.value })}
-                      placeholder="例: 1組"
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      出席番号
-                    </label>
-                    <input
-                      type="number"
-                      min="1"
-                      max="60"
-                      value={newUserData.studentNumber || 1}
-                      onChange={(e) => setNewUserData({ ...newUserData, studentNumber: Number(e.target.value) })}
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-mono tabular-nums focus:outline-hidden"
-                    />
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    アカウントのロール
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(['student', 'teacher', 'system'] as const).map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => setNewUserData({ ...newUserData, role: r })}
+                        className={`py-2 px-3 rounded-md border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                          newUserData.role === r
+                            ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                            : 'border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        {r === 'student' ? '生徒' : r === 'teacher' ? '先生' : 'システム'}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ) : newUserData.role === 'teacher' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                      担当学年（標準教材の初期設定に連動）
-                    </label>
-                    <select
-                      value={newUserData.grade || ''}
-                      onChange={(e) =>
-                        setNewUserData({
-                          ...newUserData,
-                          grade: e.target.value ? Number(e.target.value) : undefined,
-                        })
-                      }
-                      className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                    >
-                      <option value="">指定なし（全学年共通）</option>
-                      <option value={1}>1学年</option>
-                      <option value={2}>2学年</option>
-                      <option value={3}>3学年</option>
-                    </select>
+
+                <div>
+                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                    メールアドレス
+                  </label>
+                  <input
+                    type="email"
+                    placeholder="例: sato@tulips-high.ed.jp"
+                    value={newUserData.email || ''}
+                    onChange={(e) => setNewUserData({ ...newUserData, email: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-mono focus:outline-hidden"
+                  />
+                </div>
+
+                {newUserData.role === 'student' ? (
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          学年
+                        </label>
+                        <select
+                          value={newUserData.grade || 2}
+                          onChange={(e) => {
+                            const nextGrade = Number(e.target.value);
+                            const synced = applyCurriculumForGradeAndTrack(
+                              nextGrade,
+                              newUserData.track || 'undecided',
+                              newUserData.electiveSubjects || [],
+                              newUserData.grade
+                            );
+                            setNewUserData({
+                              ...newUserData,
+                              grade: nextGrade,
+                              track: synced.track,
+                              electiveSubjects: synced.electiveSubjects,
+                            });
+                          }}
+                          className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                        >
+                          <option value={1}>1年生</option>
+                          <option value={2}>2年生</option>
+                          <option value={3}>3年生</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          クラス
+                        </label>
+                        <input
+                          type="text"
+                          value={newUserData.classRoom || '1組'}
+                          onChange={(e) => setNewUserData({ ...newUserData, classRoom: e.target.value })}
+                          placeholder="例: 1組"
+                          className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          出席番号
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="60"
+                          value={newUserData.studentNumber || 1}
+                          onChange={(e) => setNewUserData({ ...newUserData, studentNumber: Number(e.target.value) })}
+                          className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-mono tabular-nums focus:outline-hidden"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                      <StudentCurriculumFields
+                        compact
+                        grade={newUserData.grade || 2}
+                        track={newUserData.track || 'undecided'}
+                        electiveSubjects={newUserData.electiveSubjects || []}
+                        onChange={(next) =>
+                          setNewUserData({
+                            ...newUserData,
+                            track: next.track,
+                            electiveSubjects: next.electiveSubjects,
+                          })
+                        }
+                      />
+                    </div>
                   </div>
+                ) : newUserData.role === 'teacher' ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                        担当学年（標準教材の初期設定に連動）
+                      </label>
+                      <select
+                        value={newUserData.grade || ''}
+                        onChange={(e) =>
+                          setNewUserData({
+                            ...newUserData,
+                            grade: e.target.value ? Number(e.target.value) : undefined,
+                          })
+                        }
+                        className="w-full px-3 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                      >
+                        <option value="">指定なし（全学年共通）</option>
+                        <option value={1}>1学年</option>
+                        <option value={2}>2学年</option>
+                        <option value={3}>3学年</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                        担当・分掌
+                      </label>
+                      <input
+                        type="text"
+                        value={newUserData.classRoom || ''}
+                        onChange={(e) => setNewUserData({ ...newUserData, classRoom: e.target.value })}
+                        placeholder="例: 数学科・1学年担任"
+                        className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                      />
+                    </div>
+                  </div>
+                ) : (
                   <div>
                     <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
                       担当・分掌
@@ -756,38 +874,25 @@ export const UserManagementView: React.FC = () => {
                       type="text"
                       value={newUserData.classRoom || ''}
                       onChange={(e) => setNewUserData({ ...newUserData, classRoom: e.target.value })}
-                      placeholder="例: 数学科・1学年担任"
-                      className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
+                      placeholder="例: システム保守・運用管理"
+                      className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
                     />
                   </div>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    担当・分掌
-                  </label>
-                  <input
-                    type="text"
-                    value={newUserData.classRoom || ''}
-                    onChange={(e) => setNewUserData({ ...newUserData, classRoom: e.target.value })}
-                    placeholder="例: システム保守・運用管理"
-                    className="w-full px-3.5 py-2.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs focus:outline-hidden"
-                  />
-                </div>
-              )}
+                )}
+              </div>
 
-              <div className="flex items-center justify-end space-x-2.5 pt-3 border-t border-zinc-100 dark:border-zinc-800">
+              <div className="px-6 py-3.5 flex items-center justify-end space-x-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold text-xs cursor-pointer"
+                  className="px-4 py-2 rounded-md border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 font-semibold text-xs cursor-pointer whitespace-nowrap shrink-0"
                 >
                   キャンセル
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2.5 rounded-md font-bold text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity"
+                  className="px-5 py-2 rounded-md font-bold text-xs flex items-center space-x-1.5 cursor-pointer disabled:opacity-50 hover:opacity-95 transition-opacity whitespace-nowrap shrink-0"
                   style={{ backgroundColor: accentColor, color: accentForeground }}
                 >
                   <Plus className="w-3.5 h-3.5" />

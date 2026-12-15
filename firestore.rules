@@ -56,7 +56,8 @@ service cloud.firestore {
           'id', 'name', 'email', 'authEmail', 'role',
           'grade', 'classRoom', 'studentNumber',
           'avatarUrl', 'isGoogleAccount', 'profileInitialized',
-          'weeklyGoalMinutes', 'focusSubjectId'
+          'weeklyGoalMinutes', 'focusSubjectId',
+          'track', 'electiveSubjects'
         ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
@@ -70,7 +71,13 @@ service cloud.firestore {
         (!('isGoogleAccount' in data) || data.isGoogleAccount is bool) &&
         (!('profileInitialized' in data) || data.profileInitialized is bool) &&
         (!('weeklyGoalMinutes' in data) || (data.weeklyGoalMinutes is number && data.weeklyGoalMinutes >= 0 && data.weeklyGoalMinutes <= 10080)) &&
-        (!('focusSubjectId' in data) || (data.focusSubjectId is string && data.focusSubjectId.size() <= 50));
+        (!('focusSubjectId' in data) || (data.focusSubjectId is string && data.focusSubjectId.size() <= 50)) &&
+        (!('track' in data) || (data.track is string && data.track in ['humanities', 'science', 'undecided'])) &&
+        (!('electiveSubjects' in data) || (
+          data.electiveSubjects is list &&
+          data.electiveSubjects.size() <= 20 &&
+          (data.electiveSubjects.size() == 0 || (data.electiveSubjects[0] is string && data.electiveSubjects[0].size() <= 50))
+        ));
     }
 
     function isValidStudyRecord(data) {
@@ -121,11 +128,37 @@ service cloud.firestore {
 
     function isValidMaterial(data) {
       return data.keys().hasAll(['id', 'subjectId', 'name']) &&
-        data.keys().hasOnly(['id', 'subjectId', 'name', 'isDefault']) &&
+        data.keys().hasOnly([
+          'id', 'subjectId', 'name', 'isDefault',
+          'materialCategory', 'imageUrl', 'isbn',
+          'targetGrades', 'targetTracks', 'targetElectiveSubjects',
+          'createdByUserId', 'createdByRole', 'structure'
+        ]) &&
         data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
         data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 50 &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 200 &&
-        (!('isDefault' in data) || data.isDefault is bool);
+        (!('isDefault' in data) || data.isDefault is bool) &&
+        (!('materialCategory' in data) || (data.materialCategory is string && data.materialCategory.size() <= 50)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 400000)) &&
+        (!('isbn' in data) || (data.isbn is string && data.isbn.size() <= 30)) &&
+        (!('targetGrades' in data) || (
+          data.targetGrades is list &&
+          data.targetGrades.size() <= 3 &&
+          (data.targetGrades.size() == 0 || (data.targetGrades[0] is number && data.targetGrades[0] >= 1 && data.targetGrades[0] <= 3))
+        )) &&
+        (!('targetTracks' in data) || (
+          data.targetTracks is list &&
+          data.targetTracks.size() <= 2 &&
+          (data.targetTracks.size() == 0 || (data.targetTracks[0] is string && data.targetTracks[0] in ['humanities', 'science']))
+        )) &&
+        (!('targetElectiveSubjects' in data) || (
+          data.targetElectiveSubjects is list &&
+          data.targetElectiveSubjects.size() <= 20 &&
+          (data.targetElectiveSubjects.size() == 0 || (data.targetElectiveSubjects[0] is string && data.targetElectiveSubjects[0].size() <= 50))
+        )) &&
+        (!('createdByUserId' in data) || (data.createdByUserId is string && data.createdByUserId.size() <= 128)) &&
+        (!('createdByRole' in data) || (data.createdByRole is string && data.createdByRole in ['student', 'teacher', 'system'])) &&
+        (!('structure' in data) || data.structure is map);
     }
 
     function isValidMaterialCategory(data, userId, categoryId) {
@@ -156,7 +189,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'email', 'authEmail', 'role', 'grade', 'classRoom',
             'studentNumber', 'avatarUrl', 'isGoogleAccount', 'profileInitialized',
-            'weeklyGoalMinutes', 'focusSubjectId'
+            'weeklyGoalMinutes', 'focusSubjectId', 'track', 'electiveSubjects'
           ])
         ) || (
           isOwner(userId) &&
@@ -164,7 +197,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'grade', 'classRoom', 'studentNumber',
             'avatarUrl', 'isGoogleAccount', 'profileInitialized',
-            'weeklyGoalMinutes', 'focusSubjectId'
+            'weeklyGoalMinutes', 'focusSubjectId', 'track', 'electiveSubjects'
           ])
         )
       );
@@ -240,7 +273,12 @@ service cloud.firestore {
         isValidMaterial(incoming()) && incoming().id == materialId;
       allow update: if isValidId(materialId) && isVerifiedUser() && (isAdmin() || isTeacher()) &&
         isValidMaterial(incoming()) && incoming().id == existing().id &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'name', 'isDefault']);
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'subjectId', 'name', 'isDefault',
+          'materialCategory', 'imageUrl', 'isbn',
+          'targetGrades', 'targetTracks', 'targetElectiveSubjects',
+          'createdByUserId', 'createdByRole', 'structure'
+        ]);
       allow delete: if isValidId(materialId) && isVerifiedUser() && (isAdmin() || isTeacher());
     }
 

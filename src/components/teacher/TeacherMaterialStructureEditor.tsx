@@ -33,11 +33,16 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
+  ELECTIVE_SUBJECT_OPTIONS,
   Material,
   MaterialCategory,
   MaterialItemType,
   MaterialStructure,
+  MaterialTargetTrack,
+  formatElectiveSubjectsLabel,
   formatTargetGradesLabel,
+  formatTargetTracksLabel,
+  getElectiveSubjectLabel,
   getMaterialCategory,
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
@@ -60,6 +65,7 @@ import {
   splitItemLabelForResponsive,
 } from '../../utils/materialStructureUtils.ts';
 import { BarcodeBookScanner, BookLookupResult } from '../common/BarcodeBookScanner.tsx';
+import { MaterialCoverPicker } from '../common/MaterialCoverPicker.tsx';
 
 interface TeacherMaterialStructureEditorProps {
   onReturnToTasks?: () => void;
@@ -83,6 +89,24 @@ const DEFAULT_BULK_SAMPLE = `第1章 基礎事項
 第2章 標準応用
   複素数と2次方程式 12
   剰余の定理・高次方程式 10`;
+
+const MAIN_ELECTIVE_IDS = [
+  'japanese_history',
+  'world_history',
+  'politics_economics',
+  'biology',
+  'physics',
+  'chemistry',
+  'geography',
+] as const;
+
+const SECONDARY_ELECTIVE_IDS = [
+  'modern_history',
+  'public_civics',
+  'math_3c',
+  'earth_science',
+  'ethics',
+] as const;
 
 function makeLocalId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -143,6 +167,11 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [bookSubjectId, setBookSubjectId] = useState<string>('math');
   const [bookCategory, setBookCategory] = useState<MaterialCategory>('workbook');
   const [bookTargetGrades, setBookTargetGrades] = useState<number[]>([1, 2, 3]);
+  const [bookTargetTracks, setBookTargetTracks] = useState<MaterialTargetTrack[]>([]);
+  const [bookTargetElectiveSubjects, setBookTargetElectiveSubjects] = useState<string[]>([]);
+  const [bookImageUrl, setBookImageUrl] = useState<string | undefined>(undefined);
+  const [bookIsbn, setBookIsbn] = useState<string>('');
+  const [isStructureEditingEnabled, setIsStructureEditingEnabled] = useState<boolean>(false);
   const [draft, setDraft] = useState<MaterialStructureDraft>({
     itemType: 'numbered',
     prefix: '例題 ',
@@ -170,6 +199,9 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [newSubjectId, setNewSubjectId] = useState<string>('math');
   const [newCategory, setNewCategory] = useState<MaterialCategory>('workbook');
   const [newTargetGrades, setNewTargetGrades] = useState<number[]>([1, 2, 3]);
+  const [newTargetTracks, setNewTargetTracks] = useState<MaterialTargetTrack[]>([]);
+  const [newTargetElectiveSubjects, setNewTargetElectiveSubjects] = useState<string[]>([]);
+  const [isCreateStructureEnabled, setIsCreateStructureEnabled] = useState<boolean>(false);
   const [newItemType, setNewItemType] = useState<MaterialItemType>('numbered');
   const [newPrefix, setNewPrefix] = useState<string>('例題 ');
   const [newTemplateId, setNewTemplateId] = useState<string>('none');
@@ -187,46 +219,63 @@ export const TeacherMaterialStructureEditor: React.FC<
   );
 
   // 教材データをドラフトへ読み込み
-  const loadMaterialIntoDraft = React.useCallback((mat: Material) => {
-    const converted = convertMaterialToStructureDraft(mat);
-    const normalizedGrades =
-      Array.isArray(mat.targetGrades) && mat.targetGrades.length > 0
-        ? Array.from(new Set(mat.targetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
-        : [1, 2, 3];
-    setSelectedMaterialId(mat.id);
-    setBookTitle(mat.name || '');
-    setBookSubjectId(mat.subjectId || 'math');
-    setBookCategory(getMaterialCategory(mat));
-    setBookTargetGrades(normalizedGrades.length > 0 ? normalizedGrades : [1, 2, 3]);
-    setDraft(converted);
-    setBulkText(serializeDraftToBulkText(converted));
-    setIsDirty(false);
-    setEditorMode('table');
-    setShowSettingsDrawer(false);
-    setShowTemplatesDrawer(false);
-    setConfirmDeleteId(null);
-    setFeedbackWarning('');
-    setPendingSwitchAction(null);
+  const loadMaterialIntoDraft = React.useCallback(
+    (mat: Material, enableStructureByDefault = false) => {
+      const converted = convertMaterialToStructureDraft(mat);
+      const normalizedGrades =
+        Array.isArray(mat.targetGrades) && mat.targetGrades.length > 0
+          ? Array.from(new Set(mat.targetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
+          : [1, 2, 3];
+      const normalizedTracks: MaterialTargetTrack[] = Array.isArray(mat.targetTracks)
+        ? mat.targetTracks.filter(
+            (t): t is MaterialTargetTrack => t === 'humanities' || t === 'science'
+          )
+        : [];
+      const normalizedElectives = Array.isArray(mat.targetElectiveSubjects)
+        ? Array.from(new Set(mat.targetElectiveSubjects.filter(Boolean)))
+        : [];
 
-    const expands: Record<string, boolean> = {};
-    converted.chapters.forEach((ch) => {
-      expands[ch.id] = true;
-    });
-    setExpandedChapters(expands);
-  }, []);
+      setSelectedMaterialId(mat.id);
+      setBookTitle(mat.name || '');
+      setBookSubjectId(mat.subjectId || 'math');
+      setBookCategory(getMaterialCategory(mat));
+      setBookTargetGrades(normalizedGrades.length > 0 ? normalizedGrades : [1, 2, 3]);
+      setBookTargetTracks(normalizedTracks.length === 1 ? normalizedTracks : []);
+      setBookTargetElectiveSubjects(normalizedElectives);
+      setBookImageUrl(mat.imageUrl || undefined);
+      setBookIsbn(mat.isbn || '');
+      setIsStructureEditingEnabled(enableStructureByDefault);
+      setDraft(converted);
+      setBulkText(serializeDraftToBulkText(converted));
+      setIsDirty(false);
+      setEditorMode('table');
+      setShowSettingsDrawer(false);
+      setShowTemplatesDrawer(false);
+      setConfirmDeleteId(null);
+      setFeedbackWarning('');
+      setPendingSwitchAction(null);
+
+      const expands: Record<string, boolean> = {};
+      converted.chapters.forEach((ch) => {
+        expands[ch.id] = true;
+      });
+      setExpandedChapters(expands);
+    },
+    []
+  );
 
   // 外部遷移インテント処理
   useEffect(() => {
     if (materialEditorIntent?.materialId) {
       const target = masterMaterials.find((m) => m.id === materialEditorIntent.materialId);
       if (target) {
-        loadMaterialIntoDraft(target);
+        loadMaterialIntoDraft(target, true);
         setMobilePane('detail');
         return;
       }
     }
     if (!selectedMaterialId && masterMaterials.length > 0) {
-      loadMaterialIntoDraft(masterMaterials[0]);
+      loadMaterialIntoDraft(masterMaterials[0], false);
     }
   }, [materialEditorIntent?.materialId, masterMaterials, selectedMaterialId, loadMaterialIntoDraft]);
 
@@ -398,7 +447,6 @@ export const TeacherMaterialStructureEditor: React.FC<
     if (!selectedMaterial) return false;
     if (!bookTitle.trim()) {
       setFeedbackWarning('教材名を入力してください。');
-      setShowSettingsDrawer(true);
       return false;
     }
     setIsSaving(true);
@@ -424,17 +472,19 @@ export const TeacherMaterialStructureEditor: React.FC<
         isDefault: true,
         materialCategory: bookCategory,
         targetGrades: normalizedGrades,
+        targetTracks: bookTargetTracks,
+        targetElectiveSubjects: bookTargetElectiveSubjects,
         createdByUserId: selectedMaterial.createdByUserId || currentUser?.id,
         createdByRole:
           selectedMaterial.createdByRole ||
           (currentUser?.role === 'system' ? 'system' : 'teacher'),
-        ...(selectedMaterial.imageUrl ? { imageUrl: selectedMaterial.imageUrl } : {}),
-        ...(selectedMaterial.isbn ? { isbn: selectedMaterial.isbn } : {}),
+        imageUrl: bookImageUrl || '',
+        isbn: bookIsbn.trim(),
         structure: compiled,
       });
       setDraft(normalizedDraft);
       setIsDirty(false);
-      setFeedbackSuccess(`『${bookTitle.trim()}』の構成・種別・対象学年を保存しました`);
+      setFeedbackSuccess(`『${bookTitle.trim()}』の教材情報を保存しました`);
       setTimeout(() => setFeedbackSuccess(''), 4000);
       return true;
     } catch (err) {
@@ -716,6 +766,23 @@ export const TeacherMaterialStructureEditor: React.FC<
     });
   };
 
+  const toggleBookElectiveSubject = (electiveId: string) => {
+    setBookTargetElectiveSubjects((prev) =>
+      prev.includes(electiveId)
+        ? prev.filter((id) => id !== electiveId)
+        : [...prev, electiveId]
+    );
+    setIsDirty(true);
+  };
+
+  const toggleNewElectiveSubject = (electiveId: string) => {
+    setNewTargetElectiveSubjects((prev) =>
+      prev.includes(electiveId)
+        ? prev.filter((id) => id !== electiveId)
+        : [...prev, electiveId]
+    );
+  };
+
   // 新規作成モーダル
   const handleOpenCreateModal = () => {
     setNewName('');
@@ -734,6 +801,9 @@ export const TeacherMaterialStructureEditor: React.FC<
         ? [currentUser.grade]
         : [1, 2, 3];
     setNewTargetGrades(defaultGrades);
+    setNewTargetTracks([]);
+    setNewTargetElectiveSubjects([]);
+    setIsCreateStructureEnabled(false);
     setNewCategory('workbook');
     setNewItemType('numbered');
     setNewPrefix('例題 ');
@@ -799,28 +869,39 @@ export const TeacherMaterialStructureEditor: React.FC<
     setCreateErrorMsg('');
     setIsCreatingSubmitting(true);
     try {
-      const tpl = MATERIAL_STRUCTURE_TEMPLATES.find((t) => t.id === newTemplateId);
-      const initialDraft: MaterialStructureDraft = tpl
-        ? {
-            itemType: tpl.itemType,
-            prefix: tpl.prefix,
-            suffix: tpl.suffix,
-            initialStartNumber: tpl.initialStartNumber ?? 1,
-            chapters: tpl.buildChapters(),
-          }
-        : {
-            itemType: newItemType,
-            prefix: newPrefix,
-            suffix: '',
-            initialStartNumber: 1,
-            chapters: [createDefaultChapterDraft(1, 1, Math.max(1, newInitialCount))],
-          };
+      let compiled: MaterialStructure;
+      if (isCreateStructureEnabled) {
+        const tpl = MATERIAL_STRUCTURE_TEMPLATES.find((t) => t.id === newTemplateId);
+        const initialDraft: MaterialStructureDraft = tpl
+          ? {
+              itemType: tpl.itemType,
+              prefix: tpl.prefix,
+              suffix: tpl.suffix,
+              initialStartNumber: tpl.initialStartNumber ?? 1,
+              chapters: tpl.buildChapters(),
+            }
+          : {
+              itemType: newItemType,
+              prefix: newPrefix,
+              suffix: '',
+              initialStartNumber: 1,
+              chapters: [createDefaultChapterDraft(1, 1, Math.max(1, newInitialCount))],
+            };
 
-      const compiled = convertStructureDraftToMaterialStructure(
-        initialDraft,
-        newCategory,
-        null
-      );
+        compiled = convertStructureDraftToMaterialStructure(
+          initialDraft,
+          newCategory,
+          null
+        );
+      } else {
+        compiled = {
+          materialCategory: newCategory,
+          itemTypeDefault: 'numbered',
+          prefixDefault: '例題 ',
+          suffixDefault: '',
+          chapters: [],
+        };
+      }
 
       const normalizedGrades =
         newTargetGrades.length > 0
@@ -833,6 +914,8 @@ export const TeacherMaterialStructureEditor: React.FC<
         isDefault: true,
         materialCategory: newCategory,
         targetGrades: normalizedGrades,
+        targetTracks: newTargetTracks,
+        targetElectiveSubjects: newTargetElectiveSubjects,
         createdByUserId: currentUser?.id,
         createdByRole: currentUser?.role === 'system' ? 'system' : 'teacher',
         ...(newImageUrl ? { imageUrl: newImageUrl } : {}),
@@ -841,7 +924,7 @@ export const TeacherMaterialStructureEditor: React.FC<
       });
 
       setIsCreatingModalOpen(false);
-      loadMaterialIntoDraft(created);
+      loadMaterialIntoDraft(created, isCreateStructureEnabled);
       setMobilePane('detail');
       setFeedbackSuccess(
         `新規教材『${created.name}』（${formatTargetGradesLabel(normalizedGrades)}）を登録しました`
@@ -876,6 +959,8 @@ export const TeacherMaterialStructureEditor: React.FC<
 
   const activeSubjectName =
     subjects.find((s) => s.id === bookSubjectId)?.name || 'その他';
+  const activeSubjectColor =
+    subjects.find((s) => s.id === bookSubjectId)?.color || accentColor;
 
   const countUnitLabel = draft.itemType === 'page' ? '頁' : '問';
 
@@ -885,7 +970,7 @@ export const TeacherMaterialStructureEditor: React.FC<
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div>
           <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100">
-            教材構造・種別マスター管理
+            教材管理
           </h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 font-mono tabular-nums">
             <span>全 {summaryCounts.total}冊</span>
@@ -895,8 +980,12 @@ export const TeacherMaterialStructureEditor: React.FC<
             </span>
             <span aria-hidden="true">·</span>
             <span>教科書 {summaryCounts.textbooks}</span>
-            <span aria-hidden="true">·</span>
-            <span>構造済み {summaryCounts.structured}</span>
+            {summaryCounts.structured > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>構造設定済 {summaryCounts.structured}</span>
+              </>
+            )}
           </div>
         </div>
 
@@ -1131,15 +1220,11 @@ export const TeacherMaterialStructureEditor: React.FC<
                       >
                         {mat.name}
                       </span>
-                      <span
-                        className={`text-[11px] font-mono tabular-nums shrink-0 ${
-                          stats.isStructured
-                            ? 'text-zinc-500 dark:text-zinc-400 font-medium'
-                            : 'text-amber-700 dark:text-amber-400 font-semibold'
-                        }`}
-                      >
-                        {stats.isStructured ? `${stats.itemCount}項目` : '未構造化'}
-                      </span>
+                      {stats.isStructured && (
+                        <span className="text-[11px] font-mono tabular-nums shrink-0 text-zinc-500 dark:text-zinc-400 font-medium">
+                          {stats.chapterCount}章
+                        </span>
+                      )}
                     </div>
 
                     <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-mono tabular-nums">
@@ -1152,11 +1237,17 @@ export const TeacherMaterialStructureEditor: React.FC<
                       <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
                         {formatTargetGradesLabel(mat.targetGrades)}
                       </span>
-                      {stats.isStructured && (
+                      {Array.isArray(mat.targetTracks) && mat.targetTracks.length === 1 && (
                         <>
                           <span className="mx-1.5">·</span>
-                          <span>
-                            {stats.chapterCount}章（{stats.rangeText}）
+                          <span className="font-sans">{formatTargetTracksLabel(mat.targetTracks)}</span>
+                        </>
+                      )}
+                      {Array.isArray(mat.targetElectiveSubjects) && mat.targetElectiveSubjects.length > 0 && (
+                        <>
+                          <span className="mx-1.5">·</span>
+                          <span className="font-sans">
+                            {formatElectiveSubjectsLabel(mat.targetElectiveSubjects)}
                           </span>
                         </>
                       )}
@@ -1203,15 +1294,16 @@ export const TeacherMaterialStructureEditor: React.FC<
                 )}
               </div>
 
-              {/* 上段：教材ヘッダー＋1行インライン種別・採番ルールバー */}
-              <div className="p-4 sm:px-5 border-b border-zinc-200 dark:border-zinc-800 space-y-3">
+              {/* 上段：教材ヘッダー＋保存ボタン */}
+              <div className="p-4 sm:px-5 border-b border-zinc-200 dark:border-zinc-800 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                   <div className="flex items-center gap-3 min-w-0">
-                    {selectedMaterial.imageUrl && (
+                    {bookImageUrl && (
                       <div className="w-9 h-12 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 overflow-hidden shrink-0">
                         <img
-                          src={selectedMaterial.imageUrl}
+                          src={bookImageUrl}
                           alt={bookTitle || selectedMaterial.name}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover"
                         />
                       </div>
@@ -1227,13 +1319,20 @@ export const TeacherMaterialStructureEditor: React.FC<
                         </span>
                         <span>·</span>
                         <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
-                          対象: {formatTargetGradesLabel(bookTargetGrades)}
+                          {formatTargetGradesLabel(bookTargetGrades)}
                         </span>
                         <span>·</span>
-                        <span>
-                          {draftStats.chapterCount}章 {draftStats.sectionCount}節 · 合計 {draftStats.itemCount}
-                          {countUnitLabel}
+                        <span className="font-sans">
+                          {formatTargetTracksLabel(bookTargetTracks)}
                         </span>
+                        {bookTargetElectiveSubjects.length > 0 && (
+                          <>
+                            <span>·</span>
+                            <span className="font-sans">
+                              {formatElectiveSubjectsLabel(bookTargetElectiveSubjects)}
+                            </span>
+                          </>
+                        )}
                       </div>
                       <h2 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100 truncate mt-0.5">
                         {bookTitle || selectedMaterial.name}
@@ -1241,7 +1340,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                     </div>
                   </div>
 
-                  {/* 保存・プレビュー・基本設定アクション */}
+                  {/* 保存アクション */}
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <span
                       className={`text-[11px] font-semibold mr-1 whitespace-nowrap ${
@@ -1263,32 +1362,6 @@ export const TeacherMaterialStructureEditor: React.FC<
                         <span>戻す</span>
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={() => setShowSettingsDrawer((v) => !v)}
-                      className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        showSettingsDrawer
-                          ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700'
-                      }`}
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5" />
-                      <span>教材名・削除</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowLiveStudentDrawer((v) => !v)}
-                      className={`inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                        showLiveStudentDrawer
-                          ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700'
-                      }`}
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>生徒プレビュー</span>
-                    </button>
 
                     <button
                       type="button"
@@ -1331,250 +1404,495 @@ export const TeacherMaterialStructureEditor: React.FC<
                   </div>
                 </div>
 
-                {/* インライン種別・採番ルールバー */}
-                <div className="flex flex-wrap items-center gap-2 pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80">
-                  {/* 教材区分 */}
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBookCategory('workbook');
+                {/* 主編集フォーム：基本情報・表紙画像・対象属性 */}
+                <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 space-y-4">
+                  {/* 表紙画像 */}
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1.5">
+                      表紙画像（手動アップロード・カメラ・URL指定）
+                    </label>
+                    <MaterialCoverPicker
+                      imageUrl={bookImageUrl}
+                      onChangeImageUrl={(nextUrl) => {
+                        setBookImageUrl(nextUrl);
                         setIsDirty(true);
                       }}
-                      className={`px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
-                        bookCategory === 'workbook'
-                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      演習教材
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBookCategory('textbook');
-                        setIsDirty(true);
-                      }}
-                      className={`px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
-                        bookCategory === 'textbook'
-                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      教科書
-                    </button>
+                      titleHint={bookTitle || selectedMaterial.name}
+                      subjectColor={activeSubjectColor}
+                      subjectName={activeSubjectName}
+                      accentColor={accentColor}
+                    />
                   </div>
 
-                  {/* 表記プリセット */}
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
-                    {[
-                      { label: '例題 ○', type: 'numbered' as const, prefix: '例題 ' },
-                      { label: 'No.○', type: 'numbered' as const, prefix: 'No.' },
-                      { label: '問 ○', type: 'numbered' as const, prefix: '問 ' },
-                      { label: 'p.○', type: 'page' as const, prefix: 'p.' },
-                    ].map((preset) => {
-                      const isActive =
-                        draft.itemType === preset.type && draft.prefix === preset.prefix;
-                      return (
+                  {/* 教材名・教科・ISBN */}
+                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+                    <div className="sm:col-span-3 space-y-1">
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        教材名 *
+                      </label>
+                      <input
+                        type="text"
+                        value={bookTitle}
+                        onChange={(e) => {
+                          setBookTitle(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-hidden"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2 space-y-1">
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        教科
+                      </label>
+                      <select
+                        value={bookSubjectId}
+                        onChange={(e) => {
+                          setBookSubjectId(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-semibold"
+                      >
+                        {subjects.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-1 space-y-1">
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        ISBN（任意）
+                      </label>
+                      <input
+                        type="text"
+                        value={bookIsbn}
+                        onChange={(e) => {
+                          setBookIsbn(e.target.value);
+                          setIsDirty(true);
+                        }}
+                        placeholder="978..."
+                        className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* 教材種別・対象学年・対象文理 */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        教材種別
+                      </label>
+                      <div className="grid grid-cols-2 gap-1 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-xs">
                         <button
-                          key={preset.label}
                           type="button"
-                          onClick={() => handleApplyFormatPreset(preset.type, preset.prefix)}
-                          className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
-                            isActive
+                          onClick={() => {
+                            setBookCategory('workbook');
+                            setIsDirty(true);
+                          }}
+                          className={`py-1.5 px-2 rounded font-bold cursor-pointer whitespace-nowrap ${
+                            bookCategory === 'workbook'
                               ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
                               : 'text-zinc-500 dark:text-zinc-400'
                           }`}
                         >
-                          {preset.label}
+                          演習教材
                         </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* 表示対象学年（生徒の「記録する」に標準表示・生徒側削除不可） */}
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
-                    {[1, 2, 3].map((gNum) => {
-                      const active = bookTargetGrades.includes(gNum);
-                      return (
                         <button
-                          key={gNum}
                           type="button"
-                          onClick={() => toggleBookTargetGrade(gNum)}
-                          className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap transition-colors ${
-                            active
+                          onClick={() => {
+                            setBookCategory('textbook');
+                            setIsDirty(true);
+                          }}
+                          className={`py-1.5 px-2 rounded font-bold cursor-pointer whitespace-nowrap ${
+                            bookCategory === 'textbook'
                               ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          教科書
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        表示対象学年
+                      </label>
+                      <div className="grid grid-cols-4 gap-1 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-xs">
+                        {[1, 2, 3].map((gNum) => {
+                          const active = bookTargetGrades.includes(gNum);
+                          return (
+                            <button
+                              key={gNum}
+                              type="button"
+                              onClick={() => toggleBookTargetGrade(gNum)}
+                              className={`py-1.5 rounded font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                                active
+                                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                              }`}
+                            >
+                              {gNum}年
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookTargetGrades([1, 2, 3]);
+                            setIsDirty(true);
+                          }}
+                          className={`py-1.5 rounded font-semibold cursor-pointer whitespace-nowrap transition-colors ${
+                            bookTargetGrades.length === 3
+                              ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
                               : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
                           }`}
-                          title={`${gNum}学年の生徒に標準表示`}
                         >
-                          {gNum}年
+                          全学年
                         </button>
-                      );
-                    })}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBookTargetGrades([1, 2, 3]);
-                        setIsDirty(true);
-                      }}
-                      className={`px-2 py-1 rounded font-semibold cursor-pointer whitespace-nowrap transition-colors ${
-                        bookTargetGrades.length === 3
-                          ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                          : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
-                      }`}
-                    >
-                      全学年
-                    </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        対象文理（生徒表示フィルタ）
+                      </label>
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-xs">
+                        {(
+                          [
+                            { id: 'common', label: '文理共通', val: [] as MaterialTargetTrack[] },
+                            { id: 'humanities', label: '文系のみ', val: ['humanities'] as MaterialTargetTrack[] },
+                            { id: 'science', label: '理系のみ', val: ['science'] as MaterialTargetTrack[] },
+                          ] as const
+                        ).map((opt) => {
+                          const isActive =
+                            opt.id === 'common'
+                              ? bookTargetTracks.length !== 1
+                              : bookTargetTracks.length === 1 && bookTargetTracks[0] === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setBookTargetTracks([...opt.val]);
+                                setIsDirty(true);
+                              }}
+                              className={`py-1.5 px-1.5 rounded font-bold cursor-pointer whitespace-nowrap transition-colors ${
+                                isActive
+                                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                                  : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* 開始番号（教科書 p.8 等） */}
-                  <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300 font-medium">
-                    <span>開始番号:</span>
-                    <input
-                      type="number"
-                      min={1}
-                      aria-label="全体の開始番号"
-                      value={draft.initialStartNumber || 1}
-                      onChange={(e) => {
-                        const v = Math.max(1, parseInt(e.target.value, 10) || 1);
-                        updateChaptersWithRecompute((chs) => chs, v);
-                      }}
-                      className="w-14 px-1.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center text-zinc-900 dark:text-zinc-100 tabular-nums"
-                    />
-                  </label>
+                  {/* 対象選択科目 */}
+                  <div className="pt-2.5 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        対象選択科目（未選択時は全生徒に表示 · 選択時は該当科目を履修中の生徒に表示）
+                      </label>
+                      {bookTargetElectiveSubjects.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBookTargetElectiveSubjects([]);
+                            setIsDirty(true);
+                          }}
+                          className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          指定なしに戻す
+                        </button>
+                      )}
+                    </div>
 
-                  {/* 入力モード切替（表編集 / 一括取込） */}
-                  <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px] ml-auto">
-                    <button
-                      type="button"
-                      onClick={() => setEditorMode('table')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
-                        editorMode === 'table'
-                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5" />
-                      <span>表で高速編集</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (draft.chapters.length > 0 && !isDirty) {
-                          setBulkText(serializeDraftToBulkText(draft));
-                        }
-                        setEditorMode('bulk');
-                      }}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
-                        editorMode === 'bulk'
-                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                          : 'text-zinc-500 dark:text-zinc-400'
-                      }`}
-                    >
-                      <Wand2 className="w-3.5 h-3.5" />
-                      <span>テキスト一括取込</span>
-                    </button>
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 w-24 shrink-0">
+                          2・3年文理選択
+                        </span>
+                        {ELECTIVE_SUBJECT_OPTIONS.filter((opt) =>
+                          (MAIN_ELECTIVE_IDS as readonly string[]).includes(opt.id)
+                        ).map((opt) => {
+                          const selected = bookTargetElectiveSubjects.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => toggleBookElectiveSubject(opt.id)}
+                              className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                selected
+                                  ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                  : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 w-24 shrink-0">
+                          1年共通・その他
+                        </span>
+                        {ELECTIVE_SUBJECT_OPTIONS.filter((opt) =>
+                          (SECONDARY_ELECTIVE_IDS as readonly string[]).includes(opt.id)
+                        ).map((opt) => {
+                          const selected = bookTargetElectiveSubjects.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => toggleBookElectiveSubject(opt.id)}
+                              className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                selected
+                                  ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                  : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 削除アクション行 */}
+                  <div className="pt-2.5 border-t border-zinc-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      配信対象: {formatTargetGradesLabel(bookTargetGrades)} ·{' '}
+                      {formatTargetTracksLabel(bookTargetTracks)}
+                      {bookTargetElectiveSubjects.length > 0
+                        ? ` · ${bookTargetElectiveSubjects.map(getElectiveSubjectLabel).join('・')}`
+                        : ' · 全選択科目共通'}
+                    </div>
+
+                    {confirmDeleteId === selectedMaterial.id ? (
+                      <div className="flex items-center space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => handleConfirmDeleteSelected(selectedMaterial.id)}
+                          className="px-3 py-1 rounded-md bg-rose-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          削除確定
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-3 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-600 dark:text-zinc-300 cursor-pointer whitespace-nowrap"
+                        >
+                          取消
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(selectedMaterial.id)}
+                        className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>この教材を削除</span>
+                      </button>
+                    )}
                   </div>
                 </div>
+              </div>
 
-                {/* 折りたたみ式: 教材名・教科・カスタム接頭辞/接尾辞・削除 */}
-                {showSettingsDrawer && (
-                  <div className="p-3.5 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div className="sm:col-span-2 space-y-1">
-                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-                          教材名 *
-                        </label>
-                        <input
-                          type="text"
-                          value={bookTitle}
-                          onChange={(e) => {
-                            setBookTitle(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          className="w-full px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-hidden"
-                        />
-                      </div>
+              {/* 構造化機能オン/オフ 小さなチェックボックスバー（デフォルト非表示） */}
+              <div className="px-4 sm:px-5 py-2.5 bg-zinc-50/70 dark:bg-zinc-800/30 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={isStructureEditingEnabled}
+                    onChange={(e) => setIsStructureEditingEnabled(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 accent-zinc-900 dark:accent-zinc-100 cursor-pointer"
+                  />
+                  <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                    教材の構造（章・節・問題番号など）を設定・編集する
+                  </span>
+                </label>
 
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-                          教科
-                        </label>
-                        <select
-                          value={bookSubjectId}
-                          onChange={(e) => {
-                            setBookSubjectId(e.target.value);
-                            setIsDirty(true);
-                          }}
-                          className="w-full px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-semibold"
-                        >
-                          {subjects.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
+                <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                  {draftStats.chapterCount > 0
+                    ? `現在: ${draftStats.chapterCount}章 ${draftStats.sectionCount}節 · ${draftStats.itemCount}${countUnitLabel}`
+                    : '構造未設定'}
+                </span>
+              </div>
+
+              {/* 構造設定ツールバー（チェックボックスON時のみ表示） */}
+              {isStructureEditingEnabled && (
+                <div className="px-4 sm:px-5 py-3 border-b border-zinc-200 dark:border-zinc-800 space-y-2.5 bg-white dark:bg-zinc-900">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* 表記プリセット */}
+                    <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
+                      {[
+                        { label: '例題 ○', type: 'numbered' as const, prefix: '例題 ' },
+                        { label: 'No.○', type: 'numbered' as const, prefix: 'No.' },
+                        { label: '問 ○', type: 'numbered' as const, prefix: '問 ' },
+                        { label: 'p.○', type: 'page' as const, prefix: 'p.' },
+                      ].map((preset) => {
+                        const isActive =
+                          draft.itemType === preset.type && draft.prefix === preset.prefix;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => handleApplyFormatPreset(preset.type, preset.prefix)}
+                            className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
+                              isActive
+                                ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                                : 'text-zinc-500 dark:text-zinc-400'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div className="space-y-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-                            カスタム接頭辞
-                          </label>
-                          <div className="flex items-center gap-1">
-                            {prefixPresets.map((preset) => (
-                              <button
-                                key={preset}
-                                type="button"
-                                onClick={() => {
-                                  setDraft((prev) => ({ ...prev, prefix: preset }));
-                                  setIsDirty(true);
-                                }}
-                                className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer ${
-                                  draft.prefix === preset
-                                    ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                                    : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300'
-                                }`}
-                              >
-                                {preset.trim()}
-                              </button>
-                            ))}
+                    {/* 開始番号（教科書 p.8 等） */}
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300 font-medium">
+                      <span>開始番号:</span>
+                      <input
+                        type="number"
+                        min={1}
+                        aria-label="全体の開始番号"
+                        value={draft.initialStartNumber || 1}
+                        onChange={(e) => {
+                          const v = Math.max(1, parseInt(e.target.value, 10) || 1);
+                          updateChaptersWithRecompute((chs) => chs, v);
+                        }}
+                        className="w-14 px-1.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center text-zinc-900 dark:text-zinc-100 tabular-nums"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowSettingsDrawer((v) => !v)}
+                      className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        showSettingsDrawer
+                          ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+                      }`}
+                    >
+                      <SlidersHorizontal className="w-3 h-3" />
+                      <span>接頭辞・接尾辞詳細</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowLiveStudentDrawer((v) => !v)}
+                      className={`inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        showLiveStudentDrawer
+                          ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700'
+                      }`}
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>生徒プレビュー</span>
+                    </button>
+
+                    {/* 入力モード切替（表編集 / 一括取込） */}
+                    <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px] ml-auto">
+                      <button
+                        type="button"
+                        onClick={() => setEditorMode('table')}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
+                          editorMode === 'table'
+                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                            : 'text-zinc-500 dark:text-zinc-400'
+                        }`}
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        <span>表で高速編集</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (draft.chapters.length > 0 && !isDirty) {
+                            setBulkText(serializeDraftToBulkText(draft));
+                          }
+                          setEditorMode('bulk');
+                        }}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
+                          editorMode === 'bulk'
+                            ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                            : 'text-zinc-500 dark:text-zinc-400'
+                        }`}
+                      >
+                        <Wand2 className="w-3.5 h-3.5" />
+                        <span>テキスト一括取込</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* カスタム接頭辞・接尾辞詳細 */}
+                  {showSettingsDrawer && (
+                    <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                              カスタム接頭辞
+                            </label>
+                            <div className="flex items-center gap-1">
+                              {prefixPresets.map((preset) => (
+                                <button
+                                  key={preset}
+                                  type="button"
+                                  onClick={() => {
+                                    setDraft((prev) => ({ ...prev, prefix: preset }));
+                                    setIsDirty(true);
+                                  }}
+                                  className={`px-1.5 py-0.5 rounded border text-[10px] font-semibold cursor-pointer whitespace-nowrap ${
+                                    draft.prefix === preset
+                                      ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                      : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300'
+                                  }`}
+                                >
+                                  {preset.trim()}
+                                </button>
+                              ))}
+                            </div>
                           </div>
+                          <input
+                            type="text"
+                            value={draft.prefix}
+                            onChange={(e) => {
+                              setDraft((prev) => ({ ...prev, prefix: e.target.value }));
+                              setIsDirty(true);
+                            }}
+                            placeholder="例: 例題 / No. / p."
+                            className="w-full px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-medium"
+                          />
                         </div>
-                        <input
-                          type="text"
-                          value={draft.prefix}
-                          onChange={(e) => {
-                            setDraft((prev) => ({ ...prev, prefix: e.target.value }));
-                            setIsDirty(true);
-                          }}
-                          placeholder="例: 例題 / No. / p."
-                          className="w-full px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-medium"
-                        />
-                      </div>
 
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
-                          接尾辞（任意）
-                        </label>
-                        <input
-                          type="text"
-                          value={draft.suffix}
-                          onChange={(e) => {
-                            setDraft((prev) => ({ ...prev, suffix: e.target.value }));
-                            setIsDirty(true);
-                          }}
-                          placeholder="例: 番 / 問"
-                          className="w-full px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-medium"
-                        />
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400">
+                            接尾辞（任意）
+                          </label>
+                          <input
+                            type="text"
+                            value={draft.suffix}
+                            onChange={(e) => {
+                              setDraft((prev) => ({ ...prev, suffix: e.target.value }));
+                              setIsDirty(true);
+                            }}
+                            placeholder="例: 番 / 問"
+                            className="w-full px-3 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-medium"
+                          />
+                        </div>
                       </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
                         表示例: {buildItemLabel(draft.itemType, draft.prefix, draft.suffix, draft.initialStartNumber || 1)} 〜{' '}
                         {buildItemLabel(
                           draft.itemType,
@@ -1582,42 +1900,14 @@ export const TeacherMaterialStructureEditor: React.FC<
                           draft.suffix,
                           (draft.initialStartNumber || 1) + 9
                         )}
-                      </span>
-
-                      {confirmDeleteId === selectedMaterial.id ? (
-                        <div className="flex items-center space-x-2">
-                          <button
-                            type="button"
-                            onClick={() => handleConfirmDeleteSelected(selectedMaterial.id)}
-                            className="px-3 py-1 rounded-md bg-rose-600 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
-                          >
-                            削除確定
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-3 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-zinc-600 dark:text-zinc-300 cursor-pointer whitespace-nowrap"
-                          >
-                            取消
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(selectedMaterial.id)}
-                          className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>この教材を削除</span>
-                        </button>
-                      )}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               {/* テンプレート選択ドロワー */}
-              {showTemplatesDrawer && (
+              {isStructureEditingEnabled && showTemplatesDrawer && (
                 <div className="px-4 sm:px-5 py-3.5 bg-zinc-50 dark:bg-zinc-800/40 border-b border-zinc-200 dark:border-zinc-800 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div>
@@ -1664,7 +1954,8 @@ export const TeacherMaterialStructureEditor: React.FC<
                 </div>
               )}
 
-              {/* メイン編集エリア ＋ ライブ生徒プレビュー並置 */}
+              {/* メイン編集エリア ＋ ライブ生徒プレビュー並置（チェックボックスON時のみ表示） */}
+              {isStructureEditingEnabled && (
               <div
                 className={`flex-1 grid ${
                   showLiveStudentDrawer ? 'lg:grid-cols-12' : 'grid-cols-1'
@@ -2222,6 +2513,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                   </aside>
                 )}
               </div>
+              )}
             </>
           )}
         </section>
@@ -2254,7 +2546,7 @@ export const TeacherMaterialStructureEditor: React.FC<
         </div>
       )}
 
-      {/* 新規教材登録モーダル */}
+      {/* 新規教材登録モーダル（案B準拠 2カラム・固定ヘッダー/フッター構成） */}
       {isCreatingModalOpen && (
         <div
           className="fixed inset-0 z-[9999] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -2264,261 +2556,437 @@ export const TeacherMaterialStructureEditor: React.FC<
             role="dialog"
             aria-modal="true"
             aria-labelledby="teacher-add-material-title"
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-lg sm:rounded-lg max-w-xl w-full p-4 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto"
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-lg sm:rounded-lg max-w-3xl w-full max-h-[90dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800 pb-3">
-              <h3
-                id="teacher-add-material-title"
-                className="font-bold text-sm text-zinc-900 dark:text-zinc-100 flex items-center space-x-2"
-              >
-                <BookOpen className="w-4 h-4" style={{ color: accentColor }} />
-                <span>新規教材の登録</span>
-              </h3>
+            {/* 固定ヘッダー */}
+            <div className="px-5 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 shrink-0 bg-white dark:bg-zinc-900">
+              <div className="flex items-center space-x-2 min-w-0">
+                <BookOpen className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
+                <h3
+                  id="teacher-add-material-title"
+                  className="font-bold text-sm text-zinc-900 dark:text-zinc-100 truncate"
+                >
+                  新規教材の登録
+                </h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsCreatingModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer p-1"
+                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer p-1 shrink-0"
                 aria-label="閉じる"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* 1. バーコード比率（7cm × 3.5cm）自動起動カメラ ＋ 「読み込む」ボタン ＋ 4API補完照会 */}
-            <BarcodeBookScanner
-              isOpen={isCreatingModalOpen}
-              accentColor={accentColor}
-              accentForeground={accentForeground}
-              onBookResolved={handleTeacherBookResolved}
-              onBookCleared={handleTeacherBookCleared}
-              onLookupNotFound={handleTeacherBookNotFound}
-            />
-
-            {/* 2. 「読み込む」の下に手動で追加・設定できるフォームを配置 */}
             <form
               onSubmit={handleCreateMaterialSubmit}
-              className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800 space-y-4 text-xs"
+              className="flex-1 min-h-0 flex flex-col"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                  {hasResolvedCreateBook ? '教材情報の確認・詳細設定' : '手動で追加・詳細設定'}
-                </span>
-                {!hasResolvedCreateBook && (
-                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                    DBにない教材はこちらから登録
-                  </span>
+              {/* スクロール可能な2カラム本文 */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-5 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+                  {/* 左カラム: バーコード読取 & 表紙画像ピッカー */}
+                  <div className="md:col-span-5 space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                          バーコード読取・書誌照会
+                        </span>
+                        <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                          4つのDBから取得
+                        </span>
+                      </div>
+                      <BarcodeBookScanner
+                        compactLayout
+                        isOpen={isCreatingModalOpen}
+                        accentColor={accentColor}
+                        accentForeground={accentForeground}
+                        onBookResolved={handleTeacherBookResolved}
+                        onBookCleared={handleTeacherBookCleared}
+                        onLookupNotFound={handleTeacherBookNotFound}
+                      />
+                    </div>
+
+                    <div className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                      <label className="block text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                        表紙画像（任意）
+                      </label>
+                      <MaterialCoverPicker
+                        imageUrl={newImageUrl}
+                        onChangeImageUrl={setNewImageUrl}
+                        titleHint={newName}
+                        subjectColor={subjects.find((s) => s.id === newSubjectId)?.color || accentColor}
+                        subjectName={subjects.find((s) => s.id === newSubjectId)?.name || '教材'}
+                        accentColor={accentColor}
+                        compact
+                      />
+                    </div>
+                  </div>
+
+                  {/* 右カラム: 基本情報・配信対象（学年 / 文理 / 選択科目） */}
+                  <div className="md:col-span-7 md:border-l md:border-zinc-200 md:dark:border-zinc-800 md:pl-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                        {hasResolvedCreateBook ? '教材情報の確認・詳細設定' : '手動で追加・詳細設定'}
+                      </span>
+                      {!hasResolvedCreateBook && (
+                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          DBにない教材は直接入力
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                      <div className="sm:col-span-2">
+                        <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                          教科
+                        </label>
+                        <select
+                          value={newSubjectId}
+                          onChange={(e) => setNewSubjectId(e.target.value)}
+                          className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                        >
+                          {subjects.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="sm:col-span-3">
+                        <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                          {hasResolvedCreateBook ? '教材名（編集可） *' : '教材名 *'}
+                        </label>
+                        <input
+                          ref={newNameInputRef}
+                          type="text"
+                          required
+                          value={newName}
+                          onChange={(e) => setNewName(e.target.value)}
+                          placeholder="例: 4STEP 数学II+B"
+                          className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    {/* 教材種別 */}
+                    <div>
+                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                        教材種別
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setNewCategory('workbook')}
+                          className={`px-3 py-2 rounded-md border text-left transition-colors cursor-pointer ${
+                            newCategory === 'workbook'
+                              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                              : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          <div className="font-bold whitespace-nowrap">演習教材（問題集・参考書）</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">
+                            生徒の学習タスク登録対象
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setNewCategory('textbook')}
+                          className={`px-3 py-2 rounded-md border text-left transition-colors cursor-pointer ${
+                            newCategory === 'textbook'
+                              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                              : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          <div className="font-bold whitespace-nowrap">教科書</div>
+                          <div className="text-[10px] opacity-80 mt-0.5">
+                            テスト範囲の案内専用
+                          </div>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 表示対象学年 */}
+                    <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
+                      <label className="block font-semibold text-zinc-700 dark:text-zinc-300">
+                        表示対象学年（生徒の「記録する」に標準表示）
+                      </label>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[1, 2, 3].map((gNum) => {
+                          const selected = newTargetGrades.includes(gNum);
+                          return (
+                            <button
+                              key={gNum}
+                              type="button"
+                              onClick={() => toggleNewTargetGrade(gNum)}
+                              className={`py-2 px-2 rounded-md border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 font-mono tabular-nums ${
+                                selected
+                                  ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                  : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                              }`}
+                            >
+                              {gNum}学年
+                            </button>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => setNewTargetGrades([1, 2, 3])}
+                          className={`py-2 px-2 rounded-md border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                            newTargetGrades.length === 3
+                              ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                              : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                          }`}
+                        >
+                          全学年
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                        {formatTargetGradesLabel(newTargetGrades)}の生徒に表示されます（生徒側での削除不可）。
+                        {currentUser?.role === 'teacher' && currentUser?.grade
+                          ? ` 担当学年（${currentUser.grade}学年）が初期選択中です。`
+                          : ''}
+                      </p>
+                    </div>
+
+                    {/* 対象文理 & 対象選択科目 */}
+                    <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+                      <div>
+                        <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          対象文理
+                        </label>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {(
+                            [
+                              { id: 'common', label: '文理共通', val: [] as MaterialTargetTrack[] },
+                              { id: 'humanities', label: '文系のみ', val: ['humanities'] as MaterialTargetTrack[] },
+                              { id: 'science', label: '理系のみ', val: ['science'] as MaterialTargetTrack[] },
+                            ] as const
+                          ).map((opt) => {
+                            const active =
+                              opt.id === 'common'
+                                ? newTargetTracks.length !== 1
+                                : newTargetTracks.length === 1 && newTargetTracks[0] === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => setNewTargetTracks([...opt.val])}
+                                className={`py-2 px-2 rounded-md border text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                  active
+                                    ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                    : 'border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block font-semibold text-zinc-700 dark:text-zinc-300">
+                            対象選択科目（任意 · 未選択時は全員共通）
+                          </label>
+                          {newTargetElectiveSubjects.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setNewTargetElectiveSubjects([])}
+                              className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              指定なしに戻す
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 w-24 shrink-0">
+                              2・3年文理選択
+                            </span>
+                            {ELECTIVE_SUBJECT_OPTIONS.filter((opt) =>
+                              (MAIN_ELECTIVE_IDS as readonly string[]).includes(opt.id)
+                            ).map((opt) => {
+                              const active = newTargetElectiveSubjects.includes(opt.id);
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => toggleNewElectiveSubject(opt.id)}
+                                  className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                    active
+                                      ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                      : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 w-24 shrink-0">
+                              1年共通・その他
+                            </span>
+                            {ELECTIVE_SUBJECT_OPTIONS.filter((opt) =>
+                              (SECONDARY_ELECTIVE_IDS as readonly string[]).includes(opt.id)
+                            ).map((opt) => {
+                              const active = newTargetElectiveSubjects.includes(opt.id);
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => toggleNewElectiveSubject(opt.id)}
+                                  className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                                    active
+                                      ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
+                                      : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 下部全幅: 初期構造設定（デフォルト非表示・小さなチェックボックス） */}
+                <div className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
+                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={isCreateStructureEnabled}
+                      onChange={(e) => setIsCreateStructureEnabled(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded border-zinc-300 dark:border-zinc-600 accent-zinc-900 dark:accent-zinc-100 cursor-pointer"
+                    />
+                    <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      初期の章・節構造もあわせて設定する
+                    </span>
+                  </label>
+
+                  {isCreateStructureEnabled && (
+                    <div className="pl-5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 space-y-3">
+                      <div>
+                        <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                          初期構造の作り方
+                        </label>
+                        <select
+                          value={newTemplateId}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setNewTemplateId(val);
+                            const found = MATERIAL_STRUCTURE_TEMPLATES.find((t) => t.id === val);
+                            if (found) {
+                              setNewCategory(found.recommendedCategory);
+                              setNewItemType(found.itemType);
+                              setNewPrefix(found.prefix);
+                            }
+                          }}
+                          className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                        >
+                          <option value="none">シンプルに第1章・第1節から開始する</option>
+                          {MATERIAL_STRUCTURE_TEMPLATES.map((tpl) => (
+                            <option key={tpl.id} value={tpl.id}>
+                              テンプレート: {tpl.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {newTemplateId === 'none' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                              指定方式
+                            </label>
+                            <select
+                              value={newItemType}
+                              onChange={(e) => {
+                                const t = e.target.value as MaterialItemType;
+                                setNewItemType(t);
+                                setNewPrefix(t === 'page' ? 'p.' : '例題 ');
+                              }}
+                              className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                            >
+                              <option value="numbered">問題連番</option>
+                              <option value="page">ページ範囲</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                              接頭辞
+                            </label>
+                            <input
+                              type="text"
+                              value={newPrefix}
+                              onChange={(e) => setNewPrefix(e.target.value)}
+                              className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                              第1節の例題数
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              max={MAX_ITEMS_PER_SECTION}
+                              value={newInitialCount}
+                              onChange={(e) =>
+                                setNewInitialCount(Math.max(1, parseInt(e.target.value, 10) || 10))
+                              }
+                              className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 text-xs font-bold font-mono text-center tabular-nums"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {createErrorMsg && (
+                  <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{createErrorMsg}</span>
+                  </div>
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    教科
-                  </label>
-                  <select
-                    value={newSubjectId}
-                    onChange={(e) => setNewSubjectId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    {hasResolvedCreateBook ? '教材名（編集可） *' : '教材名 *'}
-                  </label>
-                  <input
-                    ref={newNameInputRef}
-                    type="text"
-                    required
-                    value={newName}
-                    onChange={(e) => setNewName(e.target.value)}
-                    placeholder="例: 4STEP 数学II+B"
-                    className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300">
-                    表示対象学年（生徒の「記録する」に標準表示）
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setNewTargetGrades([1, 2, 3])}
-                    className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-                  >
-                    全学年を選択
-                  </button>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {[1, 2, 3].map((gNum) => {
-                    const selected = newTargetGrades.includes(gNum);
-                    return (
-                      <button
-                        key={gNum}
-                        type="button"
-                        onClick={() => toggleNewTargetGrade(gNum)}
-                        className={`py-2 px-3 rounded-md border text-xs font-bold transition-colors cursor-pointer ${
-                          selected
-                            ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                            : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                        }`}
-                      >
-                        {gNum}学年
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
-                  {formatTargetGradesLabel(newTargetGrades)}の生徒の「記録する」に標準表示されます（生徒側での削除はできません）。
-                  {currentUser?.role === 'teacher' && currentUser?.grade
-                    ? ` 担当学年（${currentUser.grade}学年）が初期選択されています。`
+              {/* 固定フッター */}
+              <div className="px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0">
+                <div className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-mono tabular-nums">
+                  {formatTargetGradesLabel(newTargetGrades)} · {formatTargetTracksLabel(newTargetTracks)}
+                  {newTargetElectiveSubjects.length > 0
+                    ? ` · ${formatElectiveSubjectsLabel(newTargetElectiveSubjects)}`
                     : ''}
-                </p>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  教材種別
-                </label>
-                <div className="grid grid-cols-2 gap-2">
+                </div>
+                <div className="flex items-center space-x-2 ml-auto shrink-0">
                   <button
                     type="button"
-                    onClick={() => setNewCategory('workbook')}
-                    className={`px-3 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
-                      newCategory === 'workbook'
-                        ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                    }`}
+                    onClick={() => setIsCreatingModalOpen(false)}
+                    className="px-4 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 font-semibold hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <div className="font-bold">演習教材（問題集・参考書）</div>
-                    <div className="text-[10px] opacity-80 mt-0.5">
-                      生徒の学習タスク登録対象
-                    </div>
+                    キャンセル
                   </button>
                   <button
-                    type="button"
-                    onClick={() => setNewCategory('textbook')}
-                    className={`px-3 py-2.5 rounded-md border text-left transition-colors cursor-pointer ${
-                      newCategory === 'textbook'
-                        ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300'
-                    }`}
+                    type="submit"
+                    disabled={isCreatingSubmitting}
+                    className="px-4 py-2 rounded-md font-bold cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    style={{ backgroundColor: accentColor, color: accentForeground }}
                   >
-                    <div className="font-bold">教科書</div>
-                    <div className="text-[10px] opacity-80 mt-0.5">
-                      テスト範囲の案内専用（タスク外）
-                    </div>
+                    {isCreatingSubmitting ? '登録中...' : '教材を登録する'}
                   </button>
                 </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  初期構造の作り方
-                </label>
-                <select
-                  value={newTemplateId}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setNewTemplateId(val);
-                    const found = MATERIAL_STRUCTURE_TEMPLATES.find((t) => t.id === val);
-                    if (found) {
-                      setNewCategory(found.recommendedCategory);
-                      setNewItemType(found.itemType);
-                      setNewPrefix(found.prefix);
-                    }
-                  }}
-                  className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                >
-                  <option value="none">シンプルに第1章・第1節から開始する</option>
-                  {MATERIAL_STRUCTURE_TEMPLATES.map((tpl) => (
-                    <option key={tpl.id} value={tpl.id}>
-                      テンプレート: {tpl.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {newTemplateId === 'none' && (
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      指定方式
-                    </label>
-                    <select
-                      value={newItemType}
-                      onChange={(e) => {
-                        const t = e.target.value as MaterialItemType;
-                        setNewItemType(t);
-                        setNewPrefix(t === 'page' ? 'p.' : '例題 ');
-                      }}
-                      className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                    >
-                      <option value="numbered">問題連番</option>
-                      <option value="page">ページ範囲</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      接頭辞
-                    </label>
-                    <input
-                      type="text"
-                      value={newPrefix}
-                      onChange={(e) => setNewPrefix(e.target.value)}
-                      className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                      第1節の例題数
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={MAX_ITEMS_PER_SECTION}
-                      value={newInitialCount}
-                      onChange={(e) =>
-                        setNewInitialCount(Math.max(1, parseInt(e.target.value, 10) || 10))
-                      }
-                      className="w-full px-2.5 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs font-bold font-mono text-center tabular-nums"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {createErrorMsg && (
-                <div className="p-2.5 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{createErrorMsg}</span>
-                </div>
-              )}
-
-              <div className="flex justify-end space-x-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsCreatingModalOpen(false)}
-                  className="px-4 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 font-semibold cursor-pointer whitespace-nowrap"
-                >
-                  キャンセル
-                </button>
-                <button
-                  type="submit"
-                  disabled={isCreatingSubmitting}
-                  className="px-4 py-2 rounded-md font-bold cursor-pointer transition-opacity hover:opacity-95 disabled:opacity-50 whitespace-nowrap"
-                  style={{ backgroundColor: accentColor, color: accentForeground }}
-                >
-                  {isCreatingSubmitting ? '登録中...' : '登録して右画面で編集'}
-                </button>
               </div>
             </form>
           </div>

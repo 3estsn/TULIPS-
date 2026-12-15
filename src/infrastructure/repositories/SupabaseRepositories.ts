@@ -6,8 +6,10 @@
 import {
   ComprehensiveStatistics,
   Material,
+  MaterialTargetTrack,
   RegularTestTask,
   StudentTask,
+  StudentTrack,
   StudyRecord,
   Subject,
   User,
@@ -626,6 +628,10 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
                 ...(m.structure || { chapters: [] }),
                 ...(m.materialCategory ? { materialCategory: m.materialCategory } : {}),
                 ...(Array.isArray(m.targetGrades) ? { targetGrades: m.targetGrades } : {}),
+                ...(Array.isArray(m.targetTracks) ? { targetTracks: m.targetTracks } : {}),
+                ...(Array.isArray(m.targetElectiveSubjects)
+                  ? { targetElectiveSubjects: m.targetElectiveSubjects }
+                  : {}),
               },
             });
           } catch {}
@@ -647,12 +653,20 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       (material as Partial<Material>).id ||
       `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const resolvedCategory = material.materialCategory || material.structure?.materialCategory;
+    const resolvedTracks = Array.isArray(material.targetTracks)
+      ? material.targetTracks
+      : (material.structure as any)?.targetTracks;
+    const resolvedElectives = Array.isArray(material.targetElectiveSubjects)
+      ? material.targetElectiveSubjects
+      : (material.structure as any)?.targetElectiveSubjects;
     const structureWithCategory = {
       ...(material.structure || { chapters: [] }),
       ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
       ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
       ...(material.isbn ? { isbn: material.isbn } : {}),
       ...(Array.isArray(material.targetGrades) ? { targetGrades: material.targetGrades } : {}),
+      ...(Array.isArray(resolvedTracks) ? { targetTracks: resolvedTracks } : {}),
+      ...(Array.isArray(resolvedElectives) ? { targetElectiveSubjects: resolvedElectives } : {}),
       ...(material.createdByUserId ? { createdByUserId: material.createdByUserId } : {}),
       ...(material.createdByRole ? { createdByRole: material.createdByRole } : {}),
     };
@@ -660,9 +674,11 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       ...material,
       id,
       ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
-      ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
-      ...(material.isbn ? { isbn: material.isbn } : {}),
+      ...(material.imageUrl ? { imageUrl: material.imageUrl } : { imageUrl: undefined }),
+      ...(material.isbn ? { isbn: material.isbn } : { isbn: undefined }),
       ...(Array.isArray(material.targetGrades) ? { targetGrades: material.targetGrades } : {}),
+      ...(Array.isArray(resolvedTracks) ? { targetTracks: resolvedTracks } : {}),
+      ...(Array.isArray(resolvedElectives) ? { targetElectiveSubjects: resolvedElectives } : {}),
       ...(material.createdByUserId ? { createdByUserId: material.createdByUserId } : {}),
       ...(material.createdByRole ? { createdByRole: material.createdByRole } : {}),
       structure: structureWithCategory,
@@ -722,22 +738,65 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       updates.imageUrl !== undefined ||
       updates.isbn !== undefined ||
       updates.targetGrades !== undefined ||
+      updates.targetTracks !== undefined ||
+      updates.targetElectiveSubjects !== undefined ||
       updates.createdByUserId !== undefined ||
       updates.createdByRole !== undefined;
 
-    const mergedStructure = hasMetaOrStructure
-      ? {
-          ...(updates.structure || { chapters: [] }),
-          ...(updates.materialCategory ? { materialCategory: updates.materialCategory } : {}),
-          ...(updates.imageUrl ? { imageUrl: updates.imageUrl } : {}),
-          ...(updates.isbn ? { isbn: updates.isbn } : {}),
-          ...(Array.isArray(updates.targetGrades) ? { targetGrades: updates.targetGrades } : {}),
-          ...(updates.createdByUserId ? { createdByUserId: updates.createdByUserId } : {}),
-          ...(updates.createdByRole ? { createdByRole: updates.createdByRole } : {}),
-        }
-      : undefined;
-
     const client = getSupabaseClient();
+    let existingStructure: Record<string, any> | undefined;
+    if (hasMetaOrStructure && updates.structure === undefined && client) {
+      try {
+        const { data } = await client.from('materials').select('structure').eq('id', id).single();
+        if (data?.structure && typeof data.structure === 'object') {
+          existingStructure = data.structure as Record<string, any>;
+        }
+      } catch {}
+    }
+
+    let mergedStructure: Material['structure'] | undefined;
+    if (hasMetaOrStructure) {
+      const structObj: Record<string, any> = {
+        ...(updates.structure || existingStructure || { chapters: [] }),
+      };
+      if (updates.materialCategory !== undefined) {
+        if (updates.materialCategory) structObj.materialCategory = updates.materialCategory;
+        else delete structObj.materialCategory;
+      }
+      if (updates.imageUrl !== undefined) {
+        if (updates.imageUrl) structObj.imageUrl = updates.imageUrl;
+        else delete structObj.imageUrl;
+      }
+      if (updates.isbn !== undefined) {
+        if (updates.isbn) structObj.isbn = updates.isbn;
+        else delete structObj.isbn;
+      }
+      if (updates.targetGrades !== undefined) {
+        if (Array.isArray(updates.targetGrades)) structObj.targetGrades = updates.targetGrades;
+        else delete structObj.targetGrades;
+      }
+      if (updates.targetTracks !== undefined) {
+        if (Array.isArray(updates.targetTracks)) structObj.targetTracks = updates.targetTracks;
+        else delete structObj.targetTracks;
+      }
+      if (updates.targetElectiveSubjects !== undefined) {
+        if (Array.isArray(updates.targetElectiveSubjects)) {
+          structObj.targetElectiveSubjects = updates.targetElectiveSubjects;
+        } else {
+          delete structObj.targetElectiveSubjects;
+        }
+      }
+      if (updates.createdByUserId !== undefined) {
+        if (updates.createdByUserId) structObj.createdByUserId = updates.createdByUserId;
+        else delete structObj.createdByUserId;
+      }
+      if (updates.createdByRole !== undefined) {
+        if (updates.createdByRole) structObj.createdByRole = updates.createdByRole;
+        else delete structObj.createdByRole;
+      }
+      mergedStructure = structObj as Material['structure'];
+    }
+
     if (client) {
       try {
         const payload: any = {};
@@ -763,6 +822,8 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
           imageUrl?: string;
           isbn?: string;
           targetGrades?: number[];
+          targetTracks?: MaterialTargetTrack[];
+          targetElectiveSubjects?: string[];
           createdByUserId?: string;
           createdByRole?: UserRole;
         })
@@ -771,9 +832,13 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       ...updated,
       materialCategory:
         updated.materialCategory || updated.structure?.materialCategory,
-      imageUrl: updated.imageUrl || updatedStruct?.imageUrl,
-      isbn: updated.isbn || updatedStruct?.isbn,
+      imageUrl:
+        updates.imageUrl === '' ? undefined : updated.imageUrl || updatedStruct?.imageUrl || undefined,
+      isbn: updates.isbn === '' ? undefined : updated.isbn || updatedStruct?.isbn || undefined,
       targetGrades: updated.targetGrades ?? updatedStruct?.targetGrades,
+      targetTracks: updated.targetTracks ?? updatedStruct?.targetTracks,
+      targetElectiveSubjects:
+        updated.targetElectiveSubjects ?? updatedStruct?.targetElectiveSubjects,
       createdByUserId: updated.createdByUserId || updatedStruct?.createdByUserId,
       createdByRole: updated.createdByRole || updatedStruct?.createdByRole,
     };
@@ -837,6 +902,15 @@ function toFirestoreUserDoc(user: User): Record<string, any> {
   }
   if (user.focusSubjectId !== undefined && user.focusSubjectId !== null) {
     payload.focusSubjectId = String(user.focusSubjectId).slice(0, 50);
+  }
+  if (user.track === 'humanities' || user.track === 'science' || user.track === 'undecided') {
+    payload.track = user.track;
+  }
+  if (Array.isArray(user.electiveSubjects)) {
+    payload.electiveSubjects = user.electiveSubjects
+      .map((s) => String(s).trim())
+      .filter(Boolean)
+      .slice(0, 20);
   }
   return payload;
 }
@@ -926,18 +1000,33 @@ export class SupabaseAuthRepository implements IAuthRepository {
   private async syncUserToSupabase(user: User): Promise<void> {
     const client = getSupabaseClient();
     if (!client) return;
+    const basePayload = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      grade: (user.role === 'student' || user.role === 'teacher') ? user.grade || null : null,
+      class_room: user.classRoom || null,
+      student_number: user.role === 'student' ? user.studentNumber || null : null,
+      weekly_goal_minutes: user.weeklyGoalMinutes || 900,
+      focus_subject_id: user.focusSubjectId || 'math',
+    };
+    const extendedPayload = {
+      ...basePayload,
+      track: user.track || 'undecided',
+      elective_subjects: Array.isArray(user.electiveSubjects) ? user.electiveSubjects : [],
+    };
     try {
-      await client.from('users').upsert({
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        grade: (user.role === 'student' || user.role === 'teacher') ? user.grade || null : null,
-        class_room: user.classRoom || null,
-        student_number: user.role === 'student' ? user.studentNumber || null : null,
-        weekly_goal_minutes: user.weeklyGoalMinutes || 900,
-        focus_subject_id: user.focusSubjectId || 'math',
-      });
+      const { error } = await client.from('users').upsert(extendedPayload);
+      if (
+        error &&
+        (error.code === 'PGRST204' ||
+          error.code === '42703' ||
+          error.message?.includes('track') ||
+          error.message?.includes('elective_subjects'))
+      ) {
+        await client.from('users').upsert(basePayload);
+      }
     } catch (err) {
       console.warn('[Supabase] syncUserToSupabase warning:', err);
     }
@@ -972,6 +1061,8 @@ export class SupabaseAuthRepository implements IAuthRepository {
           'profileInitialized',
           'weeklyGoalMinutes',
           'focusSubjectId',
+          'track',
+          'electiveSubjects',
         ];
         for (const k of selfKeys) {
           if (payload[k] !== undefined) selfPayload[k] = payload[k];
@@ -1119,6 +1210,10 @@ export class SupabaseAuthRepository implements IAuthRepository {
       profileInitialized: isFixedAdmin ? true : Boolean(firestoreProfile?.profileInitialized ?? false),
       weeklyGoalMinutes: firestoreProfile?.weeklyGoalMinutes || 900,
       focusSubjectId: firestoreProfile?.focusSubjectId || 'math',
+      ...(firestoreProfile?.track ? { track: firestoreProfile.track } : {}),
+      ...(Array.isArray(firestoreProfile?.electiveSubjects)
+        ? { electiveSubjects: firestoreProfile.electiveSubjects }
+        : {}),
     };
 
     // サーバーセッション作成 & Cookie 発行（既存ユーザーの場合は管理者が変更したロール/表示名/メアドを保持）
@@ -1380,6 +1475,14 @@ function toMaterial(row: any): Material {
   const parsedGrades = Array.isArray(rawGrades)
     ? rawGrades.map((n: any) => Number(n)).filter((n: number) => n >= 1 && n <= 3)
     : seedFallback?.targetGrades;
+  const rawTracks = row.target_tracks ?? struct?.targetTracks;
+  const parsedTracks = Array.isArray(rawTracks)
+    ? rawTracks.filter((t: any): t is MaterialTargetTrack => t === 'humanities' || t === 'science')
+    : seedFallback?.targetTracks;
+  const rawElectives = row.target_elective_subjects ?? struct?.targetElectiveSubjects;
+  const parsedElectives = Array.isArray(rawElectives)
+    ? rawElectives.map((s: any) => String(s).trim()).filter(Boolean)
+    : seedFallback?.targetElectiveSubjects;
   return {
     id: row.id,
     subjectId: row.subject_id,
@@ -1389,6 +1492,8 @@ function toMaterial(row: any): Material {
     imageUrl: row.image_url || struct?.imageUrl || undefined,
     isbn: row.isbn || struct?.isbn || undefined,
     targetGrades: parsedGrades,
+    targetTracks: parsedTracks,
+    targetElectiveSubjects: parsedElectives,
     createdByUserId: row.created_by_user_id || struct?.createdByUserId || undefined,
     createdByRole: row.created_by_role || struct?.createdByRole || undefined,
     structure: row.structure || undefined,
@@ -1410,5 +1515,12 @@ function toUser(row: any): User {
     profileInitialized: row.profile_initialized !== undefined ? Boolean(row.profile_initialized) : undefined,
     weeklyGoalMinutes: Number(row.weekly_goal_minutes) || 900,
     focusSubjectId: row.focus_subject_id || 'math',
+    track:
+      row.track === 'humanities' || row.track === 'science' || row.track === 'undecided'
+        ? (row.track as StudentTrack)
+        : undefined,
+    electiveSubjects: Array.isArray(row.elective_subjects)
+      ? row.elective_subjects.map((s: any) => String(s))
+      : undefined,
   };
 }

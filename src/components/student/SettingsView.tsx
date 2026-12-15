@@ -17,6 +17,11 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
+import {
+  StudentTrack,
+  applyCurriculumForGradeAndTrack,
+} from '../../domain/models/index.ts';
+import { StudentCurriculumFields } from '../common/StudentCurriculumFields.tsx';
 
 export const SettingsView: React.FC = () => {
   const {
@@ -42,6 +47,10 @@ export const SettingsView: React.FC = () => {
     Math.round((currentUser?.weeklyGoalMinutes || 900) / 60)
   );
   const [focusSubjectId, setFocusSubjectId] = useState<string>(currentUser?.focusSubjectId || 'math');
+  const [track, setTrack] = useState<StudentTrack>(currentUser?.track || 'undecided');
+  const [electiveSubjects, setElectiveSubjects] = useState<string[]>(
+    currentUser?.electiveSubjects || []
+  );
   const [customHex, setCustomHex] = useState<string>(accentColor);
   const [savedMessage, setSavedMessage] = useState<string>('');
   const [avatarBroken, setAvatarBroken] = useState<boolean>(false);
@@ -61,6 +70,10 @@ export const SettingsView: React.FC = () => {
     setStudentNumber(currentUser.studentNumber || 1);
     setWeeklyGoalHours(Math.round((currentUser.weeklyGoalMinutes || 900) / 60));
     setFocusSubjectId(currentUser.focusSubjectId || 'math');
+    setTrack(currentUser.track || 'undecided');
+    setElectiveSubjects(
+      Array.isArray(currentUser.electiveSubjects) ? currentUser.electiveSubjects : []
+    );
     setAvatarBroken(false);
   }, [
     currentUser?.id,
@@ -70,6 +83,8 @@ export const SettingsView: React.FC = () => {
     currentUser?.studentNumber,
     currentUser?.weeklyGoalMinutes,
     currentUser?.focusSubjectId,
+    currentUser?.track,
+    currentUser?.electiveSubjects,
     currentUser?.role,
     currentUser?.avatarUrl,
   ]);
@@ -77,6 +92,13 @@ export const SettingsView: React.FC = () => {
   const isTeacher = currentUser?.role === 'teacher';
   const isSystem = currentUser?.role === 'system';
   const isStaff = isTeacher || isSystem;
+
+  const handleStudentGradeChange = (nextGrade: number) => {
+    const synced = applyCurriculumForGradeAndTrack(nextGrade, track, electiveSubjects, grade);
+    setGrade(nextGrade);
+    setTrack(synced.track);
+    setElectiveSubjects(synced.electiveSubjects);
+  };
 
   const handleProfileSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,6 +115,8 @@ export const SettingsView: React.FC = () => {
       studentNumber: isStaff ? undefined : Number(studentNumber),
       weeklyGoalMinutes: isStaff ? undefined : Math.max(1, weeklyGoalHours) * 60,
       focusSubjectId: isStaff ? undefined : focusSubjectId,
+      track: isStaff ? undefined : track,
+      electiveSubjects: isStaff ? undefined : electiveSubjects,
     });
     setSavedMessage('アカウント設定を保存しました。');
     setTimeout(() => setSavedMessage(''), 3000);
@@ -434,7 +458,7 @@ export const SettingsView: React.FC = () => {
                 </label>
                 <select
                   value={grade}
-                  onChange={(e) => setGrade(Number(e.target.value))}
+                  onChange={(e) => handleStudentGradeChange(Number(e.target.value))}
                   className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-sm"
                 >
                   <option value={1}>高校1年生</option>
@@ -505,6 +529,18 @@ export const SettingsView: React.FC = () => {
                 <span className="text-[11px] text-zinc-400 mt-0.5 block">
                   重点的に取り組む科目としてホーム画面に表示されます
                 </span>
+              </div>
+
+              <div className="sm:col-span-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+                <StudentCurriculumFields
+                  grade={grade}
+                  track={track}
+                  electiveSubjects={electiveSubjects}
+                  onChange={(next) => {
+                    setTrack(next.track);
+                    setElectiveSubjects(next.electiveSubjects);
+                  }}
+                />
               </div>
             </>
           )}
