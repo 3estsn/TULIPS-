@@ -10,7 +10,7 @@ import { Material, Subject, getMaterialCategory } from '../../../domain/models/i
 interface MaterialCoverProps {
   material: Material;
   subject?: Subject;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
 }
 
 export const MaterialCover: React.FC<MaterialCoverProps> = ({
@@ -29,6 +29,42 @@ export const MaterialCover: React.FC<MaterialCoverProps> = ({
   const isTextbook = getMaterialCategory(material) === 'textbook';
   const shortTitle = material.name.replace(/\s+/g, ' ').trim();
   const hasValidImage = Boolean(material.imageUrl && !imageError);
+
+  if (size === 'xs') {
+    if (hasValidImage) {
+      return (
+        <div className="w-8 h-[42px] rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 relative overflow-hidden shrink-0 select-none">
+          <img
+            src={material.imageUrl}
+            alt={material.name}
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            onError={() => setImageError(true)}
+            className="w-full h-full object-cover"
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className="w-8 h-[42px] rounded border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 relative overflow-hidden shrink-0 flex items-center justify-center select-none"
+        aria-hidden="true"
+      >
+        <span
+          className="absolute inset-y-0 left-0 w-1"
+          style={{ backgroundColor: color }}
+        />
+        <span className="pl-1">
+          {isTextbook ? (
+            <BookOpen className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
+          ) : (
+            <FileText className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500" />
+          )}
+        </span>
+      </div>
+    );
+  }
 
   if (size === 'sm') {
     if (hasValidImage) {
