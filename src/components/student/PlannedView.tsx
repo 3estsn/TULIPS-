@@ -21,11 +21,13 @@ import {
 import { useApp } from '../../context/AppContext.tsx';
 import { StudentTask, calculateTaskPace } from '../../domain/models/index.ts';
 import { resolvePracticeMaterialsForRegularTask } from '../../utils/taskScopeResolver.ts';
+import { JST_TIME_ZONE } from '../../utils/jstDate.ts';
 import { TaskScopeEditor } from './TaskScopeEditor.tsx';
 
 export const PlannedView: React.FC = () => {
   const {
     studentTasks,
+    currentJstDate,
     tasks: regularTestTasks,
     subjects,
     materials,
@@ -73,8 +75,8 @@ export const PlannedView: React.FC = () => {
 
   const activePace = useMemo(() => {
     if (!activeTask) return null;
-    return calculateTaskPace(activeTask);
-  }, [activeTask]);
+    return calculateTaskPace(activeTask, currentJstDate);
+  }, [activeTask, currentJstDate]);
 
   const linkedRegularTaskForActive = useMemo(() => {
     if (!activeTask?.regularTestTaskId) return undefined;
@@ -168,7 +170,7 @@ export const PlannedView: React.FC = () => {
               const practiceMats = resolvePracticeMaterialsForRegularTask(rt, materials);
               const linkedTasks = studentTasks.filter((st) => st.regularTestTaskId === rt.id);
               const primaryLinked = linkedTasks[0];
-              const linkedPace = primaryLinked ? calculateTaskPace(primaryLinked) : null;
+              const linkedPace = primaryLinked ? calculateTaskPace(primaryLinked, currentJstDate) : null;
               const linkedPct =
                 linkedPace && linkedPace.totalItems > 0
                   ? Math.round((linkedPace.completedItems / linkedPace.totalItems) * 100)
@@ -298,7 +300,7 @@ export const PlannedView: React.FC = () => {
             <div className="space-y-2">
               {studentTasks.map((t) => {
                 const isSelected = t.id === activeTask?.id;
-                const pace = calculateTaskPace(t);
+                const pace = calculateTaskPace(t, currentJstDate);
                 const sub = subjects.find((s) => s.id === t.subjectId);
                 const progressPct =
                   pace.totalItems > 0
@@ -583,6 +585,7 @@ export const PlannedView: React.FC = () => {
                           {it.completedAt && (
                             <span className="text-[10px] text-zinc-400 font-mono tabular-nums">
                               {new Date(it.completedAt).toLocaleDateString('ja-JP', {
+                                timeZone: JST_TIME_ZONE,
                                 month: 'numeric',
                                 day: 'numeric',
                               })}{' '}

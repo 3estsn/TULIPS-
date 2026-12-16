@@ -32,6 +32,7 @@ import {
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
 import { splitItemLabelForResponsive } from '../../utils/materialStructureUtils.ts';
+import { diffIsoDays, getJstDateOffsetIso } from '../../utils/jstDate.ts';
 import {
   buildDefaultSelectedItemsForMaterial,
   buildSelectedMapFromExistingTask,
@@ -63,6 +64,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 }) => {
   const {
     currentUser,
+    currentJstDate,
     subjects,
     materials,
     tasks,
@@ -142,9 +144,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   const [deadline, setDeadline] = useState<string>(() => {
     if (isEditMode && editingTask) return editingTask.deadline;
     if (regularTask?.deadline) return regularTask.deadline;
-    const d = new Date();
-    d.setDate(d.getDate() + 10);
-    return d.toISOString().split('T')[0];
+    return getJstDateOffsetIso(10);
   });
   const [bufferDays, setBufferDays] = useState<number>(() => {
     if (isEditMode && editingTask) return editingTask.bufferDays;
@@ -638,16 +638,12 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   const previewCalculation = useMemo(() => {
     const totalCount = orderedDraftItems.length;
     const remainingCount = remainingDraftItems.length;
-    const refDate = new Date();
-    refDate.setHours(0, 0, 0, 0);
-    const deadDate = new Date(deadline + 'T00:00:00');
-    const diff =
-      Math.floor((deadDate.getTime() - refDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-    const days = Math.max(1, isNaN(diff) ? 1 : diff);
+    const diff = diffIsoDays(currentJstDate, deadline) + 1;
+    const days = Math.max(1, Number.isNaN(diff) ? 1 : diff);
     const effDays = Math.max(1, days - Math.max(0, bufferDays));
     const quota = remainingCount === 0 ? 0 : Math.ceil(remainingCount / effDays);
     return { totalCount, remainingCount, days, effDays, quota };
-  }, [orderedDraftItems.length, remainingDraftItems.length, deadline, bufferDays]);
+  }, [orderedDraftItems.length, remainingDraftItems.length, currentJstDate, deadline, bufferDays]);
 
   const paceLabel =
     previewCalculation.quota === 0
@@ -1021,7 +1017,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   {recommendedPracticeMaterials.map((mat) => {
                     const isSel = mat.id === activeMaterial?.id;
                     const existing = existingTaskByMaterialForRegular.get(mat.id);
-                    const existingPace = existing ? calculateTaskPace(existing) : null;
+                    const existingPace = existing ? calculateTaskPace(existing, currentJstDate) : null;
                     const existingPct =
                       existingPace && existingPace.totalItems > 0
                         ? Math.round(

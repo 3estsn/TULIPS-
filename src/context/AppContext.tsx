@@ -20,6 +20,7 @@ import {
 import { services } from '../infrastructure/ServiceContainer.ts';
 import { subscribeToSupabaseRealtime, syncSupabaseConfigFromServer } from '../infrastructure/supabase.ts';
 import { useSupabaseRealtime } from '../hooks/useSupabaseRealtime.ts';
+import { getJstTodayIso, getMsUntilNextJstMidnight } from '../utils/jstDate.ts';
 
 export type NavTab =
   | 'home'
@@ -73,6 +74,7 @@ export interface MaterialEditorIntent {
 
 interface AppContextType {
   currentUser: User | null;
+  currentJstDate: string;
   activeTab: NavTab;
   setActiveTab: (tab: NavTab) => void;
   isSidebarCollapsed: boolean;
@@ -169,6 +171,8 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentJstDate, setCurrentJstDate] = useState<string>(() => getJstTodayIso());
+  const currentJstDateRef = React.useRef<string>(currentJstDate);
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(() => {
     return localStorage.getItem('tulips_sidebar_collapsed') === 'true';
@@ -433,11 +437,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (seq !== refreshSeqRef.current) return;
       setCurrentUser(user);
 
+      const todayJst = getJstTodayIso();
+      if (todayJst !== currentJstDateRef.current) {
+        currentJstDateRef.current = todayJst;
+        setCurrentJstDate(todayJst);
+      }
+
       if (user) {
         const studentId = user.role === 'student' ? user.id : 'student-001';
         const isStaff = user.role === 'teacher' || user.role === 'system';
         const [statsData, tasksData, subjectsData, materialsData, studentTasksData, allTasksData, userCategoriesData] = await Promise.all([
-          services.studyRecordRepository.calculateStatistics(user.id),
+          services.studyRecordRepository.calculateStatistics(user.id, todayJst),
           services.taskRepository.getTasks({
             grade: user.role === 'student' ? user.grade : undefined,
             classRoom: user.role === 'student' ? user.classRoom : undefined,
@@ -547,11 +557,58 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  // 全アクティブタスクの日割りペース情報をリアルタイム算出
+  // 日本時間 00:00 の日付切り替わりを自動検知（タブ維持・スリープ復帰対応）
+  useEffect(() => {
+    let midnightTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const syncJstDate = (shouldRefresh: boolean) => {
+      const nextDate = getJstTodayIso();
+      if (nextDate !== currentJstDateRef.current) {
+        currentJstDateRef.current = nextDate;
+        setCurrentJstDate(nextDate);
+        if (shouldRefresh) {
+          refreshData();
+        }
+      }
+    };
+
+    const scheduleNextMidnight = () => {
+      if (midnightTimer) clearTimeout(midnightTimer);
+      midnightTimer = setTimeout(() => {
+        syncJstDate(true);
+        scheduleNextMidnight();
+      }, getMsUntilNextJstMidnight());
+    };
+
+    syncJstDate(false);
+    scheduleNextMidnight();
+
+    const onFocus = () => {
+      syncJstDate(false);
+      scheduleNextMidnight();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncJstDate(true);
+        scheduleNextMidnight();
+      }
+    };
+
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      if (midnightTimer) clearTimeout(midnightTimer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [refreshData]);
+
+  // 全アクティブタスクの日割りペース情報をリアルタイム算出（日本時間基準）
   const activeStudentTaskPaces = useMemo(() => {
-    const today = new Date().toISOString().split('T')[0];
-    return studentTasks.map((t) => calculateTaskPace(t, today));
-  }, [studentTasks]);
+    return studentTasks.map((t) => calculateTaskPace(t, currentJstDate));
+  }, [studentTasks, currentJstDate]);
 
   // 生徒タスクの操作
   const addStudentTask = async (
@@ -817,6 +874,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider
       value={{
         currentUser,
+        currentJstDate,
         activeTab,
         setActiveTab,
         isSidebarCollapsed,

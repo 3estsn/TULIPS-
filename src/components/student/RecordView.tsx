@@ -118,6 +118,7 @@ function createInitialRecordDraft(): RecordDraft {
 export const RecordView: React.FC = () => {
   const {
     currentUser,
+    currentJstDate,
     subjects,
     materials,
     userCategories,
@@ -171,6 +172,18 @@ export const RecordView: React.FC = () => {
     setCategoryOrderMap(readCategoryOrderMap(currentUser?.id));
     setReorderingSectionKey(null);
   }, [currentUser?.id]);
+
+  // 日本時間 00:00 をまたいだ際、下書き日付が前日（自動設定値）のままなら本日へ自動更新
+  const prevJstDateRef = React.useRef<string>(currentJstDate);
+  useEffect(() => {
+    const prevDate = prevJstDateRef.current;
+    if (currentJstDate !== prevDate) {
+      prevJstDateRef.current = currentJstDate;
+      setRecordDraft((prev) =>
+        prev.recordDate === prevDate ? { ...prev, recordDate: currentJstDate } : prev
+      );
+    }
+  }, [currentJstDate]);
 
   // 全画面シート状態を AppContext に反映
   useEffect(() => {

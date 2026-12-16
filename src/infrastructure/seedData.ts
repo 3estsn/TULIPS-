@@ -4,6 +4,7 @@
  */
 
 import { Material, RegularTestTask, StudentTask, Subject, User } from '../domain/models/index.ts';
+import { getJstDateOffsetIso } from '../utils/jstDate.ts';
 
 export const INITIAL_SUBJECTS: Subject[] = [
   { id: 'japanese', name: '国語', category: 'japanese', color: '#ef4444' },
@@ -288,11 +289,7 @@ export const INITIAL_TASKS: RegularTestTask[] = [
     targetGrade: 2,
     targetClass: '全クラス',
     scope: '教科書 p.44〜p.88、青チャート 第2章 例題21〜35',
-    deadline: (() => {
-      const d = new Date();
-      d.setDate(d.getDate() + 10);
-      return d.toISOString().split('T')[0];
-    })(),
+    deadline: getJstDateOffsetIso(10),
     notes: 'ワークノートに途中式を必ず残すこと。テスト直前の授業で提出。',
     createdAt: new Date().toISOString(),
     materialIds: ['m-math-2'],
@@ -319,11 +316,7 @@ export const INITIAL_STUDENT_TASKS: StudentTask[] = [
     materialId: 'm-math-2',
     materialName: 'チャート式 基礎からの数学I+A（青チャート）',
     regularTestTaskId: 'rtt-sample-1',
-    deadline: (() => {
-      const d = new Date();
-      d.setDate(d.getDate() + 10);
-      return d.toISOString().split('T')[0];
-    })(),
+    deadline: getJstDateOffsetIso(10),
     bufferDays: 2, // 2日間の予備日
     items: [
       { id: 'item-21', materialItemId: 'item-m2-21', label: '例題 21', chapterTitle: '第2章 2次関数', sectionTitle: '2次関数のグラフ・最大最小', isCompleted: true, completedAt: '2026-10-18T10:00:00.000Z' },

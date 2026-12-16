@@ -39,6 +39,7 @@ import {
   buildTargetScopeFromSelectedItems,
   extractSelectedItemsByMaterialFromTask,
 } from '../../utils/taskScopeResolver.ts';
+import { getJstDateOffsetIso } from '../../utils/jstDate.ts';
 import { TeacherMaterialStructureEditor } from './TeacherMaterialStructureEditor.tsx';
 
 export const TeacherTasksView: React.FC = () => {
@@ -48,6 +49,7 @@ export const TeacherTasksView: React.FC = () => {
     materials,
     allStudentTasks,
     currentUser,
+    currentJstDate,
     accentColor,
     accentForeground,
     refreshData,
@@ -65,11 +67,7 @@ export const TeacherTasksView: React.FC = () => {
   );
   const [targetClass, setTargetClass] = useState<string>('全クラス');
   const [scope, setScope] = useState<string>('');
-  const [deadline, setDeadline] = useState<string>(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 14);
-    return d.toISOString().split('T')[0];
-  });
+  const [deadline, setDeadline] = useState<string>(() => getJstDateOffsetIso(14));
   const [notes, setNotes] = useState<string>('');
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<string[]>([]);
   const [targetScopes, setTargetScopes] = useState<RegularTestTargetScope[]>([]);
@@ -246,9 +244,7 @@ export const TeacherTasksView: React.FC = () => {
     setTargetGrade(currentUser?.role === 'teacher' && currentUser?.grade ? currentUser.grade : 2);
     setTargetClass('全クラス');
     setScope('');
-    const d = new Date();
-    d.setDate(d.getDate() + 14);
-    setDeadline(d.toISOString().split('T')[0]);
+    setDeadline(getJstDateOffsetIso(14));
     setNotes('');
     setSelectedMaterialIds([]);
     setTargetScopes([]);
@@ -1479,7 +1475,7 @@ export const TeacherTasksView: React.FC = () => {
                     linkedStudentTasks.length > 0
                       ? Math.round(
                           linkedStudentTasks.reduce((sum, st) => {
-                            const pace = calculateTaskPace(st);
+                            const pace = calculateTaskPace(st, currentJstDate);
                             const pct =
                               pace.totalItems > 0
                                 ? (pace.completedItems / pace.totalItems) * 100
@@ -1621,7 +1617,7 @@ export const TeacherTasksView: React.FC = () => {
                                   (t) => t.userId === stUser.id
                                 );
                                 const firstTask = userTasks[0];
-                                const pace = firstTask ? calculateTaskPace(firstTask) : null;
+                                const pace = firstTask ? calculateTaskPace(firstTask, currentJstDate) : null;
                                 const pct =
                                   pace && pace.totalItems > 0
                                     ? Math.round((pace.completedItems / pace.totalItems) * 100)

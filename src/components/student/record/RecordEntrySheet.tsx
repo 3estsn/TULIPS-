@@ -27,6 +27,7 @@ import {
 } from '../../../domain/models/index.ts';
 import { services } from '../../../infrastructure/ServiceContainer.ts';
 import { formatMinutes, formatTimerSeconds } from '../../../utils/timeFormat.ts';
+import { formatJstDateLabel, getJstTodayIso } from '../../../utils/jstDate.ts';
 import { MaterialCover } from './MaterialCover.tsx';
 
 export type RecordInputMode = 'manual' | 'timer';
@@ -40,23 +41,11 @@ export interface RecordDraft {
 }
 
 export function getLocalTodayIso(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return getJstTodayIso();
 }
 
 function formatJapaneseDateLabel(isoDate: string): string {
-  const parts = isoDate.split('-').map((n) => parseInt(n, 10));
-  if (parts.length !== 3 || parts.some((n) => isNaN(n))) {
-    return isoDate;
-  }
-  const [y, m, d] = parts;
-  const dt = new Date(y, m - 1, d);
-  const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
-  const w = weekdays[dt.getDay()] || '';
-  return `${y}年${m}月${d}日（${w}）`;
+  return formatJstDateLabel(isoDate);
 }
 
 interface RecordEntrySheetProps {
@@ -80,6 +69,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
 }) => {
   const {
     currentUser,
+    currentJstDate,
     subjects,
     userCategories,
     studentTasks,
@@ -191,7 +181,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
 
   // この教材に関連する進行中のタスク
   const matchingActiveTasks = studentTasks
-    .map((st) => ({ task: st, pace: calculateTaskPace(st) }))
+    .map((st) => ({ task: st, pace: calculateTaskPace(st, currentJstDate) }))
     .filter(({ task, pace }) => !pace.isCompleted && task.materialId === material.id);
 
   const handleSaveRecord = async () => {
@@ -202,12 +192,12 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     try {
       let finalMinutes = durationMinutes;
       let method: StudyMethod = 'manual';
-      let dateToSave = recordDate || getLocalTodayIso();
+      let dateToSave = recordDate || getJstTodayIso();
 
       if (inputMode === 'timer') {
         finalMinutes = Math.max(1, Math.round(timerElapsedSeconds / 60));
         method = timerType === 'countup' ? 'timer_countup' : 'timer_countdown';
-        dateToSave = getLocalTodayIso();
+        dateToSave = getJstTodayIso();
       }
 
       setLastRecordedSubjectId(material.subjectId);
@@ -250,7 +240,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     }
   };
 
-  const todayIso = getLocalTodayIso();
+  const todayIso = currentJstDate;
 
   const sheetNode = (
     <div

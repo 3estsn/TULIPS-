@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { diffIsoDays, getJstTodayIso, toJstDateString } from '../../utils/jstDate.ts';
+
 export type UserRole = 'student' | 'teacher' | 'system';
 
 export const FIXED_SYSTEM_ADMIN_EMAIL = '3es.tsn@gmail.com';
@@ -552,17 +554,17 @@ export interface TaskPaceInfo {
 /**
  * 期日と予備日を考慮した日割りペース計算
  */
-export function calculateTaskPace(task: StudentTask, referenceDate: string = new Date().toISOString().split('T')[0]): TaskPaceInfo {
+export function calculateTaskPace(task: StudentTask, referenceDate: string = getJstTodayIso()): TaskPaceInfo {
   const totalItems = task.items.length;
   const completedItems = task.items.filter((i) => i.isCompleted).length;
   const remainingItems = totalItems - completedItems;
   const isCompleted = remainingItems === 0;
 
-  // 日数計算
-  const refDateObj = new Date(referenceDate + 'T00:00:00');
-  const deadlineObj = new Date(task.deadline + 'T00:00:00');
-  const diffTime = deadlineObj.getTime() - refDateObj.getTime();
-  const daysRemaining = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1; // 当日を含めるため +1
+  // 日数計算（日本時間・カレンダー日付基準）
+  const refIso = toJstDateString(referenceDate);
+  const rawDeadline = typeof task.deadline === 'string' ? task.deadline.trim() : '';
+  const deadlineIso = rawDeadline.includes('T') ? toJstDateString(rawDeadline) : rawDeadline;
+  const daysRemaining = diffIsoDays(refIso, deadlineIso) + 1; // 当日を含めるため +1
 
   const isOverdue = daysRemaining < 1 && !isCompleted;
   const bufferDays = Math.max(0, task.bufferDays || 0);

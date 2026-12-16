@@ -31,6 +31,7 @@ export const HomeView: React.FC = () => {
     stats,
     tasks,
     currentUser,
+    currentJstDate,
     subjects,
     materials,
     setActiveTab,
@@ -53,16 +54,15 @@ export const HomeView: React.FC = () => {
 
   useEffect(() => {
     if (currentUser) {
-      const todayStr = new Date().toISOString().split('T')[0];
       services.studyRecordRepository
-        .getRecordsByDateRange(currentUser.id, todayStr, todayStr)
+        .getRecordsByDateRange(currentUser.id, currentJstDate, currentJstDate)
         .then((records) => setTodayRecords(records));
 
       if (currentUser.weeklyGoalMinutes) {
         setGoalHoursInput(Math.round(currentUser.weeklyGoalMinutes / 60));
       }
     }
-  }, [currentUser, stats]);
+  }, [currentUser, stats, currentJstDate]);
 
   const weeklyGoalMinutes = currentUser?.weeklyGoalMinutes || 900;
   const thisWeekTotalMinutes = stats?.thisWeek?.totalMinutes || 0;
@@ -272,7 +272,7 @@ export const HomeView: React.FC = () => {
 
             <div className="flex-1 min-h-[144px] grid grid-cols-7 gap-1.5 sm:gap-2.5 pt-3 border-b border-zinc-200 dark:border-zinc-800 pb-2">
               {weekBreakdown.map((item) => {
-                const isToday = item.date === new Date().toISOString().split('T')[0];
+                const isToday = item.date === currentJstDate;
                 const hasData = item.minutes > 0;
 
                 return (
@@ -516,7 +516,7 @@ export const HomeView: React.FC = () => {
                 const practiceMats = resolvePracticeMaterialsForRegularTask(t, materials);
                 const linkedTasks = studentTasks.filter((st) => st.regularTestTaskId === t.id);
                 const primaryLinkedTask = linkedTasks[0];
-                const linkedPace = primaryLinkedTask ? calculateTaskPace(primaryLinkedTask) : null;
+                const linkedPace = primaryLinkedTask ? calculateTaskPace(primaryLinkedTask, currentJstDate) : null;
                 const linkedPct =
                   linkedPace && linkedPace.totalItems > 0
                     ? Math.round((linkedPace.completedItems / linkedPace.totalItems) * 100)

@@ -170,7 +170,7 @@ export const SystemPortalView: React.FC = () => {
           </div>
           {realtimeLastEvent ? (
             <div className="text-[11px] font-mono tabular-nums bg-zinc-900 text-emerald-400 p-2.5 rounded-md overflow-x-auto">
-              [最新受信イベント] {realtimeLastEvent.eventType} on {realtimeLastEvent.table} ({new Date().toLocaleTimeString()})
+              [最新受信イベント] {realtimeLastEvent.eventType} on {realtimeLastEvent.table} ({new Date().toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo' })})
             </div>
           ) : (
             <div className="text-[11px] text-zinc-500 dark:text-zinc-400">

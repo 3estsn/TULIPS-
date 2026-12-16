@@ -43,7 +43,7 @@ interface StudentSummary {
 }
 
 export const TeacherDashboardView: React.FC = () => {
-  const { accentColor, allStudentTasks, tasks: regularTestTasks, subjects } = useApp();
+  const { accentColor, currentJstDate, allStudentTasks, tasks: regularTestTasks, subjects } = useApp();
   const [students, setStudents] = useState<User[]>([]);
   const [allRecords, setAllRecords] = useState<StudyRecord[]>([]);
   const [summaries, setSummaries] = useState<StudentSummary[]>([]);
@@ -69,7 +69,7 @@ export const TeacherDashboardView: React.FC = () => {
 
     const computed: StudentSummary[] = await Promise.all(
       cleanStudents.map(async (student) => {
-        const stats = await services.studyRecordRepository.calculateStatistics(student.id);
+        const stats = await services.studyRecordRepository.calculateStatistics(student.id, currentJstDate);
         const studentRecs = recordsList
           .filter((r) => r.userId === student.id)
           .sort((a, b) => (a.createdAt > b.createdAt ? -1 : 1));
@@ -86,7 +86,7 @@ export const TeacherDashboardView: React.FC = () => {
     );
 
     setSummaries(computed);
-  }, []);
+  }, [currentJstDate]);
 
   // Supabase Realtime 自動購読 (URL入力不要で全生徒の study_records と users を購読)
   const { isConnected: isRealtimeLive } = useSupabaseRealtime(
@@ -480,7 +480,7 @@ export const TeacherDashboardView: React.FC = () => {
                   return (
                     <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                       {detailTasks.map((st) => {
-                        const pace = calculateTaskPace(st);
+                        const pace = calculateTaskPace(st, currentJstDate);
                         const sub = subjects.find((s) => s.id === st.subjectId);
                         const linkedRegular = st.regularTestTaskId
                           ? regularTestTasks.find((rt) => rt.id === st.regularTestTaskId)
