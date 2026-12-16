@@ -457,6 +457,7 @@ export const TeacherMaterialStructureEditor: React.FC<
       setPendingSwitchAction({ type: 'select_material', material: mat });
       return;
     }
+    setFeedbackSuccess('');
     loadMaterialIntoDraft(mat, false);
     setIsDrawerOpen(true);
   };
@@ -504,13 +505,13 @@ export const TeacherMaterialStructureEditor: React.FC<
   }, [isDrawerOpen, isCreatingModalOpen, isCreatingSubmitting, handleRequestCloseDrawer]);
 
   useEffect(() => {
-    if (!isDrawerOpen && !isCreatingModalOpen) return;
+    if (!isCreatingModalOpen && !(isDrawerOpen && isStructureEditingEnabled)) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = prevOverflow;
     };
-  }, [isDrawerOpen, isCreatingModalOpen]);
+  }, [isDrawerOpen, isStructureEditingEnabled, isCreatingModalOpen]);
 
   // ドラフト集計
   const draftStats = useMemo(() => {
@@ -1123,10 +1124,20 @@ export const TeacherMaterialStructureEditor: React.FC<
     );
   };
 
+  const isSidePeekOpen = isDrawerOpen && !isStructureEditingEnabled && Boolean(selectedMaterial);
+
   return (
-    <div className="space-y-4 text-xs sm:text-sm pb-20 lg:pb-6">
+    <div
+      className={`space-y-4 text-xs sm:text-sm pb-20 lg:pb-6 transition-[padding] duration-200 motion-reduce:transition-none ${
+        isSidePeekOpen ? 'lg:pr-[456px] xl:pr-[536px]' : ''
+      }`}
+    >
       {/* 1行トップヘッダー */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+      <div
+        className={`flex flex-col ${
+          isSidePeekOpen ? 'xl:flex-row xl:items-end' : 'sm:flex-row sm:items-end'
+        } sm:justify-between gap-3`}
+      >
         <div className="min-w-0">
           <h1 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             教材管理
@@ -1195,9 +1206,17 @@ export const TeacherMaterialStructureEditor: React.FC<
       {/* 全幅単一エレベーション・テーブルビュー */}
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden">
         {/* 水平1行フィルタバー */}
-        <div className="px-3.5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 flex flex-wrap xl:flex-nowrap items-center gap-2">
+        <div
+          className={`px-3.5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 flex flex-wrap ${
+            isSidePeekOpen ? '' : 'xl:flex-nowrap'
+          } items-center gap-2`}
+        >
           {/* 検索 */}
-          <div className="relative flex-1 min-w-[200px] w-full sm:w-auto">
+          <div
+            className={`relative flex-1 w-full sm:w-auto ${
+              isSidePeekOpen ? 'min-w-[150px]' : 'min-w-[200px]'
+            }`}
+          >
             <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -1398,18 +1417,23 @@ export const TeacherMaterialStructureEditor: React.FC<
                             handleSelectMaterial(mat);
                           }
                         }}
+                        aria-current={isActiveRow ? 'true' : undefined}
                         className={`transition-colors cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100 ${
                           isActiveRow
                             ? 'text-zinc-900 dark:text-zinc-100'
                             : 'hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
                         }`}
-                        style={isActiveRow ? { backgroundColor: `${accentColor}12` } : undefined}
+                        style={isActiveRow ? { backgroundColor: `${accentColor}16` } : undefined}
                       >
                         <td className="py-2.5 pl-4 pr-3">
-                          <div className="flex items-center gap-3 min-w-[220px] max-w-[420px]">
+                          <div className="flex items-center gap-3 min-w-[200px] max-w-[420px]">
                             <MaterialCover material={mat} subject={sub} size="xs" />
                             <div className="min-w-0">
-                              <div className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                              <div
+                                className={`text-[13px] text-zinc-900 dark:text-zinc-100 truncate ${
+                                  isActiveRow ? 'font-bold' : 'font-semibold'
+                                }`}
+                              >
                                 {mat.name}
                               </div>
                               {mat.isbn && (
@@ -1529,10 +1553,16 @@ export const TeacherMaterialStructureEditor: React.FC<
       {isDrawerOpen &&
         selectedMaterial &&
         createPortal(
-          <div className="fixed inset-0 z-[900] flex justify-end text-xs sm:text-sm">
-            {/* 背景バックドロップ */}
+          <div
+            className={`fixed inset-0 z-[900] flex justify-end text-xs sm:text-sm ${
+              isStructureEditingEnabled ? '' : 'md:pointer-events-none'
+            }`}
+          >
+            {/* 背景バックドロップ（通常パネル時はmd以上で非表示にし、一覧テーブルを直接選択可能に） */}
             <div
-              className="fixed inset-0 bg-black/40 dark:bg-black/60 backdrop-blur-[1px]"
+              className={`fixed inset-0 bg-black/40 dark:bg-black/60 backdrop-blur-[1px] ${
+                isStructureEditingEnabled ? '' : 'md:hidden'
+              }`}
               onClick={handleRequestCloseDrawer}
               aria-hidden="true"
             />
@@ -1540,45 +1570,73 @@ export const TeacherMaterialStructureEditor: React.FC<
             {/* ドロワー本体 */}
             <div
               role="dialog"
-              aria-modal="true"
+              aria-modal={isStructureEditingEnabled ? true : undefined}
               aria-labelledby="teacher-material-drawer-title"
-              className={`relative z-[901] w-full h-full bg-white dark:bg-zinc-900 border-l border-zinc-200 dark:border-zinc-800 flex flex-col overflow-hidden transition-[max-width] duration-200 motion-reduce:transition-none ${
+              className={`pointer-events-auto relative z-[901] w-full h-full bg-white dark:bg-zinc-900 border-l flex flex-col overflow-hidden transition-[max-width] duration-200 motion-reduce:transition-none ${
                 isStructureEditingEnabled
-                  ? 'sm:max-w-[min(1200px,calc(100vw-2rem))]'
-                  : 'sm:max-w-[540px]'
+                  ? 'border-zinc-200 dark:border-zinc-800 sm:max-w-[min(1200px,calc(100vw-2rem))]'
+                  : 'border-zinc-300 dark:border-zinc-700 md:shadow-[-8px_0_24px_-12px_rgba(0,0,0,0.14)] dark:md:shadow-[-8px_0_24px_-12px_rgba(0,0,0,0.55)] sm:max-w-[460px] xl:max-w-[540px]'
               }`}
             >
               {/* 固定ヘッダー */}
               <div className="shrink-0 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
                 <div className="px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  {/* 左：前へ / 次へナビゲーション */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <div className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 overflow-hidden">
+                  {/* 左：前へ / 次へ ＋ 教材クイック切替 */}
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <div className="inline-flex items-center rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 overflow-hidden shrink-0">
                       <button
                         type="button"
                         disabled={currentNavIndex <= 0}
                         onClick={handleSelectPrevMaterial}
-                        className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
+                        title="前の教材へ"
+                        className="inline-flex items-center gap-0.5 px-1.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
                         aria-label="前の教材へ"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">前へ</span>
+                        {isStructureEditingEnabled && (
+                          <span className="hidden sm:inline pr-0.5">前へ</span>
+                        )}
                       </button>
                       <span className="w-px h-4 bg-zinc-200 dark:bg-zinc-700" aria-hidden="true" />
                       <button
                         type="button"
                         disabled={currentNavIndex < 0 || currentNavIndex >= navList.length - 1}
                         onClick={handleSelectNextMaterial}
-                        className="inline-flex items-center gap-0.5 px-2 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
+                        title="次の教材へ"
+                        className="inline-flex items-center gap-0.5 px-1.5 py-1 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap transition-colors"
                         aria-label="次の教材へ"
                       >
-                        <span className="hidden sm:inline">次へ</span>
+                        {isStructureEditingEnabled && (
+                          <span className="hidden sm:inline pl-0.5">次へ</span>
+                        )}
                         <ChevronRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
+                    {navList.length > 0 && (
+                      <select
+                        aria-label="編集する教材を切り替え"
+                        value={selectedMaterial.id}
+                        onChange={(e) => {
+                          const target = navList.find((m) => m.id === e.target.value);
+                          if (target) handleSelectMaterial(target);
+                        }}
+                        className={`min-w-[100px] flex-1 px-2 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium truncate cursor-pointer focus:outline-hidden focus:border-zinc-400 dark:focus:border-zinc-500 ${
+                          isStructureEditingEnabled ? 'max-w-[320px]' : 'max-w-[190px] xl:max-w-[230px]'
+                        }`}
+                      >
+                        {navList.map((mat) => {
+                          const subName = subjects.find((s) => s.id === mat.subjectId)?.name;
+                          return (
+                            <option key={mat.id} value={mat.id}>
+                              {subName ? `${subName} · ${mat.name}` : mat.name}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    )}
                     {currentNavIndex >= 0 && (
-                      <span className="text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 pl-0.5 whitespace-nowrap">
-                        {currentNavIndex + 1} / {navList.length}
+                      <span className="text-[11px] font-mono tabular-nums text-zinc-400 dark:text-zinc-500 whitespace-nowrap shrink-0">
+                        {currentNavIndex + 1}/{navList.length}
                       </span>
                     )}
                   </div>
