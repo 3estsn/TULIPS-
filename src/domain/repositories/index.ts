@@ -66,7 +66,7 @@ export interface ITaskRepository {
 
 /**
  * 生徒学習タスクリポジトリのインターフェイス (DDD Repository Interface)
- * 参考書・問題集の構造から作成したタスク、完了チェック、日割りノルマ管理を行う。
+ * 参考書・問題集の範囲から作成したタスク、完了チェック、日割りノルマ管理を行う。
  */
 export interface IStudentTaskRepository {
   /** ユーザーの全タスクを取得 */
@@ -104,7 +104,7 @@ export interface IMaterialRepository {
   /** 教材を新規登録 */
   addMaterial(material: Omit<Material, 'id'>): Promise<Material>;
 
-  /** 教材情報・構造（章節・連番）を更新 */
+  /** 教材情報を更新 */
   updateMaterial(id: string, updates: Partial<Omit<Material, 'id'>>): Promise<Material>;
 
   /** 教材を削除 */

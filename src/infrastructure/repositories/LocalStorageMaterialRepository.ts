@@ -9,6 +9,37 @@ import { INITIAL_MATERIALS, INITIAL_SUBJECTS } from '../seedData.ts';
 
 const STORAGE_KEY = 'tulips_materials';
 
+function normalizeLegacyMaterial(raw: any): Material {
+  const struct = raw?.structure && typeof raw.structure === 'object' ? raw.structure : undefined;
+  const { structure: _dropped, ...rest } = raw || {};
+  const cleaned: Material = {
+    ...rest,
+    ...(rest.materialCategory === undefined && struct?.materialCategory
+      ? { materialCategory: struct.materialCategory }
+      : {}),
+    ...(rest.imageUrl === undefined && struct?.imageUrl ? { imageUrl: struct.imageUrl } : {}),
+    ...(rest.isbn === undefined && struct?.isbn ? { isbn: struct.isbn } : {}),
+    ...(rest.targetGrades === undefined && Array.isArray(struct?.targetGrades)
+      ? { targetGrades: struct.targetGrades }
+      : {}),
+    ...(rest.targetTracks === undefined && Array.isArray(struct?.targetTracks)
+      ? { targetTracks: struct.targetTracks }
+      : {}),
+    ...(rest.targetElectiveSubjects === undefined && Array.isArray(struct?.targetElectiveSubjects)
+      ? { targetElectiveSubjects: struct.targetElectiveSubjects }
+      : {}),
+    ...(rest.createdByUserId === undefined && struct?.createdByUserId
+      ? { createdByUserId: struct.createdByUserId }
+      : {}),
+    ...(rest.createdByRole === undefined && struct?.createdByRole
+      ? { createdByRole: struct.createdByRole }
+      : {}),
+  };
+  if (cleaned.imageUrl === '') delete cleaned.imageUrl;
+  if (cleaned.isbn === '') delete cleaned.isbn;
+  return cleaned;
+}
+
 export class LocalStorageMaterialRepository implements IMaterialRepository {
   private materials: Material[] = [];
 
@@ -23,7 +54,8 @@ export class LocalStorageMaterialRepository implements IMaterialRepository {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           const seedMap = new Map(INITIAL_MATERIALS.map((m) => [m.id, m]));
-          this.materials = parsed.map((m: Material) => {
+          this.materials = parsed.map((entry: any) => {
+            const m = normalizeLegacyMaterial(entry);
             const seed = seedMap.get(m.id);
             if (seed && m.targetGrades === undefined && seed.targetGrades) {
               return { ...m, targetGrades: seed.targetGrades };

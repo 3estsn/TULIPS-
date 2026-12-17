@@ -20,6 +20,7 @@ import {
   UserRole,
   calculateTaskPace,
   canUserDeleteMaterial,
+  canUserEditMaterial,
   normalizeUserMaterialVisibility,
   resolveEffectiveMaterialPresets,
   sanitizeMaterialIdArray,
@@ -114,10 +115,11 @@ interface AppContextType {
   toggleTaskItemCompletion: (taskId: string, itemId: string, isCompleted: boolean) => Promise<void>;
   deleteStudentTask: (id: string) => Promise<void>;
 
-  // 教材・構造マスタ操作 (教員・生徒)
+  // 教材マスタ操作 (教員・生徒)
   addMaterial: (material: Omit<Material, 'id'>) => Promise<Material>;
   updateMaterial: (id: string, updates: Partial<Omit<Material, 'id'>>) => Promise<Material>;
   deleteMaterial: (id: string) => Promise<boolean>;
+  deleteMaterials: (ids: string[]) => Promise<number>;
 
   // 教材プリセット（固定16ブロック）＆ 生徒別表示カスタマイズ差分
   materialPresets: MaterialPreset[];
@@ -149,10 +151,9 @@ interface AppContextType {
   openTaskEditorFromRegularTask: (task: RegularTestTask, initialMaterialId?: string) => void;
   openTaskEditorForExistingTask: (task: StudentTask, regularTask?: RegularTestTask) => void;
 
-  // 課題配信 <-> 教材構造管理の相互導線コンテキスト
+  // 課題配信 <-> 教材管理の相互導線コンテキスト
   materialEditorIntent: MaterialEditorIntent | null;
   setMaterialEditorIntent: (intent: MaterialEditorIntent | null) => void;
-  openMaterialStructureEditor: (materialId?: string, returnToTab?: NavTab) => void;
 
   // タスク計画 <-> 学習記録画面の相互導線コンテキスト
   pendingRecordContext: PendingRecordContext | null;
@@ -282,13 +283,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     []
   );
 
-  const openMaterialStructureEditor = React.useCallback(
-    (materialId?: string, returnToTab?: NavTab) => {
-      setMaterialEditorIntent({ materialId, returnToTab });
-      setActiveTab('teacher_materials');
-    },
-    []
-  );
+
 
   const navigateToRecordFromTask = React.useCallback(
     (task: StudentTask, suggestedNote?: string) => {
@@ -774,7 +769,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setStudentTasks((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // 教材・構造マスタ操作
+  // 教材マスタ操作
   const addMaterial = async (
     materialData: Omit<Material, 'id'>
   ): Promise<Material> => {
@@ -788,65 +783,129 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     id: string,
     updates: Partial<Omit<Material, 'id'>>
   ): Promise<Material> => {
-    const updated = await services.materialRepository.updateMaterial(id, updates);
+    if (!currentUser) {
+      throw new Error('この教材を編集する権限がありません。');
+    }
+    const target = materialsRef.current.find((m) => m.id === id);
+    if (target && !canUserEditMaterial(target, currentUser)) {
+      throw new Error('この教材を編集する権限がありません。');
+    }
+    if (!target && currentUser.role === 'student') {
+      throw new Error('編集対象の教材が見つかりません。');
+    }
+    let sanitizedUpdates: Partial<Omit<Material, 'id'>> = updates;
+    if (currentUser.role === 'student') {
+      const {
+        isDefault: _isDefault,
+        createdByRole: _createdByRole,
+        createdByUserId: _createdByUserId,
+        targetGrades: _targetGrades,
+        targetTracks: _targetTracks,
+        targetElectiveSubjects: _targetElectiveSubjects,
+        ...allowed
+      } = updates;
+      sanitizedUpdates = {
+        ...allowed,
+        isDefault: false,
+        createdByRole: 'student',
+        createdByUserId: target?.createdByUserId || currentUser.id,
+      };
+    }
+    const updated = await services.materialRepository.updateMaterial(id, sanitizedUpdates);
     refreshSeqRef.current += 1;
     setMaterials((prev) => prev.map((m) => (m.id === id ? updated : m)));
     return updated;
   };
 
-  const deleteMaterial = async (id: string): Promise<boolean> => {
-    const target = materials.find((m) => m.id === id);
-    if (target && !canUserDeleteMaterial(target, currentUser)) {
-      return false;
-    }
-    const ok = await services.materialRepository.deleteMaterial(id);
-    if (ok) {
-      refreshSeqRef.current += 1;
-      setMaterials((prev) => prev.filter((m) => m.id !== id));
-      if (currentUser?.id) {
-        const affected = userCategories.filter((c) => c.materialIds.includes(id));
-        if (affected.length > 0) {
-          setUserCategories((prev) =>
-            prev.map((c) =>
-              c.materialIds.includes(id)
-                ? { ...c, materialIds: c.materialIds.filter((mid) => mid !== id) }
-                : c
-            )
-          );
-          await Promise.all(
-            affected.map((c) =>
-              services.userMaterialCategoryRepository
-                .updateCategory(currentUser.id, c.id, {
-                  materialIds: c.materialIds.filter((mid) => mid !== id),
-                })
-                .catch(() => {})
-            )
-          );
-        }
+  const deleteMaterials = async (ids: string[]): Promise<number> => {
+    const uniqueIds = Array.from(new Set(ids.filter(Boolean)));
+    if (uniqueIds.length === 0) return 0;
 
-        // 教員・管理者が学校教材を削除した際は、参照中の保存済みプリセットからも除外
-        if (
-          hasSavedMaterialPresets &&
-          (currentUser.role === 'teacher' || currentUser.role === 'system')
-        ) {
-          const affectedPresets = savedMaterialPresets.filter((p) => p.materialIds.includes(id));
-          if (affectedPresets.length > 0) {
-            const batchEntries = affectedPresets.map((p) => ({
-              id: p.id,
-              materialIds: p.materialIds.filter((mid) => mid !== id),
-            }));
-            services.materialPresetRepository
-              .savePresetsBatch(batchEntries)
-              .then((merged) => {
-                setHasSavedMaterialPresets(true);
-                setSavedMaterialPresets(merged);
-              })
-              .catch(() => {});
+    const allowedIds = uniqueIds.filter((id) => {
+      const target = materialsRef.current.find((m) => m.id === id);
+      if (!target) {
+        return currentUser?.role === 'teacher' || currentUser?.role === 'system';
+      }
+      return canUserDeleteMaterial(target, currentUser);
+    });
+    if (allowedIds.length === 0) return 0;
+
+    const deletedIds: string[] = [];
+    const chunkSize = 5;
+    for (let i = 0; i < allowedIds.length; i += chunkSize) {
+      const chunk = allowedIds.slice(i, i + chunkSize);
+      const results = await Promise.all(
+        chunk.map(async (id) => {
+          try {
+            const ok = await services.materialRepository.deleteMaterial(id);
+            return ok ? id : null;
+          } catch {
+            return null;
           }
+        })
+      );
+      for (const deletedId of results) {
+        if (deletedId) deletedIds.push(deletedId);
+      }
+    }
+
+    if (deletedIds.length === 0) return 0;
+
+    const deletedSet = new Set(deletedIds);
+    refreshSeqRef.current += 1;
+    setMaterials((prev) => prev.filter((m) => !deletedSet.has(m.id)));
+
+    if (currentUser?.id) {
+      const affectedCategories = userCategories.filter((c) =>
+        c.materialIds.some((mid) => deletedSet.has(mid))
+      );
+      if (affectedCategories.length > 0) {
+        setUserCategories((prev) =>
+          prev.map((c) =>
+            c.materialIds.some((mid) => deletedSet.has(mid))
+              ? { ...c, materialIds: c.materialIds.filter((mid) => !deletedSet.has(mid)) }
+              : c
+          )
+        );
+        await Promise.all(
+          affectedCategories.map((c) =>
+            services.userMaterialCategoryRepository
+              .updateCategory(currentUser.id, c.id, {
+                materialIds: c.materialIds.filter((mid) => !deletedSet.has(mid)),
+              })
+              .catch(() => {})
+          )
+        );
+      }
+
+      // 教員・管理者が学校教材を削除した際は、参照中の保存済みプリセットからも1回のバッチで除外
+      if (
+        hasSavedMaterialPresets &&
+        (currentUser.role === 'teacher' || currentUser.role === 'system')
+      ) {
+        const affectedPresets = savedMaterialPresets.filter((p) =>
+          p.materialIds.some((mid) => deletedSet.has(mid))
+        );
+        if (affectedPresets.length > 0) {
+          const batchEntries = affectedPresets.map((p) => ({
+            id: p.id,
+            materialIds: p.materialIds.filter((mid) => !deletedSet.has(mid)),
+          }));
+          try {
+            const merged = await services.materialPresetRepository.savePresetsBatch(batchEntries);
+            setHasSavedMaterialPresets(true);
+            setSavedMaterialPresets(merged);
+          } catch {}
         }
       }
     }
-    return ok;
+
+    return deletedIds.length;
+  };
+
+  const deleteMaterial = async (id: string): Promise<boolean> => {
+    const deletedCount = await deleteMaterials([id]);
+    return deletedCount > 0;
   };
 
   // 教材プリセット操作（教員・管理者）
@@ -1129,6 +1188,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addMaterial,
         updateMaterial,
         deleteMaterial,
+        deleteMaterials,
         materialPresets,
         hasSavedMaterialPresets,
         saveMaterialPreset,
@@ -1149,7 +1209,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         openTaskEditorForExistingTask,
         materialEditorIntent,
         setMaterialEditorIntent,
-        openMaterialStructureEditor,
         pendingRecordContext,
         setPendingRecordContext,
         navigateToRecordFromTask,

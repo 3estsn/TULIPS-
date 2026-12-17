@@ -344,7 +344,7 @@ export class FirestoreStudentTaskRepository implements IStudentTaskRepository {
 }
 
 /**
- * Firestore 教材構造マスターリポジトリ
+ * Firestore 教材マスターリポジトリ
  */
 export class FirestoreMaterialRepository implements IMaterialRepository {
   async getSubjects(): Promise<Subject[]> {

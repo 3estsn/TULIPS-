@@ -624,15 +624,7 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
               subject_id: m.subjectId,
               name: m.name,
               is_default: m.isDefault ?? false,
-              structure: {
-                ...(m.structure || { chapters: [] }),
-                ...(m.materialCategory ? { materialCategory: m.materialCategory } : {}),
-                ...(Array.isArray(m.targetGrades) ? { targetGrades: m.targetGrades } : {}),
-                ...(Array.isArray(m.targetTracks) ? { targetTracks: m.targetTracks } : {}),
-                ...(Array.isArray(m.targetElectiveSubjects)
-                  ? { targetElectiveSubjects: m.targetElectiveSubjects }
-                  : {}),
-              },
+              structure: buildMaterialMetadataJson(m),
             });
           } catch {}
         }
@@ -652,36 +644,20 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
     const id =
       (material as Partial<Material>).id ||
       `mat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const resolvedCategory = material.materialCategory || material.structure?.materialCategory;
-    const resolvedTracks = Array.isArray(material.targetTracks)
-      ? material.targetTracks
-      : (material.structure as any)?.targetTracks;
-    const resolvedElectives = Array.isArray(material.targetElectiveSubjects)
-      ? material.targetElectiveSubjects
-      : (material.structure as any)?.targetElectiveSubjects;
-    const structureWithCategory = {
-      ...(material.structure || { chapters: [] }),
-      ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
-      ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
-      ...(material.isbn ? { isbn: material.isbn } : {}),
-      ...(Array.isArray(material.targetGrades) ? { targetGrades: material.targetGrades } : {}),
-      ...(Array.isArray(resolvedTracks) ? { targetTracks: resolvedTracks } : {}),
-      ...(Array.isArray(resolvedElectives) ? { targetElectiveSubjects: resolvedElectives } : {}),
-      ...(material.createdByUserId ? { createdByUserId: material.createdByUserId } : {}),
-      ...(material.createdByRole ? { createdByRole: material.createdByRole } : {}),
-    };
+    const metadataJson = buildMaterialMetadataJson(material);
     const created: Material = {
       ...material,
       id,
-      ...(resolvedCategory ? { materialCategory: resolvedCategory } : {}),
+      ...(material.materialCategory ? { materialCategory: material.materialCategory } : {}),
       ...(material.imageUrl ? { imageUrl: material.imageUrl } : { imageUrl: undefined }),
       ...(material.isbn ? { isbn: material.isbn } : { isbn: undefined }),
       ...(Array.isArray(material.targetGrades) ? { targetGrades: material.targetGrades } : {}),
-      ...(Array.isArray(resolvedTracks) ? { targetTracks: resolvedTracks } : {}),
-      ...(Array.isArray(resolvedElectives) ? { targetElectiveSubjects: resolvedElectives } : {}),
+      ...(Array.isArray(material.targetTracks) ? { targetTracks: material.targetTracks } : {}),
+      ...(Array.isArray(material.targetElectiveSubjects)
+        ? { targetElectiveSubjects: material.targetElectiveSubjects }
+        : {}),
       ...(material.createdByUserId ? { createdByUserId: material.createdByUserId } : {}),
       ...(material.createdByRole ? { createdByRole: material.createdByRole } : {}),
-      structure: structureWithCategory,
     };
 
     let supabaseSaved = false;
@@ -695,7 +671,7 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
             subject_id: material.subjectId,
             name: material.name,
             is_default: material.isDefault ?? false,
-            structure: structureWithCategory,
+            structure: metadataJson,
           },
           { onConflict: 'id' }
         );
@@ -732,8 +708,7 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
   }
 
   async updateMaterial(id: string, updates: Partial<Omit<Material, 'id'>>): Promise<Material> {
-    const hasMetaOrStructure =
-      updates.structure !== undefined ||
+    const hasMeta =
       updates.materialCategory !== undefined ||
       updates.imageUrl !== undefined ||
       updates.isbn !== undefined ||
@@ -744,66 +719,73 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
       updates.createdByRole !== undefined;
 
     const client = getSupabaseClient();
-    let existingStructure: Record<string, any> | undefined;
-    if (hasMetaOrStructure && updates.structure === undefined && client) {
+    let existingMeta: Record<string, any> | undefined;
+    if (hasMeta && client) {
       try {
         const { data } = await client.from('materials').select('structure').eq('id', id).single();
         if (data?.structure && typeof data.structure === 'object') {
-          existingStructure = data.structure as Record<string, any>;
+          existingMeta = pickMaterialMetadataFromJson(data.structure);
         }
       } catch {}
+      if (!existingMeta) {
+        try {
+          const localMats = await this.fallback.getMaterials();
+          const localMatch = localMats.find((m) => m.id === id);
+          if (localMatch) {
+            existingMeta = buildMaterialMetadataJson(localMatch);
+          }
+        } catch {}
+      }
     }
 
-    let mergedStructure: Material['structure'] | undefined;
-    if (hasMetaOrStructure) {
-      const structObj: Record<string, any> = {
-        ...(updates.structure || existingStructure || { chapters: [] }),
-      };
+    let mergedMetadata: Record<string, any> | undefined;
+    if (hasMeta && client) {
+      const metaObj: Record<string, any> = { ...(existingMeta || {}) };
       if (updates.materialCategory !== undefined) {
-        if (updates.materialCategory) structObj.materialCategory = updates.materialCategory;
-        else delete structObj.materialCategory;
+        if (updates.materialCategory) metaObj.materialCategory = updates.materialCategory;
+        else delete metaObj.materialCategory;
       }
       if (updates.imageUrl !== undefined) {
-        if (updates.imageUrl) structObj.imageUrl = updates.imageUrl;
-        else delete structObj.imageUrl;
+        if (updates.imageUrl) metaObj.imageUrl = updates.imageUrl;
+        else delete metaObj.imageUrl;
       }
       if (updates.isbn !== undefined) {
-        if (updates.isbn) structObj.isbn = updates.isbn;
-        else delete structObj.isbn;
+        if (updates.isbn) metaObj.isbn = updates.isbn;
+        else delete metaObj.isbn;
       }
       if (updates.targetGrades !== undefined) {
-        if (Array.isArray(updates.targetGrades)) structObj.targetGrades = updates.targetGrades;
-        else delete structObj.targetGrades;
+        if (Array.isArray(updates.targetGrades)) metaObj.targetGrades = updates.targetGrades;
+        else delete metaObj.targetGrades;
       }
       if (updates.targetTracks !== undefined) {
-        if (Array.isArray(updates.targetTracks)) structObj.targetTracks = updates.targetTracks;
-        else delete structObj.targetTracks;
+        if (Array.isArray(updates.targetTracks)) metaObj.targetTracks = updates.targetTracks;
+        else delete metaObj.targetTracks;
       }
       if (updates.targetElectiveSubjects !== undefined) {
         if (Array.isArray(updates.targetElectiveSubjects)) {
-          structObj.targetElectiveSubjects = updates.targetElectiveSubjects;
+          metaObj.targetElectiveSubjects = updates.targetElectiveSubjects;
         } else {
-          delete structObj.targetElectiveSubjects;
+          delete metaObj.targetElectiveSubjects;
         }
       }
       if (updates.createdByUserId !== undefined) {
-        if (updates.createdByUserId) structObj.createdByUserId = updates.createdByUserId;
-        else delete structObj.createdByUserId;
+        if (updates.createdByUserId) metaObj.createdByUserId = updates.createdByUserId;
+        else delete metaObj.createdByUserId;
       }
       if (updates.createdByRole !== undefined) {
-        if (updates.createdByRole) structObj.createdByRole = updates.createdByRole;
-        else delete structObj.createdByRole;
+        if (updates.createdByRole) metaObj.createdByRole = updates.createdByRole;
+        else delete metaObj.createdByRole;
       }
-      mergedStructure = structObj as Material['structure'];
+      mergedMetadata = metaObj;
     }
 
     if (client) {
       try {
-        const payload: any = {};
+        const payload: Record<string, any> = {};
         if (updates.name !== undefined) payload.name = updates.name;
         if (updates.subjectId !== undefined) payload.subject_id = updates.subjectId;
         if (updates.isDefault !== undefined) payload.is_default = updates.isDefault;
-        if (mergedStructure !== undefined) payload.structure = mergedStructure;
+        if (mergedMetadata !== undefined) payload.structure = mergedMetadata;
 
         const { error } = await client.from('materials').update(payload).eq('id', id);
         if (error) {
@@ -813,34 +795,23 @@ export class SupabaseMaterialRepository implements IMaterialRepository {
         console.warn('[Supabase] updateMaterial error:', err);
       }
     }
-    const updated = await this.fallback.updateMaterial(
-      id,
-      mergedStructure ? { ...updates, structure: mergedStructure } : updates
-    );
-    const updatedStruct = updated.structure as
-      | (Material['structure'] & {
-          imageUrl?: string;
-          isbn?: string;
-          targetGrades?: number[];
-          targetTracks?: MaterialTargetTrack[];
-          targetElectiveSubjects?: string[];
-          createdByUserId?: string;
-          createdByRole?: UserRole;
-        })
-      | undefined;
+
+    const updated = await this.fallback.updateMaterial(id, updates);
+    const metaFallback = mergedMetadata || existingMeta;
     return {
       ...updated,
-      materialCategory:
-        updated.materialCategory || updated.structure?.materialCategory,
+      materialCategory: updated.materialCategory || metaFallback?.materialCategory,
       imageUrl:
-        updates.imageUrl === '' ? undefined : updated.imageUrl || updatedStruct?.imageUrl || undefined,
-      isbn: updates.isbn === '' ? undefined : updated.isbn || updatedStruct?.isbn || undefined,
-      targetGrades: updated.targetGrades ?? updatedStruct?.targetGrades,
-      targetTracks: updated.targetTracks ?? updatedStruct?.targetTracks,
+        updates.imageUrl === ''
+          ? undefined
+          : updated.imageUrl || metaFallback?.imageUrl || undefined,
+      isbn: updates.isbn === '' ? undefined : updated.isbn || metaFallback?.isbn || undefined,
+      targetGrades: updated.targetGrades ?? metaFallback?.targetGrades,
+      targetTracks: updated.targetTracks ?? metaFallback?.targetTracks,
       targetElectiveSubjects:
-        updated.targetElectiveSubjects ?? updatedStruct?.targetElectiveSubjects,
-      createdByUserId: updated.createdByUserId || updatedStruct?.createdByUserId,
-      createdByRole: updated.createdByRole || updatedStruct?.createdByRole,
+        updated.targetElectiveSubjects ?? metaFallback?.targetElectiveSubjects,
+      createdByUserId: updated.createdByUserId || metaFallback?.createdByUserId,
+      createdByRole: updated.createdByRole || metaFallback?.createdByRole,
     };
   }
 
@@ -1468,6 +1439,37 @@ function toStudentTask(row: any): StudentTask {
   };
 }
 
+function pickMaterialMetadataFromJson(raw: any): Record<string, any> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, any> = {};
+  if (raw.materialCategory) out.materialCategory = raw.materialCategory;
+  if (raw.imageUrl) out.imageUrl = raw.imageUrl;
+  if (raw.isbn) out.isbn = raw.isbn;
+  if (Array.isArray(raw.targetGrades)) out.targetGrades = raw.targetGrades;
+  if (Array.isArray(raw.targetTracks)) out.targetTracks = raw.targetTracks;
+  if (Array.isArray(raw.targetElectiveSubjects)) {
+    out.targetElectiveSubjects = raw.targetElectiveSubjects;
+  }
+  if (raw.createdByUserId) out.createdByUserId = raw.createdByUserId;
+  if (raw.createdByRole) out.createdByRole = raw.createdByRole;
+  return out;
+}
+
+function buildMaterialMetadataJson(material: Partial<Material>): Record<string, any> {
+  return {
+    ...(material.materialCategory ? { materialCategory: material.materialCategory } : {}),
+    ...(material.imageUrl ? { imageUrl: material.imageUrl } : {}),
+    ...(material.isbn ? { isbn: material.isbn } : {}),
+    ...(Array.isArray(material.targetGrades) ? { targetGrades: material.targetGrades } : {}),
+    ...(Array.isArray(material.targetTracks) ? { targetTracks: material.targetTracks } : {}),
+    ...(Array.isArray(material.targetElectiveSubjects)
+      ? { targetElectiveSubjects: material.targetElectiveSubjects }
+      : {}),
+    ...(material.createdByUserId ? { createdByUserId: material.createdByUserId } : {}),
+    ...(material.createdByRole ? { createdByRole: material.createdByRole } : {}),
+  };
+}
+
 function toMaterial(row: any): Material {
   const struct = row.structure as Record<string, any> | undefined;
   const seedFallback = INITIAL_MATERIALS.find((m) => m.id === row.id);
@@ -1496,7 +1498,6 @@ function toMaterial(row: any): Material {
     targetElectiveSubjects: parsedElectives,
     createdByUserId: row.created_by_user_id || struct?.createdByUserId || undefined,
     createdByRole: row.created_by_role || struct?.createdByRole || undefined,
-    structure: row.structure || undefined,
   };
 }
 

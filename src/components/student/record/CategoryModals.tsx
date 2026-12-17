@@ -10,18 +10,24 @@ import {
   ArrowUp,
   Bookmark,
   Check,
+  ChevronDown,
+  ChevronUp,
   Edit3,
   Plus,
+  ScanBarcode,
   Trash2,
   X,
 } from 'lucide-react';
 import {
   Material,
+  MaterialCategory,
   Subject,
   USER_CATEGORY_COLOR_PALETTE,
   UserMaterialCategory,
+  getMaterialCategory,
 } from '../../../domain/models/index.ts';
 import { BarcodeBookScanner, BookLookupResult } from '../../common/BarcodeBookScanner.tsx';
+import { MaterialCoverPicker } from '../../common/MaterialCoverPicker.tsx';
 
 interface MaterialCategoryMembershipModalProps {
   isOpen: boolean;
@@ -1203,6 +1209,425 @@ export const AssignMaterialsToCategoryModal: React.FC<AssignMaterialsToCategoryM
             style={{ backgroundColor: accentColor, color: accentForeground }}
           >
             {isSaving ? '保存中...' : '保存する'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+interface EditMaterialModalProps {
+  isOpen: boolean;
+  material: Material | null;
+  subjects: Subject[];
+  materials: Material[];
+  userCategories: UserMaterialCategory[];
+  accentColor: string;
+  accentForeground: string;
+  onClose: () => void;
+  onSaveMaterial: (
+    materialId: string,
+    input: {
+      name: string;
+      subjectId: string;
+      materialCategory: MaterialCategory;
+      imageUrl?: string;
+      isbn?: string;
+      categoryIds: string[];
+    }
+  ) => Promise<void>;
+}
+
+export const EditMaterialModal: React.FC<EditMaterialModalProps> = ({
+  isOpen,
+  material,
+  subjects,
+  materials,
+  userCategories,
+  accentColor,
+  accentForeground,
+  onClose,
+  onSaveMaterial,
+}) => {
+  const [name, setName] = useState<string>('');
+  const [subjectId, setSubjectId] = useState<string>('');
+  const [materialCategory, setMaterialCategory] = useState<MaterialCategory>('workbook');
+  const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
+  const [isbn, setIsbn] = useState<string>('');
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState<string[]>([]);
+  const [showScanner, setShowScanner] = useState<boolean>(false);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string>('');
+
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const subjectPickerRef = useRef<HTMLDivElement | null>(null);
+  const prevOpenKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const openKey = isOpen && material ? material.id : null;
+    if (openKey && openKey !== prevOpenKeyRef.current && material) {
+      setName(material.name || '');
+      setSubjectId(material.subjectId || '');
+      setMaterialCategory(getMaterialCategory(material));
+      setImageUrl(material.imageUrl || undefined);
+      setIsbn(material.isbn || '');
+      setSelectedCategoryIds(
+        userCategories.filter((c) => c.materialIds.includes(material.id)).map((c) => c.id)
+      );
+      setShowScanner(false);
+      setErrorMsg('');
+    } else if (!openKey && prevOpenKeyRef.current !== null) {
+      setShowScanner(false);
+    }
+    prevOpenKeyRef.current = openKey;
+  }, [isOpen, material, userCategories]);
+
+  useEffect(() => {
+    if (!isOpen || !material) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, material, isSubmitting, onClose]);
+
+  if (!isOpen || !material) return null;
+
+  const activeSubject = subjects.find((s) => s.id === subjectId);
+
+  const toggleCategory = (catId: string) => {
+    setSelectedCategoryIds((prev) =>
+      prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]
+    );
+  };
+
+  const handleBookResolved = (book: BookLookupResult) => {
+    if (book.title) setName(book.title);
+    if (book.isbn) setIsbn(book.isbn);
+    if (book.imageUrl) setImageUrl(book.imageUrl);
+    setShowScanner(false);
+    setErrorMsg('');
+  };
+
+  const handleLookupNotFound = (attemptedIsbn?: string) => {
+    if (attemptedIsbn && /^97[89]\d{10}$/.test(attemptedIsbn)) {
+      setIsbn(attemptedIsbn);
+    }
+    setTimeout(() => {
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      nameInputRef.current?.focus();
+    }, 60);
+  };
+
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
+    const trimmed = name.trim();
+    if (!trimmed) {
+      setErrorMsg('教材名を入力してください。');
+      nameInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (!subjectId || (subjects.length > 0 && !subjects.some((s) => s.id === subjectId))) {
+      setErrorMsg('教科カテゴリを1つ選択してください。');
+      subjectPickerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (
+      materials.some(
+        (m) => m.id !== material.id && m.subjectId === subjectId && m.name.trim() === trimmed
+      )
+    ) {
+      setErrorMsg('同じ教科内に同名の教材がすでに登録されています。');
+      return;
+    }
+    setErrorMsg('');
+    setIsSubmitting(true);
+    try {
+      await onSaveMaterial(material.id, {
+        name: trimmed,
+        subjectId,
+        materialCategory,
+        imageUrl,
+        isbn: isbn.trim(),
+        categoryIds: selectedCategoryIds,
+      });
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : '教材情報の更新に失敗しました。');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={() => {
+        if (!isSubmitting) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-material-title"
+        className="w-full sm:max-w-lg bg-white dark:bg-zinc-900 rounded-t-lg sm:rounded-lg border border-zinc-200 dark:border-zinc-800 overflow-hidden max-h-[92dvh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-4 py-3.5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0">
+            <h2
+              id="edit-material-title"
+              className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate"
+            >
+              教材情報を編集
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+              {material.name}
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onClose}
+            aria-label="閉じる"
+            className="min-w-[40px] min-h-[40px] rounded-md flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-4 overflow-y-auto space-y-4">
+          {/* 表紙画像 */}
+          <div>
+            <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
+              表紙画像
+            </div>
+            <MaterialCoverPicker
+              key={material.id}
+              imageUrl={imageUrl}
+              onChangeImageUrl={setImageUrl}
+              titleHint={name.trim() || material.name}
+              subjectColor={activeSubject?.color}
+              subjectName={activeSubject?.name}
+              accentColor={accentColor}
+              compact
+            />
+          </div>
+
+          {/* バーコード・ISBNからの情報再取得（折りたたみ） */}
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowScanner((prev) => !prev)}
+              aria-expanded={showScanner}
+              className="w-full min-h-[40px] px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50/70 dark:bg-zinc-800/40 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <ScanBarcode className="w-4 h-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                <span className="truncate">バーコード・ISBNから情報を再取得</span>
+              </span>
+              {showScanner ? (
+                <ChevronUp className="w-4 h-4 shrink-0 text-zinc-400" />
+              ) : (
+                <ChevronDown className="w-4 h-4 shrink-0 text-zinc-400" />
+              )}
+            </button>
+
+            {showScanner && (
+              <div className="p-3 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/40 dark:bg-zinc-900/60">
+                <BarcodeBookScanner
+                  isOpen={isOpen && showScanner}
+                  accentColor={accentColor}
+                  accentForeground={accentForeground}
+                  onBookResolved={handleBookResolved}
+                  onLookupNotFound={handleLookupNotFound}
+                  compactLayout
+                />
+              </div>
+            )}
+          </div>
+
+          {/* 教材名 */}
+          <div>
+            <label
+              htmlFor="edit-material-name"
+              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
+            >
+              教材名 <span className="text-rose-500">*</span>
+            </label>
+            <input
+              ref={nameInputRef}
+              id="edit-material-name"
+              type="text"
+              maxLength={200}
+              placeholder="例: Focus Gold 数学II+B、古文単語315"
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (errorMsg) setErrorMsg('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void handleSubmit();
+                }
+              }}
+              className="w-full h-[42px] px-3.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
+            />
+          </div>
+
+          {/* 教科カテゴリ */}
+          <div ref={subjectPickerRef}>
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                教科カテゴリ
+              </span>
+              {(!subjectId || (subjects.length > 0 && !subjects.some((s) => s.id === subjectId))) && (
+                <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                  必須 · 1つ選択してください
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {subjects.map((sub) => {
+                const active = subjectId === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    onClick={() => {
+                      setSubjectId(sub.id);
+                      if (errorMsg) setErrorMsg('');
+                    }}
+                    className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap border ${
+                      active
+                        ? 'border-transparent'
+                        : 'border-zinc-200 dark:border-zinc-700 bg-zinc-100 text-zinc-700 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
+                    }`}
+                    style={{
+                      backgroundColor: active ? accentColor : undefined,
+                      color: active ? accentForeground : undefined,
+                    }}
+                  >
+                    {sub.name}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 教材種別 */}
+          <div>
+            <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
+              教材種別
+            </div>
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800/70">
+              {(
+                [
+                  { value: 'workbook', label: '演習教材' },
+                  { value: 'textbook', label: '教科書' },
+                ] as const
+              ).map((opt) => {
+                const active = materialCategory === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setMaterialCategory(opt.value)}
+                    className={`min-h-[38px] rounded-xs text-xs font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-700'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 border border-transparent'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* ISBN（任意） */}
+          <div>
+            <label
+              htmlFor="edit-material-isbn"
+              className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5"
+            >
+              ISBN（任意）
+            </label>
+            <input
+              id="edit-material-isbn"
+              type="text"
+              inputMode="numeric"
+              maxLength={30}
+              placeholder="978..."
+              value={isbn}
+              onChange={(e) => setIsbn(e.target.value)}
+              className="w-full h-[42px] px-3.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-sm font-mono tabular-nums text-zinc-900 dark:text-zinc-100 focus:outline-hidden focus:border-zinc-500"
+            />
+          </div>
+
+          {/* マイカテゴリ */}
+          {userCategories.length > 0 && (
+            <div>
+              <div className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
+                マイカテゴリ（任意・複数可）
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {userCategories.map((cat) => {
+                  const selected = selectedCategoryIds.includes(cat.id);
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => toggleCategory(cat.id)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-md border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+                        selected
+                          ? 'border-zinc-800 dark:border-zinc-200 bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                          : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700'
+                      }`}
+                    >
+                      <Bookmark
+                        className="w-3.5 h-3.5 fill-current shrink-0"
+                        style={{ color: selected ? undefined : cat.color }}
+                      />
+                      <span>{cat.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <p className="text-xs text-rose-600 dark:text-rose-400 flex items-start gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </p>
+          )}
+        </div>
+
+        <div className="px-4 py-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2 bg-zinc-50 dark:bg-zinc-900/80 shrink-0">
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onClose}
+            className="min-h-[40px] px-4 rounded-md text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-800 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+          >
+            キャンセル
+          </button>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => void handleSubmit()}
+            className="min-h-[40px] px-5 rounded-md text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            style={{ backgroundColor: accentColor, color: accentForeground }}
+          >
+            {isSubmitting ? '保存中...' : '保存する'}
           </button>
         </div>
       </div>

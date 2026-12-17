@@ -7,12 +7,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowRight,
-  BookOpen,
   CalendarCheck,
   Check,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
   FileText,
   RotateCcw,
   SlidersHorizontal,
@@ -22,8 +18,6 @@ import {
 import { TaskEditorIntent, useApp } from '../../context/AppContext.tsx';
 import {
   Material,
-  MaterialChapter,
-  MaterialUnitItem,
   RegularTestTask,
   StudentTask,
   StudentTaskItem,
@@ -31,14 +25,19 @@ import {
   canUserViewMaterialInRecord,
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
-import { splitItemLabelForResponsive } from '../../utils/materialStructureUtils.ts';
 import { diffIsoDays, getJstDateOffsetIso } from '../../utils/jstDate.ts';
 import {
+  MAX_RANGE_ITEMS,
+  SCOPE_PREFIX_OPTIONS,
+  ScopePrefixOption,
   buildDefaultSelectedItemsForMaterial,
   buildSelectedMapFromExistingTask,
+  detectScopePrefix,
+  makeRangeItemKey,
   mergeStudentTaskItemsWithCompletion,
-  resolveAssignedChapterIdsForTask,
+  parseFirstNumberFromLabel,
   resolvePracticeMaterialsForRegularTask,
+  splitItemLabelForResponsive,
 } from '../../utils/taskScopeResolver.ts';
 
 interface TaskScopeEditorProps {
@@ -47,14 +46,25 @@ interface TaskScopeEditorProps {
   onSaved: (savedTask: StudentTask) => void;
 }
 
-interface OrderedStructuredEntry {
-  index: number;
-  item: MaterialUnitItem;
-  chapterId: string;
-  chapterTitle: string;
-  sectionId: string;
-  sectionTitle: string;
-  numericValue?: number;
+function inferInitialPrefix(
+  itemsMap: Record<string, StudentTaskItem>,
+  material?: Material,
+  regularTask?: RegularTestTask
+): ScopePrefixOption {
+  const firstItem = Object.values(itemsMap)[0];
+  if (firstItem?.label) {
+    return detectScopePrefix(firstItem.label);
+  }
+  const targetScope = material
+    ? regularTask?.targetScopes?.find((ts) => ts.materialId === material.id)
+    : undefined;
+  if (targetScope?.label) {
+    return detectScopePrefix(targetScope.label);
+  }
+  if (regularTask?.scope) {
+    return detectScopePrefix(regularTask.scope);
+  }
+  return 'p.';
 }
 
 export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
@@ -155,28 +165,29 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     return 2;
   });
 
-  // 教材ごとの選択マップ
+  // 選択中アイテムマップ
   const [selectedItemsMap, setSelectedItemsMap] = useState<Record<string, StudentTaskItem>>(() => {
     if (isEditMode && editingTask) {
-      const mat = materials.find((m) => m.id === editingTask.materialId);
-      return buildSelectedMapFromExistingTask(editingTask.items, mat);
+      return buildSelectedMapFromExistingTask(editingTask.items);
     }
     if (regularTask) {
-      const mat = practiceMaterials.find((m) => m.id === initialMaterialId);
+      const mat =
+        practiceMaterials.find((m) => m.id === initialMaterialId) ||
+        materials.find((m) => m.id === initialMaterialId);
       return buildDefaultSelectedItemsForMaterial(mat, regularTask);
     }
     return {};
   });
 
-  // 改善UIステート（1行折りたたみヘッダー・2タップ連続範囲・除外非表示）
   const [showMetaEdit, setShowMetaEdit] = useState<boolean>(
     () => intent.mode === 'create_custom'
   );
-  const [selectionMode, setSelectionMode] = useState<'range' | 'single'>('range');
-  const [rangeAnchorIndex, setRangeAnchorIndex] = useState<number | null>(null);
-  const [hideExcluded, setHideExcluded] = useState<boolean>(false);
-  const [showOtherChapters, setShowOtherChapters] = useState<boolean>(false);
-  const [expandedChapters, setExpandedChapters] = useState<Record<string, boolean>>({});
+  const [rangePrefix, setRangePrefix] = useState<ScopePrefixOption>(() => {
+    const initMat =
+      practiceMaterials.find((m) => m.id === initialMaterialId) ||
+      materials.find((m) => m.id === initialMaterialId);
+    return inferInitialPrefix(selectedItemsMap, initMat, regularTask);
+  });
   const [rangeStartInput, setRangeStartInput] = useState<string>('1');
   const [rangeEndInput, setRangeEndInput] = useState<string>('20');
   const [validationError, setValidationError] = useState<string>('');
@@ -200,36 +211,38 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   // intent が切り替わった場合の再同期
   useEffect(() => {
     setValidationError('');
-    setRangeAnchorIndex(null);
-    setShowOtherChapters(false);
     if (intent.mode === 'edit' && intent.editingTask) {
       const t = intent.editingTask;
       const mat = materials.find((m) => m.id === t.materialId);
+      const nextMap = buildSelectedMapFromExistingTask(t.items);
       setSelectedSubjectId(t.subjectId);
       setSelectedMaterialId(t.materialId);
       setTaskTitle(t.title);
       setTitleManuallyEdited(true);
       setDeadline(t.deadline);
       setBufferDays(t.bufferDays);
-      setSelectedItemsMap(buildSelectedMapFromExistingTask(t.items, mat));
+      setSelectedItemsMap(nextMap);
+      setRangePrefix(inferInitialPrefix(nextMap, mat, regularTask));
       setShowMetaEdit(false);
     } else if (intent.mode === 'create_from_regular' && intent.regularTask) {
       const rt = intent.regularTask;
       const recMats = resolvePracticeMaterialsForRegularTask(rt, materials);
       const targetMat =
         (intent.initialMaterialId
-          ? practiceMaterials.find((m) => m.id === intent.initialMaterialId)
+          ? practiceMaterials.find((m) => m.id === intent.initialMaterialId) ||
+            materials.find((m) => m.id === intent.initialMaterialId)
           : undefined) ||
         recMats[0] ||
         practiceMaterials.find((m) => m.subjectId === rt.subjectId);
-
+      const nextMap = buildDefaultSelectedItemsForMaterial(targetMat, rt);
       setSelectedSubjectId(rt.subjectId);
       setSelectedMaterialId(targetMat?.id || '');
       setTaskTitle(targetMat ? `${rt.title}（${targetMat.name}）` : `${rt.title} 対策`);
       setTitleManuallyEdited(false);
       setDeadline(rt.deadline);
       setBufferDays(2);
-      setSelectedItemsMap(buildDefaultSelectedItemsForMaterial(targetMat, rt));
+      setSelectedItemsMap(nextMap);
+      setRangePrefix(inferInitialPrefix(nextMap, targetMat, rt));
       setShowMetaEdit(false);
     } else {
       const subId = subjects[0]?.id || 'math';
@@ -238,152 +251,19 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
       setSelectedMaterialId(firstMat?.id || '');
       setTaskTitle(firstMat ? `${firstMat.name} 学習タスク` : '');
       setTitleManuallyEdited(false);
-      setSelectedItemsMap(firstMat ? buildDefaultSelectedItemsForMaterial(firstMat) : {});
+      setSelectedItemsMap({});
+      setRangePrefix('p.');
       setShowMetaEdit(true);
     }
-  }, [intent, materials, practiceMaterials, subjects]);
-
-  // 教材構造のチャプターを初期展開 & クイック範囲入力の初期値調整
-  useEffect(() => {
-    setRangeAnchorIndex(null);
-    setShowOtherChapters(false);
-    const chapters = activeMaterial?.structure?.chapters || [];
-    if (chapters.length > 0) {
-      const exp: Record<string, boolean> = {};
-      chapters.forEach((c) => {
-        exp[c.id] = true;
-      });
-      setExpandedChapters(exp);
-
-      const allNums: number[] = [];
-      chapters.forEach((ch) =>
-        ch.sections.forEach((sec) =>
-          sec.items.forEach((it) => {
-            const val = it.itemNumber ?? it.page;
-            if (val !== undefined) allNums.push(val);
-          })
-        )
-      );
-      if (allNums.length > 0) {
-        const min = Math.min(...allNums);
-        const max = Math.max(...allNums);
-        setRangeStartInput(String(min));
-        setRangeEndInput(String(Math.min(max, min + 9)));
-      }
-    }
-  }, [activeMaterial?.id]);
-
-  // 定期テスト課題に紐づく場合：指定範囲の章のみ初期表示し、それ以外は下部ボタンで展開
-  const isRegularScopedTask = Boolean(regularTask || editingTask?.regularTestTaskId);
-  const assignedChapterIdSet = useMemo(() => {
-    if (!isRegularScopedTask || !activeMaterial) return new Set<string>();
-    return resolveAssignedChapterIdsForTask(
-      activeMaterial,
-      regularTask,
-      isEditMode ? editingTask?.items : undefined
-    );
-  }, [isRegularScopedTask, activeMaterial, regularTask, isEditMode, editingTask]);
-
-  const rawChapters = useMemo(
-    () => activeMaterial?.structure?.chapters || [],
-    [activeMaterial]
-  );
-
-  const hasChapterScopeFilter =
-    isRegularScopedTask &&
-    assignedChapterIdSet.size > 0 &&
-    assignedChapterIdSet.size < rawChapters.length;
-
-  const primaryChapters = useMemo(
-    () =>
-      hasChapterScopeFilter
-        ? rawChapters.filter((ch) => assignedChapterIdSet.has(ch.id))
-        : rawChapters,
-    [rawChapters, hasChapterScopeFilter, assignedChapterIdSet]
-  );
-
-  const otherChapters = useMemo(
-    () =>
-      hasChapterScopeFilter
-        ? rawChapters.filter((ch) => !assignedChapterIdSet.has(ch.id))
-        : [],
-    [rawChapters, hasChapterScopeFilter, assignedChapterIdSet]
-  );
-
-  const displayedChapters = useMemo(
-    () =>
-      showOtherChapters || otherChapters.length === 0 ? rawChapters : primaryChapters,
-    [showOtherChapters, otherChapters.length, rawChapters, primaryChapters]
-  );
-
-  const otherChaptersSelectedCount = useMemo(() => {
-    if (otherChapters.length === 0) return 0;
-    let count = 0;
-    for (const ch of otherChapters) {
-      for (const sec of ch.sections || []) {
-        for (const it of sec.items || []) {
-          if (selectedItemsMap[it.id]) count++;
-        }
-      }
-    }
-    return count;
-  }, [otherChapters, selectedItemsMap]);
-
-  // 教材全体のフラット順配列（構造外判定＆保存順整列用）
-  const allMaterialEntries: OrderedStructuredEntry[] = useMemo(() => {
-    const entries: OrderedStructuredEntry[] = [];
-    let idx = 0;
-    for (const ch of rawChapters) {
-      for (const sec of ch.sections || []) {
-        for (const it of sec.items || []) {
-          entries.push({
-            index: idx++,
-            item: it,
-            chapterId: ch.id,
-            chapterTitle: ch.title,
-            sectionId: sec.id,
-            sectionTitle: sec.title,
-            numericValue: it.itemNumber ?? it.page,
-          });
-        }
-      }
-    }
-    return entries;
-  }, [rawChapters]);
-
-  // 表示中の章のみを対象にしたフラット順配列（2タップ連続範囲用）
-  const orderedEntries: OrderedStructuredEntry[] = useMemo(() => {
-    const entries: OrderedStructuredEntry[] = [];
-    let idx = 0;
-    for (const ch of displayedChapters) {
-      for (const sec of ch.sections || []) {
-        for (const it of sec.items || []) {
-          entries.push({
-            index: idx++,
-            item: it,
-            chapterId: ch.id,
-            chapterTitle: ch.title,
-            sectionId: sec.id,
-            sectionTitle: sec.title,
-            numericValue: it.itemNumber ?? it.page,
-          });
-        }
-      }
-    }
-    return entries;
-  }, [displayedChapters]);
-
-  const entryIndexByItemId = useMemo(() => {
-    return new Map<string, number>(orderedEntries.map((e) => [e.item.id, e.index]));
-  }, [orderedEntries]);
+  }, [intent, materials, practiceMaterials, subjects, regularTask]);
 
   // 教材切り替えハンドラ
   const handleSelectMaterial = (matId: string) => {
     setSelectedMaterialId(matId);
     setValidationError('');
-    setRangeAnchorIndex(null);
-    setShowOtherChapters(false);
-    const nextMat = practiceMaterials.find((m) => m.id === matId);
+    const nextMat =
+      practiceMaterials.find((m) => m.id === matId) ||
+      materials.find((m) => m.id === matId);
 
     if (!titleManuallyEdited && nextMat) {
       setTaskTitle(
@@ -394,9 +274,11 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     }
 
     if (intent.mode === 'create_from_regular' && regularTask) {
-      setSelectedItemsMap(buildDefaultSelectedItemsForMaterial(nextMat, regularTask));
+      const nextMap = buildDefaultSelectedItemsForMaterial(nextMat, regularTask);
+      setSelectedItemsMap(nextMap);
+      setRangePrefix(inferInitialPrefix(nextMap, nextMat, regularTask));
     } else if (!isEditMode) {
-      setSelectedItemsMap(nextMat ? buildDefaultSelectedItemsForMaterial(nextMat) : {});
+      setSelectedItemsMap({});
     }
   };
 
@@ -404,7 +286,6 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
   const handleSelectSubject = (subId: string) => {
     setSelectedSubjectId(subId);
     setValidationError('');
-    setRangeAnchorIndex(null);
     const mats = practiceMaterials.filter((m) => m.subjectId === subId);
     const nextMat = mats[0];
     setSelectedMaterialId(nextMat?.id || '');
@@ -420,217 +301,90 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     }
     if (!isEditMode) {
       if (intent.mode === 'create_from_regular' && regularTask && subId === regularTask.subjectId) {
-        setSelectedItemsMap(buildDefaultSelectedItemsForMaterial(nextMat, regularTask));
+        const nextMap = buildDefaultSelectedItemsForMaterial(nextMat, regularTask);
+        setSelectedItemsMap(nextMap);
+        setRangePrefix(inferInitialPrefix(nextMap, nextMat, regularTask));
       } else {
-        setSelectedItemsMap(nextMat ? buildDefaultSelectedItemsForMaterial(nextMat) : {});
+        setSelectedItemsMap({});
       }
     }
-  };
-
-  const makeDraftItemFromUnit = (
-    item: MaterialUnitItem,
-    chapterTitle: string,
-    sectionTitle: string
-  ): StudentTaskItem => ({
-    id: `task-item-${item.id}-${Math.random().toString(36).substring(2, 6)}`,
-    materialItemId: item.id,
-    label: item.label,
-    chapterTitle,
-    sectionTitle,
-    page: item.page,
-    isCompleted: false,
-  });
-
-  // 1問トグル / 2タップ連続範囲選択・除外
-  const handleClickUnitItem = (
-    entryIndex: number,
-    item: MaterialUnitItem,
-    chapterTitle: string,
-    sectionTitle: string
-  ) => {
-    setValidationError('');
-
-    if (selectionMode === 'single') {
-      setSelectedItemsMap((prev) => {
-        const next = { ...prev };
-        if (next[item.id]) {
-          delete next[item.id];
-        } else {
-          next[item.id] = makeDraftItemFromUnit(item, chapterTitle, sectionTitle);
-        }
-        return next;
-      });
-      return;
-    }
-
-    // 2タップ連続範囲モード
-    if (rangeAnchorIndex === null) {
-      setRangeAnchorIndex(entryIndex);
-      return;
-    }
-
-    const minIdx = Math.min(rangeAnchorIndex, entryIndex);
-    const maxIdx = Math.max(rangeAnchorIndex, entryIndex);
-    const targets = orderedEntries.slice(minIdx, maxIdx + 1);
-    const allSelectedInRange = targets.every((t) => !!selectedItemsMap[t.item.id]);
-
-    setSelectedItemsMap((prev) => {
-      const next = { ...prev };
-      for (const t of targets) {
-        if (allSelectedInRange) {
-          delete next[t.item.id];
-        } else if (!next[t.item.id]) {
-          next[t.item.id] = makeDraftItemFromUnit(t.item, t.chapterTitle, t.sectionTitle);
-        }
-      }
-      return next;
-    });
-    setRangeAnchorIndex(null);
-  };
-
-  // 章内の全アイテム一括選択/解除
-  const toggleChapterAllItems = (ch: MaterialChapter) => {
-    setValidationError('');
-    setRangeAnchorIndex(null);
-    const allItems = ch.sections.flatMap((sec) =>
-      sec.items.map((it) => ({ item: it, sectionTitle: sec.title }))
-    );
-    if (allItems.length === 0) return;
-
-    const allSelected = allItems.every(({ item }) => !!selectedItemsMap[item.id]);
-    setSelectedItemsMap((prev) => {
-      const next = { ...prev };
-      if (allSelected) {
-        allItems.forEach(({ item }) => {
-          delete next[item.id];
-        });
-      } else {
-        allItems.forEach(({ item, sectionTitle }) => {
-          if (!next[item.id]) {
-            next[item.id] = makeDraftItemFromUnit(item, ch.title, sectionTitle);
-          }
-        });
-      }
-      return next;
-    });
   };
 
   // クイック番号指定の一致件数プレビュー
-  const quickRangeMatchCount = useMemo(() => {
+  const quickRangeCount = useMemo(() => {
     const sNum = Number(rangeStartInput);
     const eNum = Number(rangeEndInput);
-    if (isNaN(sNum) || isNaN(eNum)) return 0;
-    const min = Math.min(sNum, eNum);
-    const max = Math.max(sNum, eNum);
-
-    if (orderedEntries.length > 0) {
-      return orderedEntries.filter(
-        (e) => e.numericValue !== undefined && e.numericValue >= min && e.numericValue <= max
-      ).length;
+    if (!rangeStartInput.trim() || !rangeEndInput.trim() || Number.isNaN(sNum) || Number.isNaN(eNum)) {
+      return 0;
     }
-    return Math.min(200, Math.max(0, max - min + 1));
-  }, [orderedEntries, rangeStartInput, rangeEndInput]);
+    const min = Math.max(1, Math.floor(Math.min(sNum, eNum)));
+    const max = Math.max(min, Math.floor(Math.max(sNum, eNum)));
+    return Math.min(MAX_RANGE_ITEMS, max - min + 1);
+  }, [rangeStartInput, rangeEndInput]);
 
-  // 範囲の選択追加 / 範囲の除外（引き算）
-  const applyNumericRange = (mode: 'select' | 'exclude') => {
+  // 範囲の追加 / 範囲の除外
+  const applyNumericRange = (mode: 'add' | 'exclude') => {
     setValidationError('');
-    setRangeAnchorIndex(null);
     const sNum = Number(rangeStartInput);
     const eNum = Number(rangeEndInput);
-    if (isNaN(sNum) || isNaN(eNum)) {
+    if (!rangeStartInput.trim() || !rangeEndInput.trim() || Number.isNaN(sNum) || Number.isNaN(eNum)) {
       setValidationError('開始番号・終了番号には数値を入力してください。');
       return;
     }
-    const min = Math.min(sNum, eNum);
-    const max = Math.max(sNum, eNum);
+    const min = Math.max(1, Math.floor(Math.min(sNum, eNum)));
+    const max = Math.max(min, Math.floor(Math.max(sNum, eNum)));
 
     setSelectedItemsMap((prev) => {
       const next = { ...prev };
-      let matchedStructured = false;
-
-      for (const e of orderedEntries) {
-        if (e.numericValue !== undefined && e.numericValue >= min && e.numericValue <= max) {
-          matchedStructured = true;
-          if (mode === 'select') {
-            if (!next[e.item.id]) {
-              next[e.item.id] = makeDraftItemFromUnit(e.item, e.chapterTitle, e.sectionTitle);
-            }
-          } else {
-            delete next[e.item.id];
+      if (mode === 'add') {
+        const count = Math.min(MAX_RANGE_ITEMS, max - min + 1);
+        const isPage = rangePrefix.trim().toLowerCase().startsWith('p');
+        for (let i = 0; i < count; i++) {
+          const num = min + i;
+          const key = makeRangeItemKey(rangePrefix, num);
+          if (!next[key]) {
+            next[key] = {
+              id: `task-item-${Date.now()}-${num}-${i}`,
+              label: `${rangePrefix}${num}`,
+              page: isPage ? num : undefined,
+              isCompleted: false,
+            };
+          }
+        }
+      } else {
+        for (const [k, item] of Object.entries(next)) {
+          const numVal = parseFirstNumberFromLabel(item.label) ?? item.page;
+          if (numVal !== undefined && numVal >= min && numVal <= max) {
+            delete next[k];
           }
         }
       }
-
-      // 構造化アイテムが無い、または該当しなかった場合はページ番号で生成/削除
-      if (!matchedStructured) {
-        if (mode === 'select') {
-          const count = Math.min(200, max - min + 1);
-          for (let i = 0; i < count; i++) {
-            const p = min + i;
-            const autoId = `page-gen-${p}`;
-            if (!next[autoId]) {
-              next[autoId] = {
-                id: `task-item-${Date.now()}-${p}`,
-                label: `p.${p}`,
-                chapterTitle: `p.${min}〜p.${max}`,
-                page: p,
-                isCompleted: false,
-              };
-            }
-          }
-        } else {
-          for (const [k, item] of Object.entries(next)) {
-            if (item.page !== undefined && item.page >= min && item.page <= max) {
-              delete next[k];
-            }
-          }
-        }
-      }
-
       return next;
     });
-  };
-
-  // 全選択に戻す / 配信範囲に戻す
-  const handleSelectAllStructured = () => {
-    setValidationError('');
-    setRangeAnchorIndex(null);
-    if (!activeMaterial) return;
-    setSelectedItemsMap(buildDefaultSelectedItemsForMaterial(activeMaterial));
   };
 
   const handleResetToTeacherScope = () => {
     if (!regularTask || !activeMaterial) return;
     setValidationError('');
-    setRangeAnchorIndex(null);
-    setSelectedItemsMap(buildDefaultSelectedItemsForMaterial(activeMaterial, regularTask));
+    const nextMap = buildDefaultSelectedItemsForMaterial(activeMaterial, regularTask);
+    setSelectedItemsMap(nextMap);
+    setRangePrefix(inferInitialPrefix(nextMap, activeMaterial, regularTask));
   };
 
-  // 構造外のカスタムページ生成アイテム
-  const extraPageKeys = useMemo(() => {
-    const structuredIds = new Set<string>(allMaterialEntries.map((e) => e.item.id));
-    return Object.entries(selectedItemsMap).filter(([key]) => !structuredIds.has(key));
-  }, [selectedItemsMap, allMaterialEntries]);
+  // 選択中アイテムを番号・ラベル順で整列した配列を作成
+  const orderedEntries = useMemo(() => {
+    return Object.entries(selectedItemsMap).sort(([, a], [, b]) => {
+      const numA = parseFirstNumberFromLabel(a.label) ?? a.page ?? Number.MAX_SAFE_INTEGER;
+      const numB = parseFirstNumberFromLabel(b.label) ?? b.page ?? Number.MAX_SAFE_INTEGER;
+      if (numA !== numB) return numA - numB;
+      return a.label.localeCompare(b.label, 'ja');
+    });
+  }, [selectedItemsMap]);
 
-  // 選択中アイテムを構造順＋ページ順で整列した配列を作成
-  const orderedDraftItems = useMemo(() => {
-    const result: StudentTaskItem[] = [];
-    const usedKeys = new Set<string>();
-
-    for (const e of allMaterialEntries) {
-      if (selectedItemsMap[e.item.id]) {
-        result.push(selectedItemsMap[e.item.id]);
-        usedKeys.add(e.item.id);
-      }
-    }
-
-    const extras = Object.entries(selectedItemsMap)
-      .filter(([key]) => !usedKeys.has(key))
-      .map(([, item]) => item)
-      .sort((a, b) => (a.page ?? 0) - (b.page ?? 0));
-
-    return [...result, ...extras];
-  }, [selectedItemsMap, allMaterialEntries]);
+  const orderedDraftItems = useMemo(
+    () => orderedEntries.map(([, item]) => item),
+    [orderedEntries]
+  );
 
   // 未完了アイテム（編集時は完了済みを除いた残りで日割り算出）
   const remainingDraftItems = useMemo(
@@ -669,7 +423,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
 
     if (orderedDraftItems.length === 0) {
       setValidationError(
-        'タスクに含める項目が0件です。少なくとも1つ以上の項目を残すか選択してください。'
+        'タスクに含める項目が0件です。少なくとも1つ以上の項目を追加してください。'
       );
       return;
     }
@@ -713,8 +467,6 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     }
   };
 
-  const chapters = rawChapters;
-  const totalStructureItemCount = allMaterialEntries.length;
   const activeSubject = subjects.find((s) => s.id === selectedSubjectId);
 
   // この定期テストで既にタスク化済みの教材マップ（進捗表示用）
@@ -727,146 +479,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     return map;
   }, [regularTask, studentTasks]);
 
-  const itemTypeLabel =
-    activeMaterial?.structure?.itemTypeDefault === 'numbered' ? '問題/例題番号' : 'ページ';
-
-  const anchorEntry =
-    rangeAnchorIndex !== null ? orderedEntries[rangeAnchorIndex] : undefined;
-
-  const renderChapterCard = (ch: MaterialChapter) => {
-    const isExp = expandedChapters[ch.id] ?? true;
-    const chAllEntries = ch.sections.flatMap((sec) =>
-      sec.items.map((it) => ({ item: it, sectionTitle: sec.title }))
-    );
-    const selectedInCh = chAllEntries.filter(({ item }) => !!selectedItemsMap[item.id]).length;
-    const allChSelected = chAllEntries.length > 0 && selectedInCh === chAllEntries.length;
-    const visibleEntries = hideExcluded
-      ? chAllEntries.filter(({ item }) => !!selectedItemsMap[item.id])
-      : chAllEntries;
-    const chPct = Math.round((selectedInCh / Math.max(1, chAllEntries.length)) * 100);
-
-    return (
-      <div
-        key={ch.id}
-        className="border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden"
-      >
-        <div className="px-3.5 py-2.5 bg-zinc-50 dark:bg-zinc-800/40 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              setExpandedChapters((prev) => ({ ...prev, [ch.id]: !isExp }))
-            }
-            className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 cursor-pointer"
-          >
-            {isExp ? (
-              <ChevronDown className="w-4 h-4 text-zinc-500" />
-            ) : (
-              <ChevronRight className="w-4 h-4 text-zinc-500" />
-            )}
-            <span>{ch.title}</span>
-            <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 tabular-nums ml-1">
-              選択 {selectedInCh} / {chAllEntries.length}問
-            </span>
-          </button>
-
-          <div className="flex items-center gap-2">
-            <div className="hidden sm:block w-20 h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-700 overflow-hidden">
-              <div
-                className="h-full rounded-full transition-all"
-                style={{
-                  width: `${chPct}%`,
-                  backgroundColor: accentColor,
-                }}
-              />
-            </div>
-            {chAllEntries.length > 0 && (
-              <button
-                type="button"
-                onClick={() => toggleChapterAllItems(ch)}
-                className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
-              >
-                {allChSelected ? 'この章を全部外す' : 'この章を全部残す'}
-              </button>
-            )}
-          </div>
-        </div>
-
-        {isExp && (
-          <div className="p-3">
-            {visibleEntries.length === 0 ? (
-              <div className="py-3 text-center text-[11px] text-zinc-400">
-                この章はすべて除外されています（「除外済みを非表示中」を解除して戻せます）
-              </div>
-            ) : (
-              <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 tabular-nums">
-                {visibleEntries.map(({ item, sectionTitle }) => {
-                  const draftItem = selectedItemsMap[item.id];
-                  const isSel = !!draftItem;
-                  const isCompleted = !!draftItem?.isCompleted;
-                  const flatIdx = entryIndexByItemId.get(item.id) ?? 0;
-                  const isAnchor = rangeAnchorIndex === flatIdx;
-                  const parts = splitItemLabelForResponsive(item.label);
-
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() =>
-                        handleClickUnitItem(flatIdx, item, ch.title, sectionTitle)
-                      }
-                      title={`${ch.title} › ${sectionTitle} · ${item.label}${
-                        isCompleted ? '（完了済）' : ''
-                      }`}
-                      className={`relative h-[38px] w-full min-w-0 px-5 py-1.5 rounded-md border text-xs font-semibold font-mono transition-colors cursor-pointer flex items-center justify-center overflow-hidden whitespace-nowrap ${
-                        isAnchor
-                          ? 'border-amber-500 ring-2 ring-amber-400/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-                          : isSel
-                          ? isCompleted
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : ''
-                          : 'bg-zinc-50 dark:bg-zinc-800/40 text-zinc-400 dark:text-zinc-500 border-zinc-200 dark:border-zinc-800 line-through'
-                      }`}
-                      style={
-                        !isAnchor && isSel && !isCompleted
-                          ? {
-                              backgroundColor: accentColor,
-                              color: accentForeground,
-                              borderColor: accentColor,
-                            }
-                          : undefined
-                      }
-                    >
-                      {isSel && (
-                        <Check className="w-3 h-3 absolute left-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      )}
-                      <span className="truncate">
-                        {parts.hasPrefix ? (
-                          <>
-                            <span className="hidden sm:inline">{parts.prefix}</span>
-                            <span>{parts.core}</span>
-                            {parts.suffix && (
-                              <span className="hidden sm:inline">{parts.suffix}</span>
-                            )}
-                          </>
-                        ) : (
-                          item.label
-                        )}
-                      </span>
-                      {isCompleted && (
-                        <span className="text-[9px] opacity-90 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
-                          済
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
+  const unitCountSuffix = rangePrefix === 'p.' ? '頁' : '問';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-3 text-xs">
@@ -995,7 +608,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
           </div>
         )}
 
-        {/* 定期テスト課題コンテキスト & 複数演習教材の目立つタブ切替 */}
+        {/* 定期テスト課題コンテキスト & 複数演習教材のタブ切替 */}
         {regularTask && (
           <div className="pt-2.5 border-t border-zinc-200 dark:border-zinc-800 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-600 dark:text-zinc-400">
@@ -1028,9 +641,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                             (existingPace.completedItems / existingPace.totalItems) * 100
                           )
                         : 0;
-                    const statusLabel = existing
-                      ? `登録済 · ${existingPct}%`
-                      : '未作成';
+                    const statusLabel = existing ? `登録済 · ${existingPct}%` : '未作成';
 
                     return (
                       <button
@@ -1061,63 +672,40 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
             この教科には登録済みの演習教材（参考書・問題集）がありません
           </div>
           <p className="text-[11px]">
-            教科書のみが登録されている場合や教材が未登録の場合は、「記録する」画面の「教材を追加」から問題集を追加するか、上の「基本設定」から他の教科を選択してください。
+            教科書のみが登録されている場合や教材が未登録の場合は、「記録する」画面の「新しい教材を追加」から問題集を追加するか、上の「基本設定」から他の教科を選択してください。
           </p>
         </div>
       ) : (
-        /* 2カラムメイン：左＝直感的範囲引き算 / 右＝ライブ日割り負荷 */
+        /* 2カラムメイン：左＝数値範囲ビルダー＆項目グリッド / 右＝ライブ日割り負荷 */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-          {/* 左：問題範囲選択エリア */}
+          {/* 左：学習範囲エリア */}
           <div className="lg:col-span-8 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3.5 sm:p-4 space-y-3">
-            {/* 操作モード＆除外表示・リセットバー */}
+            {/* 単位＆リセットバー */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800">
-              <div className="flex items-center gap-1 p-1 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionMode('range');
-                    setRangeAnchorIndex(null);
-                  }}
-                  className={`px-2.5 py-1.5 rounded font-bold cursor-pointer whitespace-nowrap ${
-                    selectionMode === 'range'
-                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                      : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
-                >
-                  2タップ連続範囲で除外/選択
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectionMode('single');
-                    setRangeAnchorIndex(null);
-                  }}
-                  className={`px-2.5 py-1.5 rounded font-bold cursor-pointer whitespace-nowrap ${
-                    selectionMode === 'single'
-                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                      : 'text-zinc-500 dark:text-zinc-400'
-                  }`}
-                >
-                  1問ずつ切替
-                </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
+                  単位
+                </span>
+                <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px] font-mono">
+                  {SCOPE_PREFIX_OPTIONS.map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setRangePrefix(opt)}
+                      className={`px-2.5 py-1.5 rounded font-bold cursor-pointer whitespace-nowrap ${
+                        rangePrefix === opt
+                          ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                          : 'text-zinc-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      {opt.trim()}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                {chapters.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setHideExcluded((v) => !v)}
-                    className={`px-2.5 py-1.5 rounded-md border text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
-                      hideExcluded
-                        ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                        : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
-                    }`}
-                  >
-                    {hideExcluded ? '除外済みを非表示中' : '除外済みを隠す'}
-                  </button>
-                )}
-
-                {regularTask && !isEditMode && (
+                {regularTask && (
                   <button
                     type="button"
                     onClick={handleResetToTeacherScope}
@@ -1128,24 +716,10 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   </button>
                 )}
 
-                {chapters.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleSelectAllStructured}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>全選択に戻す</span>
-                  </button>
-                )}
-
                 {orderedDraftItems.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      setRangeAnchorIndex(null);
-                      setSelectedItemsMap({});
-                    }}
+                    onClick={() => setSelectedItemsMap({})}
                     className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 text-[11px] font-medium text-zinc-500 hover:text-rose-600 cursor-pointer whitespace-nowrap"
                   >
                     すべて解除
@@ -1154,35 +728,10 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
               </div>
             </div>
 
-            {/* 連続範囲ガイダンス & 事前件数プレビュー付きクイック番号指定 */}
+            {/* 数値範囲の追加・除外バー */}
             <div className="p-2.5 rounded-md bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[11px] text-zinc-600 dark:text-zinc-300 flex items-center gap-2 flex-wrap">
-                {chapters.length === 0 ? (
-                  <span>
-                    開始〜終了{itemTypeLabel}を入力して「残す」を押すとチェックリストが作成されます
-                  </span>
-                ) : selectionMode === 'range' ? (
-                  anchorEntry ? (
-                    <>
-                      <span className="font-bold text-amber-700 dark:text-amber-400">
-                        開始点「{anchorEntry.item.label}」を選択中 — 次に終了したい問題を押すと一括で切り替わります
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setRangeAnchorIndex(null)}
-                        className="underline text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-                      >
-                        選択解除
-                      </button>
-                    </>
-                  ) : (
-                    <span>
-                      「最初の問題」→「最後の問題」の順に2回タップすると間の問題を一括除外/復活できます
-                    </span>
-                  )
-                ) : (
-                  <span>問題タイルをタップするごとに「やる / 外す」が切り替わります</span>
-                )}
+              <div className="text-[11px] text-zinc-600 dark:text-zinc-300">
+                開始〜終了番号を入力して、チェックリストへ追加または除外できます（1回最大{MAX_RANGE_ITEMS}件）
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5 font-mono tabular-nums">
@@ -1192,7 +741,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   aria-label="開始番号"
                   value={rangeStartInput}
                   onChange={(e) => setRangeStartInput(e.target.value)}
-                  className="w-15 px-1.5 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-center"
+                  className="w-16 px-1.5 py-1.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-center"
                 />
                 <span className="text-zinc-400">〜</span>
                 <input
@@ -1201,94 +750,52 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                   aria-label="終了番号"
                   value={rangeEndInput}
                   onChange={(e) => setRangeEndInput(e.target.value)}
-                  className="w-15 px-1.5 py-1 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-center"
+                  className="w-16 px-1.5 py-1.5 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold text-center"
                 />
                 <button
                   type="button"
+                  disabled={quickRangeCount === 0 || orderedDraftItems.length === 0}
                   onClick={() => applyNumericRange('exclude')}
-                  className="px-2.5 py-1 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-bold hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+                  className="min-h-[34px] px-2.5 py-1 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[11px] font-bold hover:bg-rose-100 disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
-                  除外 ({quickRangeMatchCount}問)
+                  除外
                 </button>
                 <button
                   type="button"
-                  onClick={() => applyNumericRange('select')}
-                  className="px-2.5 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-bold hover:opacity-90 cursor-pointer whitespace-nowrap"
+                  disabled={quickRangeCount === 0}
+                  onClick={() => applyNumericRange('add')}
+                  className="min-h-[34px] px-3 py-1 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-[11px] font-bold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
                 >
-                  残す ({quickRangeMatchCount}問)
+                  追加 ({quickRangeCount}
+                  {unitCountSuffix})
                 </button>
               </div>
             </div>
 
-            {/* 章ごとの問題グリッド */}
-            {chapters.length === 0 ? (
-              <div className="p-5 text-center text-xs text-zinc-600 dark:text-zinc-400 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-lg space-y-1.5">
-                <BookOpen className="w-5 h-5 text-zinc-400 mx-auto" />
-                <div className="font-semibold text-zinc-800 dark:text-zinc-200">
-                  『{activeMaterial.name}』には章・節の構成がまだ登録されていません
+            {/* 選択済みチェックリスト項目 */}
+            {orderedEntries.length === 0 ? (
+              <div className="p-8 text-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-300 dark:border-zinc-700 rounded-lg space-y-1">
+                <div className="font-semibold text-zinc-700 dark:text-zinc-300">
+                  まだ学習項目が追加されていません
                 </div>
                 <p className="text-[11px]">
-                  上の数値範囲から開始〜終了{itemTypeLabel}を入力して「残す」を押すと、ページ単位のチェックリストが生成されます。
+                  上の範囲入力から開始〜終了番号を指定して「追加」を押してください。
                 </p>
               </div>
             ) : (
-              <div className="space-y-2.5">
-                {primaryChapters.map((ch) => renderChapterCard(ch))}
-
-                {otherChapters.length > 0 && !showOtherChapters && (
-                  <div className="pt-1 flex justify-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRangeAnchorIndex(null);
-                        setShowOtherChapters(true);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                    >
-                      <ChevronDown className="w-3.5 h-3.5" />
-                      <span>
-                        その他の章を表示（他{otherChapters.length}章
-                        {otherChaptersSelectedCount > 0
-                          ? ` · ${otherChaptersSelectedCount}問選択中`
-                          : ''}
-                        ）
-                      </span>
-                    </button>
-                  </div>
-                )}
-
-                {otherChapters.length > 0 && showOtherChapters && (
-                  <div className="pt-2 border-t border-dashed border-zinc-200 dark:border-zinc-800 space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
-                      <span className="font-semibold">テスト範囲外の章（その他の章）</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRangeAnchorIndex(null);
-                          setShowOtherChapters(false);
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 cursor-pointer"
-                      >
-                        <ChevronUp className="w-3.5 h-3.5" />
-                        <span>その他の章を閉じる</span>
-                      </button>
-                    </div>
-                    {otherChapters.map((ch) => renderChapterCard(ch))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ページ範囲などで生成された構造外アイテム */}
-            {extraPageKeys.length > 0 && (
-              <div className="p-3 rounded-lg bg-zinc-50 dark:bg-zinc-800/30 border border-zinc-200 dark:border-zinc-800 space-y-2">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-                    ページ指定などで追加された項目（{extraPageKeys.length}件・タップで除外）
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400">
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-300 font-mono tabular-nums">
+                    対象項目 {orderedEntries.length}件（タップで除外）
                   </span>
+                  {orderedDraftItems.some((it) => it.isCompleted) && (
+                    <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                      緑色の項目は完了済
+                    </span>
+                  )}
                 </div>
-                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 max-h-48 overflow-y-auto font-mono tabular-nums">
-                  {extraPageKeys.map(([key, item]) => {
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 max-h-[360px] overflow-y-auto font-mono tabular-nums">
+                  {orderedEntries.map(([key, item]) => {
                     const parts = splitItemLabelForResponsive(item.label);
                     return (
                       <button
@@ -1301,8 +808,8 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                             return next;
                           })
                         }
-                        title={item.label}
-                        className={`relative h-[38px] w-full min-w-0 px-5 py-1.5 rounded-md text-xs font-semibold border cursor-pointer flex items-center justify-center overflow-hidden whitespace-nowrap ${
+                        title={`${item.label}${item.isCompleted ? '（完了済）' : ''} — タップで除外`}
+                        className={`relative min-h-[40px] w-full min-w-0 px-5 py-1.5 rounded-md text-xs font-semibold border cursor-pointer flex items-center justify-center overflow-hidden whitespace-nowrap transition-opacity hover:opacity-85 ${
                           item.isCompleted
                             ? 'bg-emerald-600 text-white border-emerald-600'
                             : ''
@@ -1331,6 +838,11 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                             item.label
                           )}
                         </span>
+                        {item.isCompleted && (
+                          <span className="text-[9px] opacity-90 absolute right-1.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                            済
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1351,18 +863,11 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                 </span>
                 <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
                   {previewCalculation.quota}{' '}
-                  <span className="text-xs font-medium text-zinc-500 font-sans">問(頁) / 日</span>
+                  <span className="text-xs font-medium text-zinc-500 font-sans">件 / 日</span>
                 </div>
               </div>
               <div className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
-                {totalStructureItemCount > 0 ? (
-                  <>
-                    やる問題 {previewCalculation.remainingCount}問（全{totalStructureItemCount}問中{' '}
-                    {Math.max(0, totalStructureItemCount - previewCalculation.totalCount)}問除外）
-                  </>
-                ) : (
-                  <>選択項目 {previewCalculation.totalCount}件（残り {previewCalculation.remainingCount}件）</>
-                )}
+                選択項目 {previewCalculation.totalCount}件（残り {previewCalculation.remainingCount}件）
               </div>
             </div>
 
@@ -1428,7 +933,7 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
                         <span className="text-zinc-600 dark:text-zinc-400 truncate font-mono">
                           {slice[0].label}
                           {slice.length > 1 ? ` 〜 ${slice[slice.length - 1].label}` : ''}（
-                          {slice.length}問）
+                          {slice.length}件）
                         </span>
                       </div>
                     );

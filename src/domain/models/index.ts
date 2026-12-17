@@ -91,41 +91,7 @@ export interface Subject {
   color: string;
 }
 
-export type MaterialItemType = 'numbered' | 'page';
 export type MaterialCategory = 'workbook' | 'textbook';
-
-export interface MaterialUnitItem {
-  id: string;
-  type: MaterialItemType; // 連番型 (例題1〜45等) or ページ型 (p.10〜25)
-  label: string;          // 例: "例題 1", "問 3", "p.42", "Step 1"
-  itemNumber?: number;    // ソート・連番用
-  page?: number;          // 該当ページ
-}
-
-export interface MaterialSection {
-  id: string;
-  title: string;          // 例: "第1節 2次方程式とその解"
-  items: MaterialUnitItem[];
-}
-
-export interface MaterialChapter {
-  id: string;
-  chapterNumber?: number;
-  title: string;          // 例: "第1章 数と式"
-  pageStart?: number;
-  pageEnd?: number;
-  sections: MaterialSection[];
-}
-
-export interface MaterialStructure {
-  materialCategory?: MaterialCategory; // 演習教材('workbook') or 教科書('textbook')
-  itemTypeDefault?: MaterialItemType;  // デフォルト項目種別
-  prefixDefault?: string;              // デフォルト接頭辞 (例: "例題", "問", "Step")
-  suffixDefault?: string;              // デフォルト接尾辞 (例: "番", "")
-  pageStart?: number;                  // 教材全体の開始ページ
-  pageEnd?: number;                    // 教材全体の終了ページ
-  chapters: MaterialChapter[];
-}
 
 export interface Material {
   id: string;
@@ -140,7 +106,6 @@ export interface Material {
   targetElectiveSubjects?: string[]; // 対象選択科目 (未指定・空=全生徒共通)
   createdByUserId?: string;
   createdByRole?: UserRole;
-  structure?: MaterialStructure;
 }
 
 /**
@@ -149,7 +114,6 @@ export interface Material {
 export function getMaterialCategory(material?: Partial<Material> | null): MaterialCategory {
   if (!material) return 'workbook';
   if (material.materialCategory) return material.materialCategory;
-  if (material.structure?.materialCategory) return material.structure.materialCategory;
   const name = material.name || '';
   if (
     name.includes('教科書') &&
@@ -433,6 +397,16 @@ export function canUserDeleteMaterial(
   if (isTeacherManagedMaterial(material)) return false;
   if (material.createdByUserId && material.createdByUserId !== user.id) return false;
   return true;
+}
+
+/**
+ * ユーザーが教材の基本情報を編集できるかを判定（教員/標準教材は生徒側で編集不可）
+ */
+export function canUserEditMaterial(
+  material: Material,
+  user?: Pick<User, 'id' | 'role'> | null
+): boolean {
+  return canUserDeleteMaterial(material, user);
 }
 
 export function formatTargetGradesLabel(targetGrades?: number[]): string {
@@ -1135,7 +1109,7 @@ export interface StudyRecord {
 }
 
 /**
- * 定期テスト課題の演習教材別・構造化範囲指定
+ * 定期テスト課題の演習教材別・範囲指定
  */
 export interface RegularTestTargetScope {
   materialId: string;
@@ -1164,11 +1138,11 @@ export interface RegularTestTask {
   notes?: string; // 補足注意事項（例: "ワークは別冊解答を外してノートに途中式を記入して提出"）
   createdAt: string;
   materialIds?: string[]; // 関連する教材ID
-  targetScopes?: RegularTestTargetScope[]; // 演習教材ごとの構造化範囲
+  targetScopes?: RegularTestTargetScope[]; // 演習教材ごとの範囲指定
 }
 
 /**
- * 生徒が教材構造から作成した学習タスク項目
+ * 生徒が作成した学習タスク項目
  */
 export interface StudentTaskItem {
   id: string;

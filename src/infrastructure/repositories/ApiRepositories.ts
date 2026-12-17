@@ -311,7 +311,7 @@ export class ConoHaStudentTaskRepository implements IStudentTaskRepository {
 }
 
 /**
- * ConoHa サーバー連携用 教材構造マスターリポジトリ
+ * ConoHa サーバー連携用 教材マスターリポジトリ
  */
 export class ConoHaMaterialRepository implements IMaterialRepository {
   private fallback = new LocalStorageMaterialRepository();

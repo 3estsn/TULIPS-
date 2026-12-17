@@ -200,9 +200,10 @@ function loadDatabase(): ConoHaDatabase {
       );
       // サンプル初期学習記録 (rec-init-1) も削除
       loaded.records = (loaded.records || []).filter((r) => r.id !== 'rec-init-1');
-      // 既存のシード教材で targetGrades 未設定のものへ初期対象学年を補完
+      // 既存の教材で旧 structure に格納されていたメタ情報を昇格し、構造データを除去
       const seedMaterialMap = new Map(INITIAL_MATERIALS.map((m) => [m.id, m]));
-      loaded.materials = (loaded.materials || []).map((m) => {
+      loaded.materials = (loaded.materials || []).map((rawMat: any) => {
+        const m = normalizeMaterialPayload(rawMat);
         const seed = seedMaterialMap.get(m.id);
         if (!seed) return m;
         let patched = m;
@@ -1174,19 +1175,37 @@ app.get('/api/materials', (req: Request, res: Response) => {
   }
 });
 
-function normalizeMaterialPayload(mat: Material): Material {
-  const cleaned = { ...mat };
+function normalizeMaterialPayload(mat: any): Material {
+  const struct = mat?.structure && typeof mat.structure === 'object' ? (mat.structure as Record<string, any>) : undefined;
+  const { structure: _dropped, ...rest } = mat || {};
+  const cleaned: Material = {
+    ...rest,
+    ...(rest.materialCategory === undefined && struct?.materialCategory
+      ? { materialCategory: struct.materialCategory }
+      : {}),
+    ...(rest.imageUrl === undefined && struct?.imageUrl ? { imageUrl: struct.imageUrl } : {}),
+    ...(rest.isbn === undefined && struct?.isbn ? { isbn: struct.isbn } : {}),
+    ...(rest.targetGrades === undefined && Array.isArray(struct?.targetGrades)
+      ? { targetGrades: struct.targetGrades }
+      : {}),
+    ...(rest.targetTracks === undefined && Array.isArray(struct?.targetTracks)
+      ? { targetTracks: struct.targetTracks }
+      : {}),
+    ...(rest.targetElectiveSubjects === undefined && Array.isArray(struct?.targetElectiveSubjects)
+      ? { targetElectiveSubjects: struct.targetElectiveSubjects }
+      : {}),
+    ...(rest.createdByUserId === undefined && struct?.createdByUserId
+      ? { createdByUserId: struct.createdByUserId }
+      : {}),
+    ...(rest.createdByRole === undefined && struct?.createdByRole
+      ? { createdByRole: struct.createdByRole }
+      : {}),
+  };
   if (cleaned.imageUrl === '') {
     delete cleaned.imageUrl;
   }
   if (cleaned.isbn === '') {
     delete cleaned.isbn;
-  }
-  if (cleaned.structure && typeof cleaned.structure === 'object') {
-    const struct = { ...(cleaned.structure as Record<string, any>) };
-    if (cleaned.imageUrl === undefined) delete struct.imageUrl;
-    if (cleaned.isbn === undefined) delete struct.isbn;
-    cleaned.structure = struct as Material['structure'];
   }
   return cleaned;
 }

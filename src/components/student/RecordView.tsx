@@ -14,6 +14,7 @@ import {
   CalendarCheck,
   Check,
   CheckCircle2,
+  Edit3,
   FolderCog,
   GripVertical,
   Info,
@@ -27,9 +28,11 @@ import {
 import { useApp } from '../../context/AppContext.tsx';
 import {
   Material,
+  MaterialCategory,
   Subject,
   UserMaterialCategory,
   canUserDeleteMaterial,
+  canUserEditMaterial,
   canUserViewMaterialInRecord,
   getMaterialCategory,
   isTeacherManagedMaterial,
@@ -44,6 +47,7 @@ import {
 import {
   AddMaterialModal,
   AssignMaterialsToCategoryModal,
+  EditMaterialModal,
   ManageCategoriesModal,
   MaterialCategoryMembershipModal,
 } from './record/CategoryModals.tsx';
@@ -131,6 +135,7 @@ export const RecordView: React.FC = () => {
     accentForeground,
     setActiveTab,
     addMaterial,
+    updateMaterial,
     deleteMaterial,
     createUserCategory,
     updateUserCategory,
@@ -162,6 +167,7 @@ export const RecordView: React.FC = () => {
 
   // モーダル・メニュー状態
   const [isAddMaterialOpen, setIsAddMaterialOpen] = useState<boolean>(false);
+  const [editingMaterial, setEditingMaterial] = useState<Material | null>(null);
   const [isSchoolPickerOpen, setIsSchoolPickerOpen] = useState<boolean>(false);
   const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState<boolean>(false);
   const [membershipTargetMaterial, setMembershipTargetMaterial] = useState<Material | null>(null);
@@ -397,6 +403,49 @@ export const RecordView: React.FC = () => {
       await setMaterialCategoriesForMaterial(created.id, input.categoryIds);
     }
     setSuccessMessage(`教材『${created.name}』を追加しました。`);
+    setTimeout(() => setSuccessMessage(''), 3500);
+  };
+
+  const handleEditPersonalMaterial = async (
+    materialId: string,
+    input: {
+      name: string;
+      subjectId: string;
+      materialCategory: MaterialCategory;
+      imageUrl?: string;
+      isbn?: string;
+      categoryIds: string[];
+    }
+  ) => {
+    const target = materials.find((m) => m.id === materialId);
+    if (!target) {
+      throw new Error('編集対象の教材が見つかりません。');
+    }
+    if (!canUserEditMaterial(target, currentUser) || isTeacherManagedMaterial(target)) {
+      throw new Error('教員・学校が設定した標準教材は編集できません。');
+    }
+    const updated = await updateMaterial(materialId, {
+      name: input.name,
+      subjectId: input.subjectId,
+      materialCategory: input.materialCategory,
+      isDefault: false,
+      createdByRole: 'student',
+      createdByUserId: target.createdByUserId || currentUser?.id,
+      imageUrl: input.imageUrl ? input.imageUrl : '',
+      isbn: input.isbn ? input.isbn.trim() : '',
+    });
+    const prevCategoryIds = userCategories
+      .filter((c) => c.materialIds.includes(materialId))
+      .map((c) => c.id);
+    const prevSet = new Set(prevCategoryIds);
+    const nextSet = new Set(input.categoryIds);
+    const categoriesChanged =
+      prevSet.size !== nextSet.size || [...nextSet].some((id) => !prevSet.has(id));
+    if (categoriesChanged) {
+      await setMaterialCategoriesForMaterial(materialId, input.categoryIds);
+    }
+    setActiveSheetMaterial((prev) => (prev?.id === updated.id ? updated : prev));
+    setSuccessMessage(`教材『${updated.name}』の情報を更新しました。`);
     setTimeout(() => setSuccessMessage(''), 3500);
   };
 
@@ -724,6 +773,7 @@ export const RecordView: React.FC = () => {
                     {section.materials.map((mat, idx) => {
                       const sub = subjectMap.get(mat.subjectId);
                       const isTeacherMat = isTeacherManagedMaterial(mat);
+                      const canEdit = canUserEditMaterial(mat, currentUser) && !isTeacherMat;
                       const canDelete = canUserDeleteMaterial(mat, currentUser);
                       const isMenuOpen = openCardMenuId === `${section.filterKey}:${mat.id}`;
                       const isDraggingThis =
@@ -817,6 +867,21 @@ export const RecordView: React.FC = () => {
 
                               {isMenuOpen && (
                                 <div className="absolute right-2 top-8 z-20 w-48 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-lg py-1 text-xs">
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenCardMenuId(null);
+                                        setConfirmDeleteMaterialId(null);
+                                        setEditingMaterial(mat);
+                                      }}
+                                      className="w-full px-3 py-2 text-left text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-2 cursor-pointer"
+                                    >
+                                      <Edit3 className="w-3.5 h-3.5" />
+                                      <span>教材情報を編集</span>
+                                    </button>
+                                  )}
+
                                   <button
                                     type="button"
                                     onClick={() => {
@@ -859,7 +924,7 @@ export const RecordView: React.FC = () => {
                                     )
                                   ) : (
                                     <div className="px-3 py-1.5 text-[11px] text-zinc-400 border-t border-zinc-100 dark:border-zinc-800">
-                                      学校設定教材（削除不可）
+                                      学校設定教材（編集・削除不可）
                                     </div>
                                   )}
                                 </div>
@@ -938,6 +1003,19 @@ export const RecordView: React.FC = () => {
         accentForeground={accentForeground}
         onClose={() => setIsAddMaterialOpen(false)}
         onAddMaterial={handleAddMaterialSubmit}
+      />
+
+      {/* 個人登録教材の編集モーダル */}
+      <EditMaterialModal
+        isOpen={Boolean(editingMaterial)}
+        material={editingMaterial}
+        subjects={subjects}
+        materials={visibleMaterials}
+        userCategories={sortedUserCategories}
+        accentColor={accentColor}
+        accentForeground={accentForeground}
+        onClose={() => setEditingMaterial(null)}
+        onSaveMaterial={handleEditPersonalMaterial}
       />
 
       {/* マイカテゴリ管理モーダル */}

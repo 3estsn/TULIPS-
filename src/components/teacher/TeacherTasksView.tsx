@@ -3,27 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ClipboardList,
   Plus,
   Trash2,
   BookOpen,
-  Check,
   CheckCircle2,
   Layers,
   Edit2,
   Users,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
-  Material,
-  MaterialChapter,
-  MaterialUnitItem,
   RegularTestTargetScope,
   RegularTestTask,
   User,
@@ -33,12 +28,9 @@ import {
 } from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import {
-  getMaterialStructureStats,
-  splitItemLabelForResponsive,
-} from '../../utils/materialStructureUtils.ts';
-import {
-  buildTargetScopeFromSelectedItems,
-  extractSelectedItemsByMaterialFromTask,
+  SCOPE_PREFIX_OPTIONS,
+  ScopePrefixOption,
+  detectScopePrefix,
 } from '../../utils/taskScopeResolver.ts';
 import { getJstDateOffsetIso } from '../../utils/jstDate.ts';
 import { TeacherMaterialStructureEditor } from './TeacherMaterialStructureEditor.tsx';
@@ -76,24 +68,9 @@ export const TeacherTasksView: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState<string>('');
   const [formError, setFormError] = useState<string>('');
 
-  // 演習教材の複数章選択→アコーディオン問題選択用ステート
+  // 演習教材・教科書の数値範囲入力ステート
   const [activePracticeMaterialId, setActivePracticeMaterialId] = useState<string>('');
-  const [selectedChapterIdsByMaterial, setSelectedChapterIdsByMaterial] = useState<
-    Record<string, string[]>
-  >({});
-  const [expandedAccordionChapters, setExpandedAccordionChapters] = useState<
-    Record<string, boolean>
-  >({});
-  const [selectedItemIdsByMaterial, setSelectedItemIdsByMaterial] = useState<
-    Record<string, Set<string>>
-  >({});
-  const [teacherSelectionMode, setTeacherSelectionMode] = useState<'range' | 'single'>('range');
-  const [teacherRangeAnchorItemId, setTeacherRangeAnchorItemId] = useState<string | null>(null);
-  const [scopeManuallyEdited, setScopeManuallyEdited] = useState<boolean>(false);
-  const lastAutoPracticeScopeRef = useRef<string>('');
-
-  // 未構造化教材・教科書用の補助数値範囲ステート
-  const [rangeMaterialId, setRangeMaterialId] = useState<string>('');
+  const [rangePrefix, setRangePrefix] = useState<ScopePrefixOption>('p.');
   const [rangeStartNum, setRangeStartNum] = useState<string>('');
   const [rangeEndNum, setRangeEndNum] = useState<string>('');
   const [textbookMaterialId, setTextbookMaterialId] = useState<string>('');
@@ -147,98 +124,13 @@ export const TeacherTasksView: React.FC = () => {
     [subjectMaterials]
   );
 
-  // アクティブな演習教材と選択中の章・章内アイテム一覧
+  // アクティブな演習教材
   const activePracticeMaterial = useMemo(
     () =>
       subjectPracticeMaterials.find((m) => m.id === activePracticeMaterialId) ||
       subjectPracticeMaterials[0],
     [subjectPracticeMaterials, activePracticeMaterialId]
   );
-
-  const activeMaterialChapters = useMemo(() => {
-    if (!activePracticeMaterial) return [];
-    const stats = getMaterialStructureStats(activePracticeMaterial);
-    if (!stats.isStructured) return [];
-    return Array.isArray(activePracticeMaterial.structure?.chapters)
-      ? activePracticeMaterial.structure!.chapters
-      : [];
-  }, [activePracticeMaterial]);
-
-  const activeSelectedChapterIds = useMemo(() => {
-    if (!activePracticeMaterial || activeMaterialChapters.length === 0) return [];
-    const stored = selectedChapterIdsByMaterial[activePracticeMaterial.id];
-    if (stored !== undefined) {
-      return stored.filter((id) => activeMaterialChapters.some((ch) => ch.id === id));
-    }
-    const selSet = selectedItemIdsByMaterial[activePracticeMaterial.id];
-    if (selSet && selSet.size > 0) {
-      const matched = activeMaterialChapters
-        .filter((ch) =>
-          ch.sections.some((sec) => sec.items.some((it) => selSet.has(it.id)))
-        )
-        .map((ch) => ch.id);
-      if (matched.length > 0) return matched;
-    }
-    return activeMaterialChapters[0] ? [activeMaterialChapters[0].id] : [];
-  }, [
-    activePracticeMaterial,
-    activeMaterialChapters,
-    selectedChapterIdsByMaterial,
-    selectedItemIdsByMaterial,
-  ]);
-
-  const activeSelectedChapters = useMemo(() => {
-    const idSet = new Set(activeSelectedChapterIds);
-    return activeMaterialChapters.filter((ch) => idSet.has(ch.id));
-  }, [activeMaterialChapters, activeSelectedChapterIds]);
-
-  const displayedAccordionEntries = useMemo(() => {
-    const list: {
-      item: MaterialUnitItem;
-      chapterId: string;
-      chapterTitle: string;
-      sectionTitle: string;
-    }[] = [];
-    for (const ch of activeSelectedChapters) {
-      for (const sec of ch.sections || []) {
-        for (const it of sec.items || []) {
-          list.push({
-            item: it,
-            chapterId: ch.id,
-            chapterTitle: ch.title,
-            sectionTitle: sec.title,
-          });
-        }
-      }
-    }
-    return list;
-  }, [activeSelectedChapters]);
-
-  const anchorAccordionEntry = useMemo(() => {
-    if (!teacherRangeAnchorItemId) return null;
-    return (
-      displayedAccordionEntries.find((e) => e.item.id === teacherRangeAnchorItemId) || null
-    );
-  }, [displayedAccordionEntries, teacherRangeAnchorItemId]);
-
-  const allAccordionsExpanded = useMemo(() => {
-    if (activeSelectedChapters.length === 0) return true;
-    return activeSelectedChapters.every((ch) => expandedAccordionChapters[ch.id] ?? true);
-  }, [activeSelectedChapters, expandedAccordionChapters]);
-
-  // 選択済み問題ID集合から生成される最新テキスト
-  const currentAutoPracticeScopeText = useMemo(() => {
-    return targetScopes
-      .filter((ts) => (ts.itemIds?.length || 0) > 0 && ts.label)
-      .map((ts) => {
-        const matName =
-          ts.materialName ||
-          materials.find((m) => m.id === ts.materialId)?.name ||
-          ts.materialId;
-        return `『${matName}』${ts.label}`;
-      })
-      .join('、');
-  }, [targetScopes, materials]);
 
   const resetForm = () => {
     setEditingTaskId(null);
@@ -251,14 +143,8 @@ export const TeacherTasksView: React.FC = () => {
     setNotes('');
     setSelectedMaterialIds([]);
     setTargetScopes([]);
-    setSelectedItemIdsByMaterial({});
     setActivePracticeMaterialId('');
-    setSelectedChapterIdsByMaterial({});
-    setExpandedAccordionChapters({});
-    setTeacherRangeAnchorItemId(null);
-    setScopeManuallyEdited(false);
-    lastAutoPracticeScopeRef.current = '';
-    setRangeMaterialId('');
+    setRangePrefix('p.');
     setRangeStartNum('');
     setRangeEndNum('');
     setTextbookMaterialId('');
@@ -286,55 +172,14 @@ export const TeacherTasksView: React.FC = () => {
     setDeadline(task.deadline);
     setNotes(task.notes || '');
 
-    const restoredMap = extractSelectedItemsByMaterialFromTask(task, materials);
-    setSelectedItemIdsByMaterial(restoredMap);
-    const restoredMatIds = Object.keys(restoredMap);
-    const initialMatId =
-      restoredMatIds[0] ||
-      task.targetScopes?.[0]?.materialId ||
-      task.materialIds?.[0] ||
-      '';
+    const firstScope = task.targetScopes?.[0];
+    const initialMatId = firstScope?.materialId || task.materialIds?.[0] || '';
     setActivePracticeMaterialId(initialMatId);
-
-    const nextChapterMap: Record<string, string[]> = {};
-    const nextExpandMap: Record<string, boolean> = {};
-    for (const [matId, itemSet] of Object.entries(restoredMap)) {
-      const mat = materials.find((m) => m.id === matId);
-      const chs = mat?.structure?.chapters || [];
-      const matchedChIds = chs
-        .filter((ch) => ch.sections.some((sec) => sec.items.some((it) => itemSet.has(it.id))))
-        .map((ch) => ch.id);
-      if (matchedChIds.length > 0) {
-        nextChapterMap[matId] = matchedChIds;
-        matchedChIds.forEach((cid) => {
-          nextExpandMap[cid] = true;
-        });
-      }
-    }
-    setSelectedChapterIdsByMaterial(nextChapterMap);
-    setExpandedAccordionChapters(nextExpandMap);
-
-    const restoredScopes: RegularTestTargetScope[] = [];
-    for (const [matId, itemSet] of Object.entries(restoredMap)) {
-      const mat = materials.find((m) => m.id === matId);
-      if (!mat) continue;
-      const built = buildTargetScopeFromSelectedItems(mat, itemSet);
-      if (built) restoredScopes.push(built);
-    }
-    const existingUnstructuredScopes = (task.targetScopes || []).filter(
-      (ts) => !restoredMap[ts.materialId]
-    );
-    const mergedScopes = [...restoredScopes, ...existingUnstructuredScopes];
-    setTargetScopes(mergedScopes.length > 0 ? mergedScopes : task.targetScopes ? [...task.targetScopes] : []);
+    setRangePrefix(detectScopePrefix(firstScope?.label));
+    setRangeStartNum('');
+    setRangeEndNum('');
+    setTargetScopes(task.targetScopes ? [...task.targetScopes] : []);
     setSelectedMaterialIds(task.materialIds ? [...task.materialIds] : []);
-
-    const autoStr = restoredScopes
-      .filter((ts) => ts.label)
-      .map((ts) => `『${ts.materialName}』${ts.label}`)
-      .join('、');
-    lastAutoPracticeScopeRef.current = autoStr;
-    setScopeManuallyEdited(!!task.scope.trim() && autoStr !== task.scope.trim());
-    setTeacherRangeAnchorItemId(null);
     setFormError('');
     setIsFormOpen(true);
   };
@@ -347,211 +192,17 @@ export const TeacherTasksView: React.FC = () => {
     });
   };
 
-  // 構造化教材の選択問題マップから targetScopes / selectedMaterialIds / scope を同期
-  const syncStructuredSelections = (nextMap: Record<string, Set<string>>) => {
-    setSelectedItemIdsByMaterial(nextMap);
-
-    const structuredMatIds = new Set(
-      materials
-        .filter((m) => (m.structure?.chapters?.length || 0) > 0)
-        .map((m) => m.id)
-    );
-
-    const nextStructuredScopes: RegularTestTargetScope[] = [];
-    for (const mat of materials) {
-      if (!structuredMatIds.has(mat.id)) continue;
-      const itemSet = nextMap[mat.id];
-      if (!itemSet || itemSet.size === 0) continue;
-      const built = buildTargetScopeFromSelectedItems(mat, itemSet);
-      if (built) nextStructuredScopes.push(built);
-    }
-
-    const preservedUnstructuredScopes = targetScopes.filter(
-      (ts) => !structuredMatIds.has(ts.materialId)
-    );
-    const nextScopes = [...nextStructuredScopes, ...preservedUnstructuredScopes];
-
-    setTargetScopes(nextScopes);
-    setSelectedMaterialIds(Array.from(new Set(nextScopes.map((ts) => ts.materialId))));
-
-    const nextAutoText = nextStructuredScopes
-      .filter((ts) => ts.label)
-      .map((ts) => `『${ts.materialName}』${ts.label}`)
-      .join('、');
-    const prevAutoText = lastAutoPracticeScopeRef.current;
-    lastAutoPracticeScopeRef.current = nextAutoText;
-
-    setScope((prevScope) => {
-      const trimmed = prevScope.trim();
-      if (!trimmed) {
-        return nextAutoText;
-      }
-      if (prevAutoText && trimmed.includes(prevAutoText)) {
-        const replaced = trimmed
-          .replace(prevAutoText, nextAutoText)
-          .replace(/、+/g, '、')
-          .replace(/^、|、$/g, '')
-          .trim();
-        return replaced;
-      }
-      if (!scopeManuallyEdited) {
-        return nextAutoText ? `${trimmed}、${nextAutoText}` : trimmed;
-      }
-      return prevScope;
-    });
-  };
-
-  // 表示する章の複数選択トグル
-  const handleToggleChapterSelection = (chapterId: string) => {
-    if (!activePracticeMaterial) return;
-    const matId = activePracticeMaterial.id;
-    const exists = activeSelectedChapterIds.includes(chapterId);
-    const nextIds = exists
-      ? activeSelectedChapterIds.filter((id) => id !== chapterId)
-      : [...activeSelectedChapterIds, chapterId];
-
-    setSelectedChapterIdsByMaterial((prev) => ({
-      ...prev,
-      [matId]: nextIds,
-    }));
-    if (!exists) {
-      setExpandedAccordionChapters((prev) => ({
-        ...prev,
-        [chapterId]: true,
-      }));
-    }
-    setTeacherRangeAnchorItemId(null);
-  };
-
-  // 全章の表示選択/解除
-  const handleToggleAllChaptersVisibility = () => {
-    if (!activePracticeMaterial || activeMaterialChapters.length === 0) return;
-    const matId = activePracticeMaterial.id;
-    const allDisplayed = activeSelectedChapterIds.length === activeMaterialChapters.length;
-    const nextIds = allDisplayed
-      ? activeMaterialChapters[0]
-        ? [activeMaterialChapters[0].id]
-        : []
-      : activeMaterialChapters.map((ch) => ch.id);
-
-    setSelectedChapterIdsByMaterial((prev) => ({
-      ...prev,
-      [matId]: nextIds,
-    }));
-    if (!allDisplayed) {
-      const exp: Record<string, boolean> = {};
-      activeMaterialChapters.forEach((ch) => {
-        exp[ch.id] = true;
-      });
-      setExpandedAccordionChapters((prev) => ({ ...prev, ...exp }));
-    }
-    setTeacherRangeAnchorItemId(null);
-  };
-
-  // アコーディオン全開閉
-  const handleToggleAllAccordions = () => {
-    const nextOpen = !allAccordionsExpanded;
-    const nextMap: Record<string, boolean> = {};
-    activeSelectedChapters.forEach((ch) => {
-      nextMap[ch.id] = nextOpen;
-    });
-    setExpandedAccordionChapters((prev) => ({ ...prev, ...nextMap }));
-  };
-
-  // アコーディオン内の問題クリック（2タップ連続範囲 or 1問トグル）
-  const handleTeacherClickItem = (item: MaterialUnitItem) => {
-    if (!activePracticeMaterial) return;
-    const matId = activePracticeMaterial.id;
-    const currentSet = new Set<string>(selectedItemIdsByMaterial[matId] || []);
-
-    if (teacherSelectionMode === 'single') {
-      if (currentSet.has(item.id)) {
-        currentSet.delete(item.id);
-      } else {
-        currentSet.add(item.id);
-      }
-      syncStructuredSelections({
-        ...selectedItemIdsByMaterial,
-        [matId]: currentSet,
-      });
-      return;
-    }
-
-    if (!teacherRangeAnchorItemId) {
-      setTeacherRangeAnchorItemId(item.id);
-      return;
-    }
-
-    const startIdx = displayedAccordionEntries.findIndex(
-      (e) => e.item.id === teacherRangeAnchorItemId
-    );
-    const endIdx = displayedAccordionEntries.findIndex((e) => e.item.id === item.id);
-    if (startIdx === -1 || endIdx === -1) {
-      setTeacherRangeAnchorItemId(item.id);
-      return;
-    }
-
-    const minIdx = Math.min(startIdx, endIdx);
-    const maxIdx = Math.max(startIdx, endIdx);
-    const slice = displayedAccordionEntries.slice(minIdx, maxIdx + 1);
-    const allSelectedInSlice = slice.every((entry) => currentSet.has(entry.item.id));
-
-    for (const entry of slice) {
-      if (allSelectedInSlice) {
-        currentSet.delete(entry.item.id);
-      } else {
-        currentSet.add(entry.item.id);
-      }
-    }
-
-    setTeacherRangeAnchorItemId(null);
-    syncStructuredSelections({
-      ...selectedItemIdsByMaterial,
-      [matId]: currentSet,
-    });
-  };
-
-  // 指定章内の問題を一括選択・解除
-  const handleToggleChapterAll = (ch: MaterialChapter) => {
-    if (!activePracticeMaterial) return;
-    const chItems = ch.sections.flatMap((sec) => sec.items);
-    if (chItems.length === 0) return;
-    const matId = activePracticeMaterial.id;
-    const currentSet = new Set<string>(selectedItemIdsByMaterial[matId] || []);
-    const allSelected = chItems.every((it) => currentSet.has(it.id));
-
-    for (const it of chItems) {
-      if (allSelected) {
-        currentSet.delete(it.id);
-      } else {
-        currentSet.add(it.id);
-      }
-    }
-
-    setTeacherRangeAnchorItemId(null);
-    syncStructuredSelections({
-      ...selectedItemIdsByMaterial,
-      [matId]: currentSet,
-    });
-  };
-
-  // 未構造化演習教材の番号/ページ範囲を targetScopes + scope テキストへ追加
+  // 演習教材の番号/ページ範囲を targetScopes + scope テキストへ追加
   const handleAppendPracticeRange = () => {
-    const chosenMat =
-      subjectPracticeMaterials.find((m) => m.id === rangeMaterialId) ||
-      activePracticeMaterial ||
-      subjectPracticeMaterials[0];
+    const chosenMat = activePracticeMaterial || subjectPracticeMaterials[0];
     if (!chosenMat) return;
     const s = Number(rangeStartNum);
     const e = Number(rangeEndNum);
-    if (!rangeStartNum.trim() || !rangeEndNum.trim() || isNaN(s) || isNaN(e)) return;
+    if (!rangeStartNum.trim() || !rangeEndNum.trim() || Number.isNaN(s) || Number.isNaN(e)) return;
 
-    const min = Math.min(s, e);
-    const max = Math.max(s, e);
-    const isNumbered = chosenMat.structure?.itemTypeDefault === 'numbered';
-    const prefix = chosenMat.structure?.prefixDefault ?? (isNumbered ? 'No.' : 'p.');
-    const suffix = chosenMat.structure?.suffixDefault || '';
-    const label = `${prefix}${min}〜${max}${suffix}`;
+    const min = Math.max(1, Math.floor(Math.min(s, e)));
+    const max = Math.max(min, Math.floor(Math.max(s, e)));
+    const label = `${rangePrefix}${min}〜${max}`;
 
     appendScopeText(`『${chosenMat.name}』${label}`);
     if (!selectedMaterialIds.includes(chosenMat.id)) {
@@ -785,16 +436,10 @@ export const TeacherTasksView: React.FC = () => {
                     value={subjectId}
                     onChange={(e) => {
                       setSubjectId(e.target.value);
-                      setRangeMaterialId('');
                       setTextbookMaterialId('');
                       setActivePracticeMaterialId('');
-                      setSelectedChapterIdsByMaterial({});
-                      setExpandedAccordionChapters({});
-                      setTeacherRangeAnchorItemId(null);
-                      setSelectedItemIdsByMaterial({});
                       setTargetScopes([]);
                       setSelectedMaterialIds([]);
-                      lastAutoPracticeScopeRef.current = '';
                     }}
                     className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                   >
@@ -839,12 +484,12 @@ export const TeacherTasksView: React.FC = () => {
                 </div>
               </div>
 
-              {/* 演習教材の範囲設定（章を選択 → その章内の問題を選択） */}
-              <div className="p-3.5 sm:p-4 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 space-y-3.5">
+              {/* 演習教材の範囲設定（数値・ページ範囲で指定） */}
+              <div className="p-3.5 sm:p-4 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 flex items-center space-x-1.5">
                     <Layers className="w-3.5 h-3.5 shrink-0" style={{ color: accentColor }} />
-                    <span>演習教材の範囲指定（章を選択して出題問題を指定）</span>
+                    <span>演習教材の範囲指定</span>
                   </div>
                   <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                     参考書・問題集のみ対象
@@ -874,16 +519,12 @@ export const TeacherTasksView: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-1.5">
                         {subjectPracticeMaterials.map((sm) => {
                           const isMatActive = sm.id === activePracticeMaterial?.id;
-                          const matSelectedCount = selectedItemIdsByMaterial[sm.id]?.size || 0;
+                          const assignedScope = targetScopes.find((ts) => ts.materialId === sm.id);
                           return (
                             <button
                               key={sm.id}
                               type="button"
-                              onClick={() => {
-                                setActivePracticeMaterialId(sm.id);
-                                setRangeMaterialId(sm.id);
-                                setTeacherRangeAnchorItemId(null);
-                              }}
+                              onClick={() => setActivePracticeMaterialId(sm.id)}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer ${
                                 isMatActive
                                   ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
@@ -892,12 +533,12 @@ export const TeacherTasksView: React.FC = () => {
                             >
                               <BookOpen className="w-3.5 h-3.5 shrink-0" />
                               <span className="truncate max-w-[200px]">{sm.name}</span>
-                              {matSelectedCount > 0 && (
+                              {assignedScope?.label && (
                                 <span
                                   className="text-[10px] font-mono tabular-nums font-bold"
                                   style={!isMatActive ? { color: accentColor } : undefined}
                                 >
-                                  · {matSelectedCount}問
+                                  · {assignedScope.label}
                                 </span>
                               )}
                             </button>
@@ -915,355 +556,63 @@ export const TeacherTasksView: React.FC = () => {
                             });
                             setActiveSubTab('materials');
                           }}
-                          className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer shrink-0"
+                          className="text-[11px] font-semibold text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer shrink-0 whitespace-nowrap"
                         >
-                          構造を編集
+                          教材を編集
                         </button>
                       )}
                     </div>
 
-                    {/* 構造化教材：ステップ1 複数章を選択 → ステップ2 各章をアコーディオン表示 */}
-                    {activePracticeMaterial && activeMaterialChapters.length > 0 ? (
-                      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg divide-y divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
-                        {/* ステップ1: 複数章選択 */}
-                        <div className="p-3 space-y-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            <span className="font-bold text-zinc-700 dark:text-zinc-300">
-                              1. 章を選択（複数選択可 · 下のアコーディオンに表示）
-                            </span>
-                            <div className="flex items-center gap-2.5">
-                              <span className="text-zinc-400 font-mono tabular-nums">
-                                {activeSelectedChapterIds.length}/{activeMaterialChapters.length}章表示
-                              </span>
-                              <button
-                                type="button"
-                                onClick={handleToggleAllChaptersVisibility}
-                                className="font-semibold text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100 underline cursor-pointer whitespace-nowrap"
-                              >
-                                {activeSelectedChapterIds.length === activeMaterialChapters.length
-                                  ? '第1章のみに戻す'
-                                  : 'すべての章を表示'}
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap gap-1.5">
-                            {activeMaterialChapters.map((ch) => {
-                              const isChChecked = activeSelectedChapterIds.includes(ch.id);
-                              const chItemIds = ch.sections.flatMap((s) =>
-                                s.items.map((it) => it.id)
-                              );
-                              const matSet = selectedItemIdsByMaterial[activePracticeMaterial.id];
-                              const selectedInCh = chItemIds.filter((id) =>
-                                matSet?.has(id)
-                              ).length;
-
-                              return (
-                                <button
-                                  key={ch.id}
-                                  type="button"
-                                  onClick={() => handleToggleChapterSelection(ch.id)}
-                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                                    isChChecked
-                                      ? 'border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900'
-                                      : selectedInCh > 0
-                                      ? 'bg-zinc-50 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100 border-zinc-300 dark:border-zinc-600'
-                                      : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                                  }`}
-                                >
-                                  {isChChecked && <Check className="w-3 h-3 shrink-0" />}
-                                  <span>{ch.title}</span>
-                                  <span
-                                    className="font-mono tabular-nums text-[10px] opacity-85"
-                                    style={
-                                      !isChChecked && selectedInCh > 0
-                                        ? { color: accentColor, opacity: 1 }
-                                        : undefined
-                                    }
-                                  >
-                                    {selectedInCh > 0
-                                      ? `${selectedInCh}/${chItemIds.length}問`
-                                      : `${chItemIds.length}問`}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
+                    {activePracticeMaterial && (
+                      <div className="p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 flex flex-wrap items-center gap-2 text-xs">
+                        <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[11px] font-mono">
+                          {SCOPE_PREFIX_OPTIONS.map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => setRangePrefix(opt)}
+                              className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
+                                rangePrefix === opt
+                                  ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
+                                  : 'text-zinc-500 dark:text-zinc-400'
+                              }`}
+                            >
+                              {opt.trim()}
+                            </button>
+                          ))}
                         </div>
-
-                        {/* ステップ2: 選択した章ごとのアコーディオン */}
-                        <div className="p-3 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
-                              2. 出題する問題を選択
-                              <span className="ml-2 font-mono tabular-nums font-normal text-zinc-500 dark:text-zinc-400">
-                                （選択合計 {selectedItemIdsByMaterial[activePracticeMaterial.id]?.size || 0}問）
-                              </span>
-                            </div>
-
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {activeSelectedChapters.length > 1 && (
-                                <button
-                                  type="button"
-                                  onClick={handleToggleAllAccordions}
-                                  className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-[11px] font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
-                                >
-                                  {allAccordionsExpanded ? 'すべて閉じる' : 'すべて開く'}
-                                </button>
-                              )}
-
-                              <div className="flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-[10px]">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTeacherSelectionMode('range');
-                                    setTeacherRangeAnchorItemId(null);
-                                  }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
-                                    teacherSelectionMode === 'range'
-                                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                                      : 'text-zinc-500 dark:text-zinc-400'
-                                  }`}
-                                >
-                                  2タップ連続範囲
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setTeacherSelectionMode('single');
-                                    setTeacherRangeAnchorItemId(null);
-                                  }}
-                                  className={`px-2 py-1 rounded font-bold cursor-pointer whitespace-nowrap ${
-                                    teacherSelectionMode === 'single'
-                                      ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                                      : 'text-zinc-500 dark:text-zinc-400'
-                                  }`}
-                                >
-                                  1問ずつ
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-
-                          {teacherSelectionMode === 'range' && (
-                            <div className="text-[11px] text-zinc-500 dark:text-zinc-400 flex flex-wrap items-center gap-2">
-                              {anchorAccordionEntry ? (
-                                <>
-                                  <span className="font-bold text-amber-700 dark:text-amber-400">
-                                    開始点「{anchorAccordionEntry.item.label}
-                                    」を選択中 — 終了点をクリックすると間の問題を一括選択/解除します
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => setTeacherRangeAnchorItemId(null)}
-                                    className="underline text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
-                                  >
-                                    解除
-                                  </button>
-                                </>
-                              ) : (
-                                <span>
-                                  「最初の問題」→「最後の問題」の順に2回クリックすると連続範囲を一括選択/解除できます
-                                </span>
-                              )}
-                            </div>
-                          )}
-
-                          {activeSelectedChapters.length === 0 ? (
-                            <div className="py-5 px-3 text-center rounded-md border border-dashed border-zinc-200 dark:border-zinc-800 text-[11px] text-zinc-500 dark:text-zinc-400">
-                              上の「1. 章を選択」から表示したい章を選択してください（複数選択できます）。
-                            </div>
-                          ) : (
-                            <div className="space-y-2">
-                              {activeSelectedChapters.map((ch) => {
-                                const isAccordionOpen = expandedAccordionChapters[ch.id] ?? true;
-                                const chEntries = ch.sections.flatMap((sec) =>
-                                  sec.items.map((it) => ({ item: it, sectionTitle: sec.title }))
-                                );
-                                const matSet = selectedItemIdsByMaterial[activePracticeMaterial.id];
-                                const selectedInCh = chEntries.filter((e) =>
-                                  matSet?.has(e.item.id)
-                                ).length;
-                                const allChSelected =
-                                  chEntries.length > 0 && selectedInCh === chEntries.length;
-
-                                return (
-                                  <div
-                                    key={ch.id}
-                                    className="border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden bg-white dark:bg-zinc-900"
-                                  >
-                                    <div className="px-3 py-2 bg-zinc-50 dark:bg-zinc-800/40 flex items-center justify-between gap-2">
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setExpandedAccordionChapters((prev) => ({
-                                            ...prev,
-                                            [ch.id]: !isAccordionOpen,
-                                          }))
-                                        }
-                                        className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-zinc-100 cursor-pointer flex-1 min-w-0 text-left"
-                                      >
-                                        {isAccordionOpen ? (
-                                          <ChevronDown className="w-4 h-4 text-zinc-500 shrink-0" />
-                                        ) : (
-                                          <ChevronRight className="w-4 h-4 text-zinc-500 shrink-0" />
-                                        )}
-                                        <span className="truncate">{ch.title}</span>
-                                        <span
-                                          className="text-[11px] font-mono tabular-nums font-medium shrink-0 ml-1"
-                                          style={
-                                            selectedInCh > 0 ? { color: accentColor } : undefined
-                                          }
-                                        >
-                                          {selectedInCh}/{chEntries.length}問
-                                        </span>
-                                      </button>
-
-                                      {chEntries.length > 0 && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleToggleChapterAll(ch)}
-                                          className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-[11px] font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
-                                        >
-                                          {allChSelected ? 'この章を解除' : 'この章を全選択'}
-                                        </button>
-                                      )}
-                                    </div>
-
-                                    {isAccordionOpen && (
-                                      <div className="p-2.5 sm:p-3 border-t border-zinc-200 dark:border-zinc-800">
-                                        {chEntries.length === 0 ? (
-                                          <div className="py-3 text-center text-[11px] text-zinc-400">
-                                            この章には問題が登録されていません。「構造を編集」から登録してください。
-                                          </div>
-                                        ) : (
-                                          <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-1.5 font-mono tabular-nums">
-                                            {chEntries.map(({ item, sectionTitle }) => {
-                                              const isSel = !!matSet?.has(item.id);
-                                              const isAnchor =
-                                                teacherSelectionMode === 'range' &&
-                                                teacherRangeAnchorItemId === item.id;
-                                              const parts = splitItemLabelForResponsive(item.label);
-
-                                              return (
-                                                <button
-                                                  key={item.id}
-                                                  type="button"
-                                                  onClick={() => handleTeacherClickItem(item)}
-                                                  title={`${ch.title} › ${sectionTitle} · ${item.label}`}
-                                                  className={`relative h-[38px] w-full min-w-0 px-5 py-1.5 rounded-md border text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center overflow-hidden whitespace-nowrap ${
-                                                    isAnchor
-                                                      ? 'border-amber-500 ring-2 ring-amber-400/50 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
-                                                      : isSel
-                                                      ? ''
-                                                      : 'bg-zinc-50 dark:bg-zinc-800/40 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                                                  }`}
-                                                  style={
-                                                    !isAnchor && isSel
-                                                      ? {
-                                                          backgroundColor: accentColor,
-                                                          color: accentForeground,
-                                                          borderColor: accentColor,
-                                                        }
-                                                      : undefined
-                                                  }
-                                                >
-                                                  {isSel && (
-                                                    <Check className="w-3 h-3 absolute left-1.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                                                  )}
-                                                  <span className="truncate">
-                                                    {parts.hasPrefix ? (
-                                                      <>
-                                                        <span className="hidden sm:inline">
-                                                          {parts.prefix}
-                                                        </span>
-                                                        <span>{parts.core}</span>
-                                                        {parts.suffix && (
-                                                          <span className="hidden sm:inline">
-                                                            {parts.suffix}
-                                                          </span>
-                                                        )}
-                                                      </>
-                                                    ) : (
-                                                      item.label
-                                                    )}
-                                                  </span>
-                                                </button>
-                                              );
-                                            })}
-                                          </div>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
+                        <span className="text-zinc-500 text-[11px]">開始:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="例: 21"
+                          value={rangeStartNum}
+                          onChange={(e) => setRangeStartNum(e.target.value)}
+                          className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
+                        />
+                        <span className="text-zinc-400">〜</span>
+                        <span className="text-zinc-500 text-[11px]">終了:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="例: 35"
+                          value={rangeEndNum}
+                          onChange={(e) => setRangeEndNum(e.target.value)}
+                          className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAppendPracticeRange}
+                          className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs cursor-pointer whitespace-nowrap"
+                        >
+                          ＋ 演習範囲を追加
+                        </button>
                       </div>
-                    ) : (
-                      /* 章構造未登録教材：数値・ページ範囲のフォールバック入力 */
-                      activePracticeMaterial && (
-                        <div className="p-3 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            <span className="text-amber-700 dark:text-amber-400 font-semibold">
-                              『{activePracticeMaterial.name}』は章構造が未登録のため、数値/ページ範囲で指定できます
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setMaterialEditorIntent({
-                                  materialId: activePracticeMaterial.id,
-                                  returnToTab: 'teacher_tasks',
-                                });
-                                setActiveSubTab('materials');
-                              }}
-                              className="px-2.5 py-1 rounded-md border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 cursor-pointer whitespace-nowrap"
-                            >
-                              この教材の構造を登録する
-                            </button>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="text-zinc-500 text-[11px]">開始:</span>
-                            <input
-                              type="number"
-                              placeholder="例: 21"
-                              value={rangeStartNum}
-                              onChange={(e) => {
-                                setRangeMaterialId(activePracticeMaterial.id);
-                                setRangeStartNum(e.target.value);
-                              }}
-                              className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
-                            />
-                            <span className="text-zinc-400">〜</span>
-                            <span className="text-zinc-500 text-[11px]">終了:</span>
-                            <input
-                              type="number"
-                              placeholder="例: 35"
-                              value={rangeEndNum}
-                              onChange={(e) => {
-                                setRangeMaterialId(activePracticeMaterial.id);
-                                setRangeEndNum(e.target.value);
-                              }}
-                              className="w-16 px-2 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-bold font-mono text-center tabular-nums"
-                            />
-                            <button
-                              type="button"
-                              onClick={handleAppendPracticeRange}
-                              className="px-3 py-1.5 rounded-md bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 font-bold text-xs cursor-pointer"
-                            >
-                              ＋ 演習範囲を追加
-                            </button>
-                          </div>
-                        </div>
-                      )
                     )}
                   </div>
                 )}
 
-                {/* 設定済み構造化スコープ表示 */}
+                {/* 設定済みスコープ表示 */}
                 {targetScopes.length > 0 && (
                   <div className="pt-2 border-t border-zinc-200 dark:border-zinc-700/70 space-y-1.5">
                     <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
@@ -1289,18 +638,12 @@ export const TeacherTasksView: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              if (selectedItemIdsByMaterial[ts.materialId]) {
-                                const nextMap = { ...selectedItemIdsByMaterial };
-                                delete nextMap[ts.materialId];
-                                syncStructuredSelections(nextMap);
-                              } else {
-                                setTargetScopes((prev) =>
-                                  prev.filter((item) => item.materialId !== ts.materialId)
-                                );
-                                setSelectedMaterialIds((prev) =>
-                                  prev.filter((id) => id !== ts.materialId)
-                                );
-                              }
+                              setTargetScopes((prev) =>
+                                prev.filter((item) => item.materialId !== ts.materialId)
+                              );
+                              setSelectedMaterialIds((prev) =>
+                                prev.filter((id) => id !== ts.materialId)
+                              );
                             }}
                             className="text-zinc-400 hover:text-rose-500 cursor-pointer"
                             title="連携範囲から外す"
@@ -1357,34 +700,14 @@ export const TeacherTasksView: React.FC = () => {
               )}
 
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
-                    生徒へ表示するテスト範囲テキスト
-                  </label>
-                  {scopeManuallyEdited &&
-                    currentAutoPracticeScopeText &&
-                    !scope.includes(currentAutoPracticeScopeText) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          appendScopeText(currentAutoPracticeScopeText);
-                          lastAutoPracticeScopeRef.current = currentAutoPracticeScopeText;
-                        }}
-                        className="text-[11px] font-semibold hover:underline cursor-pointer"
-                        style={{ color: accentColor }}
-                      >
-                        + 選択中の演習範囲をテキストへ反映
-                      </button>
-                    )}
-                </div>
+                <label className="block text-xs font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                  生徒へ表示するテスト範囲テキスト
+                </label>
                 <textarea
                   rows={3}
                   value={scope}
-                  onChange={(e) => {
-                    setScope(e.target.value);
-                    setScopeManuallyEdited(true);
-                  }}
-                  placeholder="上の章・問題選択から自動入力されます（直接編集や追記も可能です）"
+                  onChange={(e) => setScope(e.target.value)}
+                  placeholder="例: 教科書 p.44〜p.88、青チャート 例題21〜35（上の「追加」ボタンから追記できます）"
                   required
                   className="w-full px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 text-xs sm:text-sm"
                 />
