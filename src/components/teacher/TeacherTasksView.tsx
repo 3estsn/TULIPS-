@@ -28,6 +28,7 @@ import {
   RegularTestTask,
   User,
   calculateTaskPace,
+  getMaterialPresetGrades,
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
@@ -47,6 +48,7 @@ export const TeacherTasksView: React.FC = () => {
     tasks,
     subjects,
     materials,
+    materialPresets,
     allStudentTasks,
     currentUser,
     currentJstDate,
@@ -128,12 +130,13 @@ export const TeacherTasksView: React.FC = () => {
         if (selectedMaterialIds.includes(m.id) || targetScopes.some((ts) => ts.materialId === m.id)) {
           return true;
         }
-        if (Array.isArray(m.targetGrades) && m.targetGrades.length > 0) {
-          return m.targetGrades.includes(targetGrade);
+        const presetGrades = getMaterialPresetGrades(m.id, materialPresets);
+        if (presetGrades.length > 0) {
+          return presetGrades.includes(targetGrade);
         }
         return true;
       }),
-    [masterMaterials, subjectId, targetGrade, selectedMaterialIds, targetScopes]
+    [masterMaterials, materialPresets, subjectId, targetGrade, selectedMaterialIds, targetScopes]
   );
   const subjectPracticeMaterials = useMemo(
     () => subjectMaterials.filter((m) => isPracticeMaterial(m)),

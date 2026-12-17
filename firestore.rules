@@ -175,6 +175,56 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidMaterialPresetId(presetId) {
+      return presetId is string && presetId in [
+        'all_common',
+        'g1_common',
+        'g2_common',
+        'g2_humanities_common',
+        'g2_japanese_history',
+        'g2_world_history',
+        'g2_science_common',
+        'g2_biology',
+        'g2_physics',
+        'g3_common',
+        'g3_humanities_common',
+        'g3_japanese_history',
+        'g3_world_history',
+        'g3_science_common',
+        'g3_biology',
+        'g3_physics'
+      ];
+    }
+
+    function isValidMaterialIdList(ids) {
+      return ids is list &&
+        ids.size() <= 200 &&
+        (ids.size() == 0 || (ids[0] is string && ids[0].size() > 0 && ids[0].size() <= 128));
+    }
+
+    function isValidMaterialPreset(data, presetId) {
+      return data.keys().hasAll(['id', 'materialIds', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'materialIds', 'updatedAt', 'updatedBy']) &&
+        data.id is string && data.id == presetId && isValidMaterialPresetId(data.id) &&
+        isValidMaterialIdList(data.materialIds) &&
+        data.updatedAt is timestamp &&
+        (!('updatedBy' in data) || (
+          data.updatedBy is string &&
+          data.updatedBy == request.auth.uid &&
+          data.updatedBy.size() > 0 &&
+          data.updatedBy.size() <= 128
+        ));
+    }
+
+    function isValidMaterialVisibility(data, userId) {
+      return data.keys().hasAll(['userId', 'addedSchoolMaterialIds', 'hiddenSchoolMaterialIds', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'addedSchoolMaterialIds', 'hiddenSchoolMaterialIds', 'updatedAt']) &&
+        data.userId is string && data.userId == userId && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        isValidMaterialIdList(data.addedSchoolMaterialIds) &&
+        isValidMaterialIdList(data.hiddenSchoolMaterialIds) &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. ユーザープロファイル (/users/{userId}) - PII保護 & 権限昇格防止
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -221,6 +271,23 @@ service cloud.firestore {
           (isOwner(userId) || isAdmin()) &&
           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'color', 'sortOrder', 'materialIds', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(categoryId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      }
+
+      // 4.2 生徒別 学校指定教材の表示カスタマイズ差分 (/users/{userId}/materialPreferences/default)
+      match /materialPreferences/{prefId} {
+        allow get: if isValidId(userId) && prefId == 'default' && isVerifiedUser() && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId) && prefId == 'default' && isVerifiedUser() &&
+          isValidMaterialVisibility(incoming(), userId) &&
+          incoming().updatedAt == request.time &&
+          (isOwner(userId) || isAdmin());
+        allow update: if isValidId(userId) && prefId == 'default' && isVerifiedUser() &&
+          isValidMaterialVisibility(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['addedSchoolMaterialIds', 'hiddenSchoolMaterialIds', 'updatedAt']) &&
+          (isOwner(userId) || isAdmin());
+        allow delete: if isValidId(userId) && prefId == 'default' && isVerifiedUser() && (isOwner(userId) || isAdmin());
       }
     }
 
@@ -282,7 +349,24 @@ service cloud.firestore {
       allow delete: if isValidId(materialId) && isVerifiedUser() && (isAdmin() || isTeacher());
     }
 
-    // 9. 接続テスト用ドキュメント (/test/connection)
+    // 9. 教材プリセット 固定16ブロック (/materialPresets/{presetId})
+    match /materialPresets/{presetId} {
+      allow get: if isValidMaterialPresetId(presetId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidMaterialPresetId(presetId) && isVerifiedUser() &&
+        isValidMaterialPreset(incoming(), presetId) &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || isTeacher());
+      allow update: if isValidMaterialPresetId(presetId) && isVerifiedUser() &&
+        isValidMaterialPreset(incoming(), presetId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['materialIds', 'updatedAt', 'updatedBy']) &&
+        (isAdmin() || isTeacher());
+      allow delete: if false;
+    }
+
+    // 10. 接続テスト用ドキュメント (/test/connection)
     match /test/{docId} {
       allow get: if docId == 'connection';
       allow list, write: if false;

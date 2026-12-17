@@ -114,6 +114,50 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "name", "color", "sortOrder", "materialIds", "createdAt", "updatedAt"]
+    },
+    "MaterialPreset": {
+      "title": "MaterialPreset",
+      "description": "Fixed school curriculum preset block containing assigned school-designated material IDs (max 200)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": [
+            "all_common",
+            "g1_common",
+            "g2_common",
+            "g2_humanities_common",
+            "g2_japanese_history",
+            "g2_world_history",
+            "g2_science_common",
+            "g2_biology",
+            "g2_physics",
+            "g3_common",
+            "g3_humanities_common",
+            "g3_japanese_history",
+            "g3_world_history",
+            "g3_science_common",
+            "g3_biology",
+            "g3_physics"
+          ]
+        },
+        "materialIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["id", "materialIds", "updatedAt"]
+    },
+    "UserMaterialVisibility": {
+      "title": "UserMaterialVisibility",
+      "description": "Per-student differential overrides (added/hidden school-designated material IDs, max 200 each)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "addedSchoolMaterialIds": { "type": "array" },
+        "hiddenSchoolMaterialIds": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "addedSchoolMaterialIds", "hiddenSchoolMaterialIds", "updatedAt"]
     }
   },
   "firestore": {
@@ -124,6 +168,10 @@
     "/users/{userId}/materialCategories/{categoryId}": {
       "schema": "UserMaterialCategory",
       "description": "Per-user custom material categories with multi-material membership"
+    },
+    "/users/{userId}/materialPreferences/{prefId}": {
+      "schema": "UserMaterialVisibility",
+      "description": "Singleton (default) per-student school material visibility differential overrides"
     },
     "/records/{recordId}": {
       "schema": "StudyRecord",
@@ -140,6 +188,10 @@
     "/materials/{materialId}": {
       "schema": "Material",
       "description": "Master textbook and reference book structures"
+    },
+    "/materialPresets/{presetId}": {
+      "schema": "MaterialPreset",
+      "description": "Fixed 16 school curriculum preset blocks synced in real time to students"
     }
   }
 }

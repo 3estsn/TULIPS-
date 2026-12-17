@@ -4,20 +4,28 @@
  */
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   ComprehensiveStatistics,
   Material,
+  MaterialPreset,
+  MaterialPresetId,
   RegularTestTask,
   StudentTask,
   Subject,
   TaskPaceInfo,
   User,
   UserMaterialCategory,
+  UserMaterialVisibility,
   UserRole,
   calculateTaskPace,
   canUserDeleteMaterial,
+  normalizeUserMaterialVisibility,
+  resolveEffectiveMaterialPresets,
+  sanitizeMaterialIdArray,
 } from '../domain/models/index.ts';
 import { services } from '../infrastructure/ServiceContainer.ts';
+import { auth } from '../infrastructure/firebase.ts';
 import { subscribeToSupabaseRealtime, syncSupabaseConfigFromServer } from '../infrastructure/supabase.ts';
 import { useSupabaseRealtime } from '../hooks/useSupabaseRealtime.ts';
 import { getJstTodayIso, getMsUntilNextJstMidnight } from '../utils/jstDate.ts';
@@ -70,6 +78,8 @@ export interface PendingRecordContext {
 export interface MaterialEditorIntent {
   materialId?: string;
   returnToTab?: NavTab;
+  initialView?: 'list' | 'presets';
+  presetId?: MaterialPresetId;
 }
 
 interface AppContextType {
@@ -108,6 +118,17 @@ interface AppContextType {
   addMaterial: (material: Omit<Material, 'id'>) => Promise<Material>;
   updateMaterial: (id: string, updates: Partial<Omit<Material, 'id'>>) => Promise<Material>;
   deleteMaterial: (id: string) => Promise<boolean>;
+
+  // 教材プリセット（固定16ブロック）＆ 生徒別表示カスタマイズ差分
+  materialPresets: MaterialPreset[];
+  hasSavedMaterialPresets: boolean;
+  saveMaterialPreset: (presetId: MaterialPresetId, materialIds: string[]) => Promise<void>;
+  initializeAllMaterialPresetsFromCurrent: () => Promise<void>;
+  userMaterialVisibility: UserMaterialVisibility;
+  saveUserMaterialVisibility: (input: {
+    addedSchoolMaterialIds: string[];
+    hiddenSchoolMaterialIds: string[];
+  }) => Promise<void>;
 
   // アカウント別ユーザー定義カテゴリ操作（複数所属対応）
   userCategories: UserMaterialCategory[];
@@ -195,6 +216,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [tasks, setTasks] = useState<RegularTestTask[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
+  const materialsRef = React.useRef<Material[]>(materials);
+  materialsRef.current = materials;
+  const attemptedMissingMaterialIdsRef = React.useRef<Set<string>>(new Set());
+  const isRefetchingMaterialsRef = React.useRef<boolean>(false);
+
+  const [firebaseAuthState, setFirebaseAuthState] = useState<{
+    ready: boolean;
+    uid: string | null;
+    emailVerified: boolean;
+  }>({
+    ready: false,
+    uid: auth.currentUser?.uid || null,
+    emailVerified: Boolean(auth.currentUser?.emailVerified),
+  });
+  const [savedMaterialPresets, setSavedMaterialPresets] = useState<MaterialPreset[]>([]);
+  const [hasSavedMaterialPresets, setHasSavedMaterialPresets] = useState<boolean>(false);
+  const [userMaterialVisibility, setUserMaterialVisibility] = useState<UserMaterialVisibility>(() =>
+    normalizeUserMaterialVisibility('')
+  );
   const [userCategories, setUserCategories] = useState<UserMaterialCategory[]>([]);
   const [studentTasks, setStudentTasks] = useState<StudentTask[]>([]);
   const [allStudentTasks, setAllStudentTasks] = useState<StudentTask[]>([]);
@@ -557,6 +597,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
+  // Firebase Auth 準備ゲート（onSnapshot を認証完了後にのみ開始する）
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
+      setFirebaseAuthState({
+        ready: true,
+        uid: fbUser?.uid || null,
+        emailVerified: Boolean(fbUser?.emailVerified),
+      });
+    });
+    return unsubscribe;
+  }, []);
+
+  const isUserSignedInApp = Boolean(currentUser?.id);
+  const currentUserId = currentUser?.id || '';
+
+  // 教材プリセットのリアルタイム購読（Firestore onSnapshot / デモ時はキャッシュ同期）
+  useEffect(() => {
+    if (!firebaseAuthState.ready || !isUserSignedInApp) {
+      setSavedMaterialPresets([]);
+      setHasSavedMaterialPresets(false);
+      return;
+    }
+
+    const unsubscribe = services.materialPresetRepository.subscribePresets(
+      (payload) => {
+        setHasSavedMaterialPresets(payload.hasSaved);
+        setSavedMaterialPresets(payload.presets);
+
+        // プリセット内に未取得の新規教材IDが含まれる場合のみ1回だけ教材マスタを軽量再取得
+        if (payload.hasSaved && !isRefetchingMaterialsRef.current) {
+          const knownIds = new Set(materialsRef.current.map((m) => m.id));
+          let foundMissing = false;
+          for (const preset of payload.presets) {
+            for (const mid of preset.materialIds) {
+              if (!knownIds.has(mid) && !attemptedMissingMaterialIdsRef.current.has(mid)) {
+                attemptedMissingMaterialIdsRef.current.add(mid);
+                foundMissing = true;
+              }
+            }
+          }
+          if (foundMissing) {
+            isRefetchingMaterialsRef.current = true;
+            services.materialRepository
+              .getMaterials()
+              .then((fresh) => {
+                setMaterials(fresh);
+              })
+              .catch(() => {})
+              .finally(() => {
+                isRefetchingMaterialsRef.current = false;
+              });
+          }
+        }
+      },
+      (err) => {
+        console.warn('[AppContext] materialPresets subscription error:', err);
+      }
+    );
+
+    return unsubscribe;
+  }, [firebaseAuthState.ready, firebaseAuthState.uid, firebaseAuthState.emailVerified, isUserSignedInApp]);
+
+  // 生徒別・学校指定教材の表示カスタマイズ差分のリアルタイム購読
+  useEffect(() => {
+    if (!firebaseAuthState.ready || !currentUserId) {
+      setUserMaterialVisibility(normalizeUserMaterialVisibility(''));
+      return;
+    }
+
+    const unsubscribe = services.userMaterialVisibilityRepository.subscribeVisibility(
+      currentUserId,
+      (visibility) => {
+        setUserMaterialVisibility(visibility);
+      },
+      (err) => {
+        console.warn('[AppContext] userMaterialVisibility subscription error:', err);
+      }
+    );
+
+    return unsubscribe;
+  }, [firebaseAuthState.ready, firebaseAuthState.uid, firebaseAuthState.emailVerified, currentUserId]);
+
+  // 有効な教材プリセット（初回保存前は既存教材の旧属性から非破壊フォールバック算出）
+  const materialPresets = useMemo(
+    () => resolveEffectiveMaterialPresets(savedMaterialPresets, hasSavedMaterialPresets, materials),
+    [savedMaterialPresets, hasSavedMaterialPresets, materials]
+  );
+
   // 日本時間 00:00 の日付切り替わりを自動検知（タブ維持・スリープ復帰対応）
   useEffect(() => {
     let midnightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -695,9 +823,103 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             )
           );
         }
+
+        // 教員・管理者が学校教材を削除した際は、参照中の保存済みプリセットからも除外
+        if (
+          hasSavedMaterialPresets &&
+          (currentUser.role === 'teacher' || currentUser.role === 'system')
+        ) {
+          const affectedPresets = savedMaterialPresets.filter((p) => p.materialIds.includes(id));
+          if (affectedPresets.length > 0) {
+            const batchEntries = affectedPresets.map((p) => ({
+              id: p.id,
+              materialIds: p.materialIds.filter((mid) => mid !== id),
+            }));
+            services.materialPresetRepository
+              .savePresetsBatch(batchEntries)
+              .then((merged) => {
+                setHasSavedMaterialPresets(true);
+                setSavedMaterialPresets(merged);
+              })
+              .catch(() => {});
+          }
+        }
       }
     }
     return ok;
+  };
+
+  // 教材プリセット操作（教員・管理者）
+  const saveMaterialPreset = async (
+    presetId: MaterialPresetId,
+    materialIds: string[]
+  ): Promise<void> => {
+    if (!currentUser || (currentUser.role !== 'teacher' && currentUser.role !== 'system')) {
+      throw new Error('プリセットの編集権限がありません。');
+    }
+    const cleanIds = sanitizeMaterialIdArray(materialIds);
+
+    if (hasSavedMaterialPresets) {
+      const existing = savedMaterialPresets.find((p) => p.id === presetId);
+      const prevIds = existing?.materialIds || [];
+      if (
+        prevIds.length === cleanIds.length &&
+        prevIds.every((val, idx) => val === cleanIds[idx])
+      ) {
+        return;
+      }
+    }
+
+    const merged = await services.materialPresetRepository.savePreset(
+      presetId,
+      cleanIds,
+      hasSavedMaterialPresets ? undefined : materialPresets
+    );
+    setHasSavedMaterialPresets(true);
+    setSavedMaterialPresets(merged);
+  };
+
+  const initializeAllMaterialPresetsFromCurrent = async (): Promise<void> => {
+    if (!currentUser || (currentUser.role !== 'teacher' && currentUser.role !== 'system')) {
+      throw new Error('プリセットの編集権限がありません。');
+    }
+    const entries = materialPresets.map((p) => ({
+      id: p.id,
+      materialIds: sanitizeMaterialIdArray(p.materialIds),
+    }));
+    const merged = await services.materialPresetRepository.savePresetsBatch(entries);
+    setHasSavedMaterialPresets(true);
+    setSavedMaterialPresets(merged);
+  };
+
+  // 生徒別・学校指定教材の表示カスタマイズ差分保存
+  const saveUserMaterialVisibility = async (input: {
+    addedSchoolMaterialIds: string[];
+    hiddenSchoolMaterialIds: string[];
+  }): Promise<void> => {
+    if (!currentUser?.id) {
+      throw new Error('ログインが必要です。');
+    }
+    const normalized = normalizeUserMaterialVisibility(currentUser.id, input);
+    const sameAdded =
+      normalized.addedSchoolMaterialIds.length ===
+        userMaterialVisibility.addedSchoolMaterialIds.length &&
+      normalized.addedSchoolMaterialIds.every(
+        (val, idx) => val === userMaterialVisibility.addedSchoolMaterialIds[idx]
+      );
+    const sameHidden =
+      normalized.hiddenSchoolMaterialIds.length ===
+        userMaterialVisibility.hiddenSchoolMaterialIds.length &&
+      normalized.hiddenSchoolMaterialIds.every(
+        (val, idx) => val === userMaterialVisibility.hiddenSchoolMaterialIds[idx]
+      );
+    if (sameAdded && sameHidden) return;
+
+    const saved = await services.userMaterialVisibilityRepository.saveVisibility(currentUser.id, {
+      addedSchoolMaterialIds: normalized.addedSchoolMaterialIds,
+      hiddenSchoolMaterialIds: normalized.hiddenSchoolMaterialIds,
+    });
+    setUserMaterialVisibility(saved);
   };
 
   // アカウント別ユーザー定義カテゴリ操作
@@ -860,6 +1082,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCurrentUser(null);
     setStats(null);
     setUserCategories([]);
+    setSavedMaterialPresets([]);
+    setHasSavedMaterialPresets(false);
+    setUserMaterialVisibility(normalizeUserMaterialVisibility(''));
     setStudentTasks([]);
     setAllStudentTasks([]);
   };
@@ -904,6 +1129,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addMaterial,
         updateMaterial,
         deleteMaterial,
+        materialPresets,
+        hasSavedMaterialPresets,
+        saveMaterialPreset,
+        initializeAllMaterialPresetsFromCurrent,
+        userMaterialVisibility,
+        saveUserMaterialVisibility,
         userCategories,
         createUserCategory,
         updateUserCategory,

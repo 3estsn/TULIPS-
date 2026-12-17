@@ -9,6 +9,7 @@ import {
   AlertCircle,
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   BookOpen,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   Copy,
   Eye,
   FileSpreadsheet,
+  Info,
   Layers,
   Loader2,
   Minus,
@@ -35,16 +37,13 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
-  ELECTIVE_SUBJECT_OPTIONS,
+  MATERIAL_PRESET_DEFINITIONS,
   Material,
   MaterialCategory,
   MaterialItemType,
+  MaterialPresetId,
   MaterialStructure,
-  MaterialTargetTrack,
-  formatElectiveSubjectsLabel,
-  formatTargetGradesLabel,
-  formatTargetTracksLabel,
-  getElectiveSubjectLabel,
+  formatMaterialPresetsSummary,
   getMaterialCategory,
   isPracticeMaterial,
 } from '../../domain/models/index.ts';
@@ -69,7 +68,7 @@ import {
 import { BarcodeBookScanner, BookLookupResult } from '../common/BarcodeBookScanner.tsx';
 import { MaterialCoverPicker } from '../common/MaterialCoverPicker.tsx';
 import { MaterialCover } from '../student/record/MaterialCover.tsx';
-import { MaterialDeliveryTargetFields } from './MaterialDeliveryTargetFields.tsx';
+import { TeacherMaterialPresetsView } from './TeacherMaterialPresetsView.tsx';
 
 interface TeacherMaterialStructureEditorProps {
   onReturnToTasks?: () => void;
@@ -94,42 +93,6 @@ const DEFAULT_BULK_SAMPLE = `第1章 基礎事項
   複素数と2次方程式 12
   剰余の定理・高次方程式 10`;
 
-function formatTableTargetSummary(mat: Material): { text: string; title: string } {
-  const grades =
-    Array.isArray(mat.targetGrades) && mat.targetGrades.length > 0
-      ? mat.targetGrades
-      : [1, 2, 3];
-  const isGrade1Only = grades.length === 1 && grades[0] === 1;
-  const tracks = Array.isArray(mat.targetTracks) ? mat.targetTracks : [];
-  const electives = Array.isArray(mat.targetElectiveSubjects)
-    ? mat.targetElectiveSubjects.filter(Boolean)
-    : [];
-
-  const trackPart = isGrade1Only
-    ? '1年共通'
-    : tracks.length === 1
-    ? tracks[0] === 'humanities'
-      ? '文系'
-      : '理系'
-    : '共通';
-
-  if (electives.length === 0) {
-    return { text: trackPart, title: trackPart };
-  }
-
-  const labels = electives.map(getElectiveSubjectLabel);
-  const fullElectives = labels.join('・');
-  const shortElectives =
-    labels.length <= 2
-      ? fullElectives
-      : `${labels.slice(0, 2).join('・')} ほか${labels.length - 2}`;
-
-  return {
-    text: `${trackPart} · ${shortElectives}`,
-    title: `${trackPart} · ${fullElectives}`,
-  };
-}
-
 function makeLocalId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -152,6 +115,10 @@ export const TeacherMaterialStructureEditor: React.FC<
   const {
     currentUser,
     materials,
+    materialPresets,
+    hasSavedMaterialPresets,
+    saveMaterialPreset,
+    initializeAllMaterialPresetsFromCurrent,
     subjects,
     accentColor,
     accentForeground,
@@ -169,11 +136,18 @@ export const TeacherMaterialStructureEditor: React.FC<
     [materials]
   );
 
+  // メインビュー切替（教材一覧 / プリセット）
+  const [activeMainView, setActiveMainView] = useState<'list' | 'presets'>('list');
+  const [presetInitialTargetId, setPresetInitialTargetId] = useState<MaterialPresetId | null>(null);
+  const [isPresetViewDirty, setIsPresetViewDirty] = useState<boolean>(false);
+  const [pendingPresetExit, setPendingPresetExit] = useState<
+    'list' | 'return_to_tasks' | null
+  >(null);
+
   // 絞り込み
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
-  const [selectedGradeFilter, setSelectedGradeFilter] = useState<'all' | '1' | '2' | '3'>('all');
-  const [selectedTrackElectiveFilter, setSelectedTrackElectiveFilter] = useState<string>('all');
+  const [selectedPresetFilter, setSelectedPresetFilter] = useState<string>('all');
   const [indexFilter, setIndexFilter] = useState<IndexFilterOption>('all');
 
   // 選択中教材 & スライド編集パネル
@@ -190,9 +164,6 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [bookTitle, setBookTitle] = useState<string>('');
   const [bookSubjectId, setBookSubjectId] = useState<string>('math');
   const [bookCategory, setBookCategory] = useState<MaterialCategory>('workbook');
-  const [bookTargetGrades, setBookTargetGrades] = useState<number[]>([1, 2, 3]);
-  const [bookTargetTracks, setBookTargetTracks] = useState<MaterialTargetTrack[]>([]);
-  const [bookTargetElectiveSubjects, setBookTargetElectiveSubjects] = useState<string[]>([]);
   const [bookImageUrl, setBookImageUrl] = useState<string | undefined>(undefined);
   const [bookIsbn, setBookIsbn] = useState<string>('');
   const [isStructureEditingEnabled, setIsStructureEditingEnabled] = useState<boolean>(false);
@@ -209,6 +180,7 @@ export const TeacherMaterialStructureEditor: React.FC<
 
   // 通知・確認
   const [feedbackSuccess, setFeedbackSuccess] = useState<string>('');
+  const [showAssignPresetLink, setShowAssignPresetLink] = useState<boolean>(false);
   const [feedbackWarning, setFeedbackWarning] = useState<string>('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [pendingSwitchAction, setPendingSwitchAction] = useState<
@@ -216,6 +188,7 @@ export const TeacherMaterialStructureEditor: React.FC<
     | { type: 'return_to_tasks' }
     | { type: 'close_drawer' }
     | { type: 'open_create_modal' }
+    | { type: 'switch_to_presets'; presetId?: MaterialPresetId }
     | null
   >(null);
 
@@ -224,9 +197,6 @@ export const TeacherMaterialStructureEditor: React.FC<
   const [newName, setNewName] = useState<string>('');
   const [newSubjectId, setNewSubjectId] = useState<string>('math');
   const [newCategory, setNewCategory] = useState<MaterialCategory>('workbook');
-  const [newTargetGrades, setNewTargetGrades] = useState<number[]>([1, 2, 3]);
-  const [newTargetTracks, setNewTargetTracks] = useState<MaterialTargetTrack[]>([]);
-  const [newTargetElectiveSubjects, setNewTargetElectiveSubjects] = useState<string[]>([]);
   const [newImageUrl, setNewImageUrl] = useState<string | undefined>(undefined);
   const [newIsbn, setNewIsbn] = useState<string>('');
   const [hasResolvedCreateBook, setHasResolvedCreateBook] = useState<boolean>(false);
@@ -243,28 +213,11 @@ export const TeacherMaterialStructureEditor: React.FC<
   const loadMaterialIntoDraft = React.useCallback(
     (mat: Material, enableStructureByDefault = false) => {
       const converted = convertMaterialToStructureDraft(mat);
-      const normalizedGrades =
-        Array.isArray(mat.targetGrades) && mat.targetGrades.length > 0
-          ? Array.from(new Set(mat.targetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
-          : [1, 2, 3];
-      const normalizedTracks: MaterialTargetTrack[] = Array.isArray(mat.targetTracks)
-        ? mat.targetTracks.filter(
-            (t): t is MaterialTargetTrack => t === 'humanities' || t === 'science'
-          )
-        : [];
-      const normalizedElectives = Array.isArray(mat.targetElectiveSubjects)
-        ? Array.from(new Set(mat.targetElectiveSubjects.filter(Boolean)))
-        : [];
 
       setSelectedMaterialId(mat.id);
       setBookTitle(mat.name || '');
       setBookSubjectId(mat.subjectId || 'math');
       setBookCategory(getMaterialCategory(mat));
-      const resolvedGrades = normalizedGrades.length > 0 ? normalizedGrades : [1, 2, 3];
-      const isGrade1Only = resolvedGrades.length === 1 && resolvedGrades[0] === 1;
-      setBookTargetGrades(resolvedGrades);
-      setBookTargetTracks(!isGrade1Only && normalizedTracks.length === 1 ? normalizedTracks : []);
-      setBookTargetElectiveSubjects(normalizedElectives);
       setBookImageUrl(mat.imageUrl || undefined);
       setBookIsbn(mat.isbn || '');
       setIsStructureEditingEnabled(enableStructureByDefault);
@@ -289,6 +242,14 @@ export const TeacherMaterialStructureEditor: React.FC<
 
   // 外部遷移インテント処理（通常マウント時は一覧テーブルのまま開く）
   useEffect(() => {
+    if (materialEditorIntent?.initialView === 'presets') {
+      setActiveMainView('presets');
+      if (materialEditorIntent.presetId) {
+        setPresetInitialTargetId(materialEditorIntent.presetId);
+      }
+      setMaterialEditorIntent(null);
+      return;
+    }
     const intentId = materialEditorIntent?.materialId || null;
     if (!intentId) {
       handledIntentRef.current = null;
@@ -298,10 +259,11 @@ export const TeacherMaterialStructureEditor: React.FC<
     const target = masterMaterials.find((m) => m.id === intentId);
     if (target) {
       handledIntentRef.current = target.id;
+      setActiveMainView('list');
       loadMaterialIntoDraft(target, true);
       setIsDrawerOpen(true);
     }
-  }, [materialEditorIntent?.materialId, masterMaterials, loadMaterialIntoDraft]);
+  }, [materialEditorIntent, masterMaterials, loadMaterialIntoDraft, setMaterialEditorIntent]);
 
   useEffect(() => {
     if (selectedMaterialId && !masterMaterials.some((m) => m.id === selectedMaterialId)) {
@@ -313,14 +275,26 @@ export const TeacherMaterialStructureEditor: React.FC<
     }
   }, [masterMaterials, selectedMaterialId]);
 
+  // 所属プリセット要約のメモ化マップ
+  const presetSummaryMap = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof formatMaterialPresetsSummary>>();
+    for (const m of masterMaterials) {
+      map.set(m.id, formatMaterialPresetsSummary(m.id, materialPresets));
+    }
+    return map;
+  }, [masterMaterials, materialPresets]);
+
   // サマリー集計
   const summaryCounts = useMemo(() => {
     const total = masterMaterials.length;
     const workbooks = masterMaterials.filter((m) => isPracticeMaterial(m)).length;
     const textbooks = total - workbooks;
     const structured = masterMaterials.filter((m) => getMaterialStructureStats(m).isStructured).length;
-    return { total, workbooks, textbooks, structured };
-  }, [masterMaterials]);
+    const unassigned = masterMaterials.filter(
+      (m) => presetSummaryMap.get(m.id)?.isUnassigned
+    ).length;
+    return { total, workbooks, textbooks, structured, unassigned };
+  }, [masterMaterials, presetSummaryMap]);
 
   // 絞り込みリスト
   const filteredMaterials = useMemo(() => {
@@ -329,49 +303,12 @@ export const TeacherMaterialStructureEditor: React.FC<
       if (selectedSubjectFilter !== 'all' && m.subjectId !== selectedSubjectFilter) {
         return false;
       }
-      if (selectedGradeFilter !== 'all') {
-        const gNum = Number(selectedGradeFilter);
-        const grades = m.targetGrades;
-        if (Array.isArray(grades) && grades.length > 0 && !grades.includes(gNum)) {
+      if (selectedPresetFilter !== 'all') {
+        const summary = presetSummaryMap.get(m.id);
+        if (selectedPresetFilter === 'unassigned') {
+          if (!summary?.isUnassigned) return false;
+        } else if (!summary?.defs.some((d) => d.id === selectedPresetFilter)) {
           return false;
-        }
-      }
-      if (selectedTrackElectiveFilter !== 'all') {
-        const tracks = Array.isArray(m.targetTracks) ? m.targetTracks : [];
-        const isCommon = tracks.length !== 1;
-        if (selectedTrackElectiveFilter === 'common' && !isCommon) return false;
-        if (
-          selectedTrackElectiveFilter === 'humanities_only' &&
-          !(tracks.length === 1 && tracks[0] === 'humanities')
-        ) {
-          return false;
-        }
-        if (
-          selectedTrackElectiveFilter === 'science_only' &&
-          !(tracks.length === 1 && tracks[0] === 'science')
-        ) {
-          return false;
-        }
-        if (
-          selectedTrackElectiveFilter === 'humanities_visible' &&
-          !(isCommon || tracks[0] === 'humanities')
-        ) {
-          return false;
-        }
-        if (
-          selectedTrackElectiveFilter === 'science_visible' &&
-          !(isCommon || tracks[0] === 'science')
-        ) {
-          return false;
-        }
-        if (selectedTrackElectiveFilter.startsWith('elective:')) {
-          const electiveId = selectedTrackElectiveFilter.slice('elective:'.length);
-          if (
-            !Array.isArray(m.targetElectiveSubjects) ||
-            !m.targetElectiveSubjects.includes(electiveId)
-          ) {
-            return false;
-          }
         }
       }
       const cat = getMaterialCategory(m);
@@ -391,25 +328,23 @@ export const TeacherMaterialStructureEditor: React.FC<
   }, [
     masterMaterials,
     subjects,
+    presetSummaryMap,
     searchQuery,
     selectedSubjectFilter,
-    selectedGradeFilter,
-    selectedTrackElectiveFilter,
+    selectedPresetFilter,
     indexFilter,
   ]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     selectedSubjectFilter !== 'all' ||
-    selectedGradeFilter !== 'all' ||
-    selectedTrackElectiveFilter !== 'all' ||
+    selectedPresetFilter !== 'all' ||
     indexFilter !== 'all';
 
   const resetFilters = () => {
     setSearchQuery('');
     setSelectedSubjectFilter('all');
-    setSelectedGradeFilter('all');
-    setSelectedTrackElectiveFilter('all');
+    setSelectedPresetFilter('all');
     setIndexFilter('all');
   };
 
@@ -442,11 +377,49 @@ export const TeacherMaterialStructureEditor: React.FC<
   }, [isDrawerOpen, isDirty, closeDrawerImmediately]);
 
   const handleRequestReturnToTasks = () => {
+    if (activeMainView === 'presets' && isPresetViewDirty) {
+      setPendingPresetExit('return_to_tasks');
+      return;
+    }
     if (isDrawerOpen && isDirty) {
       setPendingSwitchAction({ type: 'return_to_tasks' });
       return;
     }
     executeReturnToTasks();
+  };
+
+  const openPresetsViewImmediately = React.useCallback(
+    (presetId?: MaterialPresetId) => {
+      closeDrawerImmediately();
+      setFeedbackSuccess('');
+      setShowAssignPresetLink(false);
+      setPendingPresetExit(null);
+      if (presetId) {
+        setPresetInitialTargetId(presetId);
+      } else {
+        setPresetInitialTargetId(null);
+      }
+      setActiveMainView('presets');
+    },
+    [closeDrawerImmediately]
+  );
+
+  const handleSwitchMainView = (nextView: 'list' | 'presets', presetId?: MaterialPresetId) => {
+    if (nextView === activeMainView && !presetId) return;
+    if (nextView === 'presets') {
+      if (isDrawerOpen && isDirty) {
+        setPendingSwitchAction({ type: 'switch_to_presets', presetId });
+        return;
+      }
+      openPresetsViewImmediately(presetId);
+      return;
+    }
+    if (activeMainView === 'presets' && isPresetViewDirty) {
+      setPendingPresetExit('list');
+      return;
+    }
+    setPendingPresetExit(null);
+    setActiveMainView('list');
   };
 
   const handleSelectMaterial = (mat: Material) => {
@@ -458,6 +431,7 @@ export const TeacherMaterialStructureEditor: React.FC<
       return;
     }
     setFeedbackSuccess('');
+    setShowAssignPresetLink(false);
     loadMaterialIntoDraft(mat, false);
     setIsDrawerOpen(true);
   };
@@ -602,30 +576,31 @@ export const TeacherMaterialStructureEditor: React.FC<
         bookCategory,
         selectedMaterial
       );
-      const normalizedGrades =
-        bookTargetGrades.length > 0
-          ? Array.from(new Set(bookTargetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
-          : [1, 2, 3];
-      const normalizedTracks =
-        normalizedGrades.length === 1 && normalizedGrades[0] === 1 ? [] : bookTargetTracks;
       await updateMaterial(selectedMaterial.id, {
         name: bookTitle.trim(),
         subjectId: bookSubjectId,
         isDefault: true,
         materialCategory: bookCategory,
-        targetGrades: normalizedGrades,
-        targetTracks: normalizedTracks,
-        targetElectiveSubjects: bookTargetElectiveSubjects,
         createdByUserId: selectedMaterial.createdByUserId || currentUser?.id,
         createdByRole:
           selectedMaterial.createdByRole ||
           (currentUser?.role === 'system' ? 'system' : 'teacher'),
         imageUrl: bookImageUrl || '',
         isbn: bookIsbn.trim(),
+        ...(selectedMaterial.targetGrades !== undefined
+          ? { targetGrades: selectedMaterial.targetGrades }
+          : {}),
+        ...(selectedMaterial.targetTracks !== undefined
+          ? { targetTracks: selectedMaterial.targetTracks }
+          : {}),
+        ...(selectedMaterial.targetElectiveSubjects !== undefined
+          ? { targetElectiveSubjects: selectedMaterial.targetElectiveSubjects }
+          : {}),
         structure: compiled,
       });
       setDraft(normalizedDraft);
       setIsDirty(false);
+      setShowAssignPresetLink(false);
       setFeedbackSuccess(`『${bookTitle.trim()}』の教材情報を保存しました`);
       setTimeout(() => setFeedbackSuccess(''), 4000);
       return true;
@@ -652,6 +627,8 @@ export const TeacherMaterialStructureEditor: React.FC<
     } else if (action.type === 'open_create_modal') {
       closeDrawerImmediately();
       openCreateModalImmediately();
+    } else if (action.type === 'switch_to_presets') {
+      openPresetsViewImmediately(action.presetId);
     }
   };
 
@@ -669,6 +646,8 @@ export const TeacherMaterialStructureEditor: React.FC<
     } else if (action.type === 'open_create_modal') {
       closeDrawerImmediately();
       openCreateModalImmediately();
+    } else if (action.type === 'switch_to_presets') {
+      openPresetsViewImmediately(action.presetId);
     }
   };
 
@@ -905,30 +884,6 @@ export const TeacherMaterialStructureEditor: React.FC<
         ? selectedSubjectFilter
         : subjects[0]?.id || 'math'
     );
-    const defaultGrades =
-      selectedGradeFilter !== 'all'
-        ? [Number(selectedGradeFilter)]
-        : currentUser?.role === 'teacher' &&
-          currentUser?.grade &&
-          currentUser.grade >= 1 &&
-          currentUser.grade <= 3
-        ? [currentUser.grade]
-        : [1, 2, 3];
-    const isDefaultGrade1Only = defaultGrades.length === 1 && defaultGrades[0] === 1;
-    setNewTargetGrades(defaultGrades);
-    if (!isDefaultGrade1Only && selectedTrackElectiveFilter === 'humanities_only') {
-      setNewTargetTracks(['humanities']);
-    } else if (!isDefaultGrade1Only && selectedTrackElectiveFilter === 'science_only') {
-      setNewTargetTracks(['science']);
-    } else {
-      setNewTargetTracks([]);
-    }
-    if (selectedTrackElectiveFilter.startsWith('elective:')) {
-      const electiveId = selectedTrackElectiveFilter.slice('elective:'.length);
-      setNewTargetElectiveSubjects(electiveId ? [electiveId] : []);
-    } else {
-      setNewTargetElectiveSubjects([]);
-    }
     setNewCategory(indexFilter === 'textbook' ? 'textbook' : 'workbook');
     setNewImageUrl(undefined);
     setNewIsbn('');
@@ -938,7 +893,7 @@ export const TeacherMaterialStructureEditor: React.FC<
   };
 
   const handleOpenCreateModal = () => {
-    if (isDrawerOpen && isDirty) {
+    if (activeMainView === 'list' && isDrawerOpen && isDirty) {
       setPendingSwitchAction({ type: 'open_create_modal' });
       return;
     }
@@ -1006,21 +961,14 @@ export const TeacherMaterialStructureEditor: React.FC<
         chapters: [],
       };
 
-      const normalizedGrades =
-        newTargetGrades.length > 0
-          ? Array.from(new Set(newTargetGrades.filter((g) => g >= 1 && g <= 3))).sort((a, b) => a - b)
-          : [1, 2, 3];
-      const normalizedTracks =
-        normalizedGrades.length === 1 && normalizedGrades[0] === 1 ? [] : newTargetTracks;
-
       const created = await addMaterial({
         name: trimmedName,
         subjectId: resolvedSubjectId,
         isDefault: true,
         materialCategory: newCategory,
-        targetGrades: normalizedGrades,
-        targetTracks: normalizedTracks,
-        targetElectiveSubjects: newTargetElectiveSubjects,
+        targetGrades: [],
+        targetTracks: [],
+        targetElectiveSubjects: [],
         createdByUserId: currentUser?.id,
         createdByRole: currentUser?.role === 'system' ? 'system' : 'teacher',
         ...(newImageUrl ? { imageUrl: newImageUrl } : {}),
@@ -1029,12 +977,14 @@ export const TeacherMaterialStructureEditor: React.FC<
       });
 
       setIsCreatingModalOpen(false);
-      loadMaterialIntoDraft(created, false);
-      setIsDrawerOpen(true);
       setFeedbackSuccess(
-        `新規教材『${created.name}』（${formatTargetGradesLabel(normalizedGrades)}）を登録しました`
+        `新規教材『${created.name}』を登録しました。プリセットに割り当てると生徒へ自動表示されます。`
       );
-      setTimeout(() => setFeedbackSuccess(''), 4000);
+      setShowAssignPresetLink(true);
+      if (activeMainView === 'list') {
+        loadMaterialIntoDraft(created, false);
+        setIsDrawerOpen(true);
+      }
     } catch (err) {
       console.error(err);
       const msg =
@@ -1055,6 +1005,7 @@ export const TeacherMaterialStructureEditor: React.FC<
     setPendingSwitchAction(null);
     setIsDrawerOpen(false);
     setSelectedMaterialId(null);
+    setShowAssignPresetLink(false);
     setFeedbackSuccess('教材を削除しました');
     setTimeout(() => setFeedbackSuccess(''), 3500);
   };
@@ -1072,7 +1023,14 @@ export const TeacherMaterialStructureEditor: React.FC<
 
   const countUnitLabel = draft.itemType === 'page' ? '頁' : '問';
 
-  const isBookGrade1Only = bookTargetGrades.length === 1 && bookTargetGrades[0] === 1;
+  const selectedMaterialPresetSummary = useMemo(
+    () =>
+      selectedMaterial
+        ? presetSummaryMap.get(selectedMaterial.id) ||
+          formatMaterialPresetsSummary(selectedMaterial.id, materialPresets)
+        : null,
+    [selectedMaterial, presetSummaryMap, materialPresets]
+  );
 
   const renderUnsavedGuardBanner = () => {
     if (!pendingSwitchAction) return null;
@@ -1140,6 +1098,8 @@ export const TeacherMaterialStructureEditor: React.FC<
             <span>教科書 {summaryCounts.textbooks}</span>
             <span aria-hidden="true">·</span>
             <span>構造済 {summaryCounts.structured}</span>
+            <span aria-hidden="true">·</span>
+            <span>未割当 {summaryCounts.unassigned}</span>
           </div>
         </div>
 
@@ -1166,11 +1126,69 @@ export const TeacherMaterialStructureEditor: React.FC<
         </div>
       </div>
 
+      {/* ビュー切替タブ（教材一覧 / プリセット） */}
+      <div className="flex items-center gap-1 border-b border-zinc-200 dark:border-zinc-800">
+        <button
+          type="button"
+          onClick={() => handleSwitchMainView('list')}
+          aria-current={activeMainView === 'list' ? 'page' : undefined}
+          className={`px-3.5 py-2 -mb-px border-b-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            activeMainView === 'list'
+              ? 'border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-zinc-100'
+              : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+          }`}
+        >
+          教材一覧
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSwitchMainView('presets')}
+          aria-current={activeMainView === 'presets' ? 'page' : undefined}
+          className={`px-3.5 py-2 -mb-px border-b-2 text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
+            activeMainView === 'presets'
+              ? 'border-zinc-900 text-zinc-900 dark:border-zinc-100 dark:text-zinc-100'
+              : 'border-transparent text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+          }`}
+        >
+          <span>プリセット</span>
+          {!hasSavedMaterialPresets && (
+            <span className="text-[10px] font-medium text-amber-600 dark:text-amber-400">
+              · 未確定
+            </span>
+          )}
+        </button>
+      </div>
+
       {/* 通知バナー（編集パネルが閉じているとき） */}
       {!isDrawerOpen && feedbackSuccess && (
-        <div className="px-3.5 py-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center space-x-2 text-xs font-medium">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-          <span>{feedbackSuccess}</span>
+        <div className="px-3.5 py-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
+          <div className="flex items-center space-x-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="break-words">{feedbackSuccess}</span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+            {showAssignPresetLink && activeMainView === 'list' && (
+              <button
+                type="button"
+                onClick={() => handleSwitchMainView('presets')}
+                className="inline-flex items-center gap-1 font-bold underline underline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>プリセットに割り当てる</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setFeedbackSuccess('');
+                setShowAssignPresetLink(false);
+              }}
+              className="text-emerald-700/60 hover:text-emerald-900 dark:text-emerald-300/60 dark:hover:text-emerald-100 cursor-pointer"
+              aria-label="通知を閉じる"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
@@ -1191,9 +1209,64 @@ export const TeacherMaterialStructureEditor: React.FC<
         </div>
       )}
 
-      {!isDrawerOpen && renderUnsavedGuardBanner()}
+      {/* プリセット編集の未保存離脱確認バナー */}
+      {pendingPresetExit && activeMainView === 'presets' && (
+        <div className="px-3.5 py-2.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+          <div className="flex items-start space-x-2 text-xs text-amber-900 dark:text-amber-100 min-w-0">
+            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <div className="font-bold">プリセットに未保存の変更があります</div>
+              <div className="text-[11px] opacity-90 mt-0.5">
+                変更を破棄して移動しますか？保存する場合は下の「変更を保存」を押してください。
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const target = pendingPresetExit;
+                setPendingPresetExit(null);
+                setIsPresetViewDirty(false);
+                if (target === 'list') {
+                  setActiveMainView('list');
+                } else if (target === 'return_to_tasks') {
+                  executeReturnToTasks();
+                }
+              }}
+              className="px-2.5 py-1.5 rounded-md border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300 bg-white dark:bg-zinc-900 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              破棄して移動
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingPresetExit(null)}
+              className="px-2.5 py-1.5 rounded-md border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-900 text-xs font-medium cursor-pointer whitespace-nowrap shrink-0"
+            >
+              編集を続ける
+            </button>
+          </div>
+        </div>
+      )}
 
-      {/* 全幅単一エレベーション・テーブルビュー */}
+      {!isDrawerOpen && activeMainView === 'list' && renderUnsavedGuardBanner()}
+
+      {activeMainView === 'presets' ? (
+        <TeacherMaterialPresetsView
+          masterMaterials={masterMaterials}
+          subjects={subjects}
+          presets={materialPresets}
+          hasSavedPresets={hasSavedMaterialPresets}
+          accentColor={accentColor}
+          accentForeground={accentForeground}
+          initialPresetId={presetInitialTargetId}
+          onSavePreset={saveMaterialPreset}
+          onInitializeAllPresets={initializeAllMaterialPresetsFromCurrent}
+          onDirtyChange={setIsPresetViewDirty}
+          onRequestCreateMaterial={handleOpenCreateModal}
+        />
+      ) : (
+      /* 全幅単一エレベーション・テーブルビュー */
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden">
         {/* 水平1行フィルタバー */}
         <div className="px-3.5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 flex flex-wrap xl:flex-nowrap items-center gap-2">
@@ -1219,31 +1292,6 @@ export const TeacherMaterialStructureEditor: React.FC<
             )}
           </div>
 
-          {/* 学年セグメント */}
-          <div className="inline-flex items-center gap-0.5 p-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-xs shrink-0">
-            {(
-              [
-                { id: 'all', label: '全学年' },
-                { id: '1', label: '1年' },
-                { id: '2', label: '2年' },
-                { id: '3', label: '3年' },
-              ] as const
-            ).map((gf) => (
-              <button
-                key={gf.id}
-                type="button"
-                onClick={() => setSelectedGradeFilter(gf.id)}
-                className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors whitespace-nowrap shrink-0 font-mono tabular-nums ${
-                  selectedGradeFilter === gf.id
-                    ? 'bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100'
-                    : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
-                }`}
-              >
-                {gf.label}
-              </button>
-            ))}
-          </div>
-
           {/* 教科セレクト */}
           <select
             aria-label="教科で絞り込み"
@@ -1259,30 +1307,31 @@ export const TeacherMaterialStructureEditor: React.FC<
             ))}
           </select>
 
-          {/* 文理・選択科目セレクト */}
+          {/* 所属プリセットセレクト */}
           <select
-            aria-label="文理・選択科目で絞り込み"
-            value={selectedTrackElectiveFilter}
-            onChange={(e) => setSelectedTrackElectiveFilter(e.target.value)}
+            aria-label="所属プリセットで絞り込み"
+            value={selectedPresetFilter}
+            onChange={(e) => setSelectedPresetFilter(e.target.value)}
             className="px-2.5 py-1.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 text-xs font-medium shrink-0 cursor-pointer max-w-[190px]"
           >
-            <option value="all">文理・科目</option>
-            <optgroup label="文理区分">
-              <option value="common">文理共通のみ</option>
-              <option value="humanities_only">文系のみ</option>
-              <option value="science_only">理系のみ</option>
-            </optgroup>
-            <optgroup label="生徒への表示確認">
-              <option value="humanities_visible">文系生徒に表示</option>
-              <option value="science_visible">理系生徒に表示</option>
-            </optgroup>
-            <optgroup label="対象選択科目">
-              {ELECTIVE_SUBJECT_OPTIONS.map((opt) => (
-                <option key={opt.id} value={`elective:${opt.id}`}>
-                  {opt.label}
-                </option>
-              ))}
-            </optgroup>
+            <option value="all">全プリセット</option>
+            <option value="unassigned">未割当のみ</option>
+            {(
+              [
+                { grade: 'all', label: '全学年' },
+                { grade: 1, label: '1年' },
+                { grade: 2, label: '2年' },
+                { grade: 3, label: '3年' },
+              ] as const
+            ).map((grp) => (
+              <optgroup key={String(grp.grade)} label={grp.label}>
+                {MATERIAL_PRESET_DEFINITIONS.filter((d) => d.grade === grp.grade).map((def) => (
+                  <option key={def.id} value={def.id}>
+                    {def.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
           </select>
 
           {/* 種別・構造セレクト */}
@@ -1368,10 +1417,7 @@ export const TeacherMaterialStructureEditor: React.FC<
                       種別
                     </th>
                     <th scope="col" className="py-2.5 px-3 font-semibold whitespace-nowrap">
-                      対象学年
-                    </th>
-                    <th scope="col" className="py-2.5 px-3 font-semibold whitespace-nowrap">
-                      文理・選択科目
+                      所属プリセット
                     </th>
                     <th scope="col" className="py-2.5 pl-3 pr-4 font-semibold text-right whitespace-nowrap">
                       構造
@@ -1383,7 +1429,9 @@ export const TeacherMaterialStructureEditor: React.FC<
                     const sub = subjects.find((s) => s.id === mat.subjectId);
                     const cat = getMaterialCategory(mat);
                     const stats = getMaterialStructureStats(mat);
-                    const targetSummary = formatTableTargetSummary(mat);
+                    const presetSummary =
+                      presetSummaryMap.get(mat.id) ||
+                      formatMaterialPresetsSummary(mat.id, materialPresets);
                     const isActiveRow = isDrawerOpen && mat.id === selectedMaterialId;
 
                     return (
@@ -1442,15 +1490,15 @@ export const TeacherMaterialStructureEditor: React.FC<
                           {cat === 'workbook' ? '演習' : '教科書'}
                         </td>
 
-                        <td className="py-2.5 px-3 whitespace-nowrap text-xs font-medium text-zinc-700 dark:text-zinc-300 font-mono tabular-nums">
-                          {formatTargetGradesLabel(mat.targetGrades)}
-                        </td>
-
                         <td
-                          className="py-2.5 px-3 text-xs text-zinc-600 dark:text-zinc-400 max-w-[240px]"
-                          title={targetSummary.title}
+                          className={`py-2.5 px-3 text-xs max-w-[260px] ${
+                            presetSummary.isUnassigned
+                              ? 'text-zinc-400 dark:text-zinc-500'
+                              : 'text-zinc-700 dark:text-zinc-300'
+                          }`}
+                          title={presetSummary.title}
                         >
-                          <span className="block truncate">{targetSummary.text}</span>
+                          <span className="block truncate">{presetSummary.text}</span>
                         </td>
 
                         <td className="py-2.5 pl-3 pr-4 text-right whitespace-nowrap text-xs font-mono tabular-nums">
@@ -1476,7 +1524,9 @@ export const TeacherMaterialStructureEditor: React.FC<
                 const sub = subjects.find((s) => s.id === mat.subjectId);
                 const cat = getMaterialCategory(mat);
                 const stats = getMaterialStructureStats(mat);
-                const targetSummary = formatTableTargetSummary(mat);
+                const presetSummary =
+                  presetSummaryMap.get(mat.id) ||
+                  formatMaterialPresetsSummary(mat.id, materialPresets);
                 const isActiveRow = isDrawerOpen && mat.id === selectedMaterialId;
 
                 return (
@@ -1515,11 +1565,15 @@ export const TeacherMaterialStructureEditor: React.FC<
                         <span aria-hidden="true">·</span>
                         <span className="shrink-0">{cat === 'workbook' ? '演習' : '教科書'}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="shrink-0 font-mono tabular-nums text-zinc-700 dark:text-zinc-300">
-                          {formatTargetGradesLabel(mat.targetGrades)}
+                        <span
+                          className={`truncate ${
+                            presetSummary.isUnassigned
+                              ? 'text-zinc-400 dark:text-zinc-500'
+                              : 'text-zinc-700 dark:text-zinc-300'
+                          }`}
+                        >
+                          {presetSummary.text}
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="truncate">{targetSummary.text}</span>
                       </div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600 shrink-0" />
@@ -1530,6 +1584,7 @@ export const TeacherMaterialStructureEditor: React.FC<
           </>
         )}
       </div>
+      )}
 
       {/* 右スライドオーバー編集ドロワー（構造編集ON時はワイド幅へ拡張） */}
       {isDrawerOpen &&
@@ -1705,9 +1760,21 @@ export const TeacherMaterialStructureEditor: React.FC<
                 {(feedbackSuccess || feedbackWarning || pendingSwitchAction) && (
                   <div className="px-4 sm:px-5 pb-3 space-y-2">
                     {feedbackSuccess && (
-                      <div className="px-3 py-2 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex items-center space-x-2 text-xs font-medium">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                        <span>{feedbackSuccess}</span>
+                      <div className="px-3 py-2 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs font-medium">
+                        <div className="flex items-center space-x-2 min-w-0">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span className="break-words">{feedbackSuccess}</span>
+                        </div>
+                        {showAssignPresetLink && (
+                          <button
+                            type="button"
+                            onClick={() => handleSwitchMainView('presets')}
+                            className="inline-flex items-center gap-1 font-bold underline underline-offset-2 cursor-pointer whitespace-nowrap shrink-0 ml-auto"
+                          >
+                            <span>プリセットに割り当てる</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
                       </div>
                     )}
                     {feedbackWarning && (
@@ -1750,21 +1817,15 @@ export const TeacherMaterialStructureEditor: React.FC<
                         {bookCategory === 'workbook' ? '演習教材' : '教科書'}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-sans font-semibold text-zinc-700 dark:text-zinc-300">
-                        {formatTargetGradesLabel(bookTargetGrades)}
+                      <span
+                        className={`font-sans ${
+                          selectedMaterialPresetSummary?.isUnassigned
+                            ? 'text-zinc-400 dark:text-zinc-500'
+                            : 'font-semibold text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {selectedMaterialPresetSummary?.text || '未割当'}
                       </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-sans">
-                        {isBookGrade1Only ? '1年共通' : formatTargetTracksLabel(bookTargetTracks)}
-                      </span>
-                      {bookTargetElectiveSubjects.length > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-sans">
-                            {formatElectiveSubjectsLabel(bookTargetElectiveSubjects)}
-                          </span>
-                        </>
-                      )}
                     </div>
                     <h2
                       id="teacher-material-drawer-title"
@@ -1896,31 +1957,37 @@ export const TeacherMaterialStructureEditor: React.FC<
                     </div>
                   </div>
 
-                  {/* 配信対象（学年・文理・選択科目） */}
-                  <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-3">
-                    <div className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
-                      生徒への表示対象
+                  {/* 所属プリセット（読み取り専用・プリセットタブへ導線） */}
+                  <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
+                        所属プリセット
+                      </div>
+                      <div
+                        className={`text-xs break-words ${
+                          selectedMaterialPresetSummary?.isUnassigned
+                            ? 'text-zinc-400 dark:text-zinc-500'
+                            : 'text-zinc-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {selectedMaterialPresetSummary?.isUnassigned
+                          ? '未割当（いずれのプリセットにも含まれていません）'
+                          : selectedMaterialPresetSummary?.defs.map((d) => d.label).join(' · ')}
+                      </div>
                     </div>
-                    <MaterialDeliveryTargetFields
-                      key={selectedMaterial.id}
-                      targetGrades={bookTargetGrades}
-                      targetTracks={bookTargetTracks}
-                      targetElectiveSubjects={bookTargetElectiveSubjects}
-                      onChangeGrades={(nextGrades) => {
-                        setBookTargetGrades(nextGrades);
-                        setIsDirty(true);
-                      }}
-                      onChangeTracks={(nextTracks) => {
-                        setBookTargetTracks(nextTracks);
-                        setIsDirty(true);
-                      }}
-                      onChangeElectives={(nextElectives) => {
-                        setBookTargetElectiveSubjects(nextElectives);
-                        setIsDirty(true);
-                      }}
-                      showSummaryLine
-                      wideLayout={isStructureEditingEnabled}
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSwitchMainView(
+                          'presets',
+                          selectedMaterialPresetSummary?.defs[0]?.id
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:underline underline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <span>プリセットで編集</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
 
@@ -2783,7 +2850,7 @@ export const TeacherMaterialStructureEditor: React.FC<
             role="dialog"
             aria-modal="true"
             aria-labelledby="teacher-add-material-title"
-            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-lg sm:rounded-lg max-w-4xl w-full max-h-[90dvh] flex flex-col overflow-hidden"
+            className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-t-lg sm:rounded-lg max-w-3xl w-full max-h-[90dvh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* 固定ヘッダー */}
@@ -2938,30 +3005,12 @@ export const TeacherMaterialStructureEditor: React.FC<
                       </div>
                     </div>
 
-                    {/* 表示対象（学年・文理・選択科目） */}
-                    <div className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800 space-y-2.5">
-                      <div className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200">
-                        生徒への表示対象
-                      </div>
-                      <MaterialDeliveryTargetFields
-                        key="create-material-targets"
-                        targetGrades={newTargetGrades}
-                        targetTracks={newTargetTracks}
-                        targetElectiveSubjects={newTargetElectiveSubjects}
-                        onChangeGrades={(nextGrades) => setNewTargetGrades(nextGrades)}
-                        onChangeTracks={(nextTracks) => setNewTargetTracks(nextTracks)}
-                        onChangeElectives={(nextElectives) =>
-                          setNewTargetElectiveSubjects(nextElectives)
-                        }
-                        teacherDefaultGradeHint={
-                          currentUser?.role === 'teacher' &&
-                          currentUser?.grade &&
-                          currentUser.grade >= 1 &&
-                          currentUser.grade <= 3
-                            ? currentUser.grade
-                            : undefined
-                        }
-                      />
+                    {/* プリセット割り当て案内 */}
+                    <div className="pt-3.5 border-t border-zinc-200 dark:border-zinc-800 flex items-start gap-2 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <Info className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
+                      <span>
+                        登録後は「プリセット」タブから学年・選択ブロックへ割り当てると、該当する生徒へ自動で表示されます（生徒自身も「学校教材を選ぶ」から追加できます）。
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -2976,14 +3025,8 @@ export const TeacherMaterialStructureEditor: React.FC<
 
               {/* 固定フッター */}
               <div className="px-5 py-3 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex items-center justify-between gap-3 shrink-0">
-                <div className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400 truncate font-mono tabular-nums">
-                  {formatTargetGradesLabel(newTargetGrades)} ·{' '}
-                  {newTargetGrades.length === 1 && newTargetGrades[0] === 1
-                    ? '1年共通'
-                    : formatTargetTracksLabel(newTargetTracks)}
-                  {newTargetElectiveSubjects.length > 0
-                    ? ` · ${formatElectiveSubjectsLabel(newTargetElectiveSubjects)}`
-                    : ''}
+                <div className="hidden sm:block text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  登録時は「未割当」（登録後にプリセットで割り当て）
                 </div>
                 <div className="flex items-center space-x-2 ml-auto shrink-0">
                   <button

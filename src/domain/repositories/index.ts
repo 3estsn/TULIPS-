@@ -6,12 +6,15 @@
 import {
   ComprehensiveStatistics,
   Material,
+  MaterialPreset,
+  MaterialPresetId,
   RegularTestTask,
   StudentTask,
   StudyRecord,
   Subject,
   User,
   UserMaterialCategory,
+  UserMaterialVisibility,
   UserRole,
 } from '../models/index.ts';
 
@@ -131,6 +134,53 @@ export interface IUserMaterialCategoryRepository {
 
   /** ユーザー定義カテゴリを削除（教材本体は保持） */
   deleteCategory(userId: string, categoryId: string): Promise<boolean>;
+}
+
+/**
+ * 教材プリセット（固定16ブロック）リポジトリのインターフェイス
+ */
+export interface IMaterialPresetRepository {
+  /** 保存済みプリセット一覧を取得（未保存時は hasSaved: false） */
+  getPresets(): Promise<{ presets: MaterialPreset[]; hasSaved: boolean }>;
+
+  /** リアルタイム購読（Firestore onSnapshot ＋ オフライン/デモ用キャッシュ同期） */
+  subscribePresets(
+    onUpdate: (payload: { presets: MaterialPreset[]; hasSaved: boolean }) => void,
+    onError?: (error: unknown) => void
+  ): () => void;
+
+  /** 単一プリセットブロックを更新（必要に応じて初回移行用に全ブロックを同時確定） */
+  savePreset(
+    presetId: MaterialPresetId,
+    materialIds: string[],
+    seedAllPresets?: readonly MaterialPreset[]
+  ): Promise<MaterialPreset[]>;
+
+  /** 複数プリセットブロックをバッチ保存（初回移行確定・教材削除時のクリーンアップ用） */
+  savePresetsBatch(
+    entries: readonly { id: MaterialPresetId; materialIds: string[] }[]
+  ): Promise<MaterialPreset[]>;
+}
+
+/**
+ * 生徒別・学校指定教材の表示カスタマイズ差分リポジトリのインターフェイス
+ */
+export interface IUserMaterialVisibilityRepository {
+  /** 指定ユーザーの表示差分を取得 */
+  getVisibility(userId: string): Promise<UserMaterialVisibility>;
+
+  /** リアルタイム購読 */
+  subscribeVisibility(
+    userId: string,
+    onUpdate: (visibility: UserMaterialVisibility) => void,
+    onError?: (error: unknown) => void
+  ): () => void;
+
+  /** 表示差分（追加ID・非表示ID）を保存 */
+  saveVisibility(
+    userId: string,
+    input: { addedSchoolMaterialIds: string[]; hiddenSchoolMaterialIds: string[] }
+  ): Promise<UserMaterialVisibility>;
 }
 
 /**

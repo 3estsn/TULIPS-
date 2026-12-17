@@ -67,6 +67,8 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     currentJstDate,
     subjects,
     materials,
+    materialPresets,
+    userMaterialVisibility,
     tasks,
     studentTasks,
     accentColor,
@@ -85,13 +87,15 @@ export const TaskScopeEditor: React.FC<TaskScopeEditorProps> = ({
     return undefined;
   }, [intent.regularTask, editingTask, tasks]);
 
-  // 演習教材のみ抽出（教科書・他学年標準教材・他生徒の個人教材は除外）
+  // 演習教材のみ抽出（教科書・非表示/対象外の学校教材・他生徒の個人教材は除外）
   const practiceMaterials = useMemo(
     () =>
       materials.filter(
-        (m) => isPracticeMaterial(m) && canUserViewMaterialInRecord(m, currentUser)
+        (m) =>
+          isPracticeMaterial(m) &&
+          canUserViewMaterialInRecord(m, currentUser, materialPresets, userMaterialVisibility)
       ),
-    [materials, currentUser]
+    [materials, currentUser, materialPresets, userMaterialVisibility]
   );
 
   // 定期テスト課題から推奨される演習教材リスト

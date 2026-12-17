@@ -5,11 +5,13 @@
 
 import {
   IAuthRepository,
+  IMaterialPresetRepository,
   IMaterialRepository,
   IStudentTaskRepository,
   IStudyRecordRepository,
   ITaskRepository,
   IUserMaterialCategoryRepository,
+  IUserMaterialVisibilityRepository,
 } from '../domain/repositories/index.ts';
 import {
   SupabaseAuthRepository,
@@ -19,11 +21,13 @@ import {
   SupabaseTaskRepository,
 } from './repositories/SupabaseRepositories.ts';
 import { FirestoreUserMaterialCategoryRepository } from './repositories/UserMaterialCategoryRepository.ts';
+import { FirestoreMaterialPresetRepository } from './repositories/MaterialPresetRepository.ts';
+import { FirestoreUserMaterialVisibilityRepository } from './repositories/UserMaterialVisibilityRepository.ts';
 
 /**
  * ServiceContainer (DDD Dependency Injection Container)
  * 
- * Supabase (PostgreSQL & Realtime WebSocket) 連携リポジトリ実装を管理。
+ * Supabase / Firestore 連携リポジトリ実装を管理。
  * クラウドデータベースへのリアルタイム双方向同期およびオフラインフォールバックを提供。
  */
 export class ServiceContainer {
@@ -33,16 +37,19 @@ export class ServiceContainer {
   public taskRepository: ITaskRepository;
   public studentTaskRepository: IStudentTaskRepository;
   public materialRepository: IMaterialRepository;
+  public materialPresetRepository: IMaterialPresetRepository;
   public userMaterialCategoryRepository: IUserMaterialCategoryRepository;
+  public userMaterialVisibilityRepository: IUserMaterialVisibilityRepository;
   public authRepository: IAuthRepository;
 
   private constructor() {
-    // Supabase (PostgreSQL + Realtime) 実装を注入
     this.studyRecordRepository = new SupabaseStudyRecordRepository();
     this.taskRepository = new SupabaseTaskRepository();
     this.studentTaskRepository = new SupabaseStudentTaskRepository();
     this.materialRepository = new SupabaseMaterialRepository();
+    this.materialPresetRepository = new FirestoreMaterialPresetRepository();
     this.userMaterialCategoryRepository = new FirestoreUserMaterialCategoryRepository();
+    this.userMaterialVisibilityRepository = new FirestoreUserMaterialVisibilityRepository();
     this.authRepository = new SupabaseAuthRepository();
   }
 

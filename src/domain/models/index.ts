@@ -279,19 +279,32 @@ export function applyCurriculumForGradeAndTrack(
 
 /**
  * 生徒の「記録する」等に教材を表示すべきかを判定
- * - 教員・標準教材: targetGrades / targetTracks / targetElectiveSubjects が生徒属性と合致する場合に表示
+ * - 教員・標準教材:
+ *   - プリセット配列が渡された場合: 該当固定ブロックの和集合に生徒の差分設定（追加/非表示）を適用
+ *   - プリセット未指定（後方互換）: 従来の targetGrades / targetTracks / targetElectiveSubjects で判定
  * - 生徒個人追加教材: 本人が追加したもののみ表示
  */
 export function canUserViewMaterialInRecord(
   material: Material,
-  user?: Pick<User, 'id' | 'role' | 'grade' | 'track' | 'electiveSubjects'> | null
+  user?: Pick<User, 'id' | 'role' | 'grade' | 'track' | 'electiveSubjects'> | null,
+  presets?: readonly MaterialPreset[] | null,
+  visibility?: UserMaterialVisibility | null
 ): boolean {
   if (!user) return true;
   const isTeacherManaged = isTeacherManagedMaterial(material);
 
   if (user.role === 'student') {
     if (isTeacherManaged) {
-      // 1. 学年一致チェック
+      if (Array.isArray(presets)) {
+        const hidden = visibility?.hiddenSchoolMaterialIds || [];
+        if (hidden.includes(material.id)) return false;
+        const added = visibility?.addedSchoolMaterialIds || [];
+        if (added.includes(material.id)) return true;
+        const presetSet = getPresetMaterialIdSetForStudent(user, presets);
+        return presetSet.has(material.id);
+      }
+
+      // 後方互換フォールバック（プリセット未渡しの呼び出し用）
       const grades = material.targetGrades;
       if (Array.isArray(grades) && grades.length > 0) {
         const studentGrade = Number(user.grade);
@@ -299,14 +312,12 @@ export function canUserViewMaterialInRecord(
         if (!grades.includes(studentGrade)) return false;
       }
 
-      // 2. 文理選択チェック（教材側で文系/理系のいずれかのみに限定されている場合）
       const tracks = material.targetTracks;
       if (Array.isArray(tracks) && tracks.length === 1) {
         if (!user.track || user.track === 'undecided') return false;
         if (!tracks.includes(user.track)) return false;
       }
 
-      // 3. 選択科目チェック（導入校カリキュラムによる自動履修科目も含めて1つ以上一致すれば表示）
       const matElectives = material.targetElectiveSubjects;
       if (Array.isArray(matElectives) && matElectives.length > 0) {
         const effectiveElectives = getEffectiveStudentElectives(user);
@@ -332,26 +343,25 @@ export function canUserViewMaterialInRecord(
 }
 
 /**
- * 記録画面で、生徒の文理・選択科目（2・3年の択一など）が未設定のために非表示になっている教員教材があるか判定
+ * 記録画面で、生徒の文理・選択科目（2・3年の択一など）が未設定のために未表示の標準教材があるか判定
  */
 export function needsStudentCurriculumSetup(
   user: Pick<User, 'id' | 'role' | 'grade' | 'track' | 'electiveSubjects'> | null | undefined,
-  materials: Material[]
+  materials: Material[],
+  presets?: readonly MaterialPreset[] | null
 ): boolean {
   if (!user || user.role !== 'student') return false;
   const studentGrade = Number(user.grade);
-  const effectiveElectives = getEffectiveStudentElectives(user);
+  if (studentGrade !== 2 && studentGrade !== 3) return false;
 
-  const isGrade1 = studentGrade === 1;
-  const hasUnsetTrack = !isGrade1 && (!user.track || user.track === 'undecided');
+  const effectiveElectives = getEffectiveStudentElectives(user);
+  const hasUnsetTrack = !user.track || user.track === 'undecided';
   const needsHumanitiesExclusive =
-    !isGrade1 &&
     user.track === 'humanities' &&
     !SCHOOL_CURRICULUM.grade23.humanities.exclusiveElectiveIds.some((id) =>
       effectiveElectives.includes(id)
     );
   const needsScienceExclusive =
-    !isGrade1 &&
     user.track === 'science' &&
     !SCHOOL_CURRICULUM.grade23.science.exclusiveElectiveIds.some((id) =>
       effectiveElectives.includes(id)
@@ -361,10 +371,43 @@ export function needsStudentCurriculumSetup(
     return false;
   }
 
+  if (presets != null) {
+    const existingSchoolIds = new Set(
+      materials.filter((m) => isTeacherManagedMaterial(m)).map((m) => m.id)
+    );
+    const currentSet = getPresetMaterialIdSetForStudent(user, presets);
+    const prefix = `g${studentGrade}` as 'g2' | 'g3';
+
+    const candidateBlockIds: MaterialPresetId[] = [];
+    if (hasUnsetTrack) {
+      candidateBlockIds.push(
+        `${prefix}_humanities_common`,
+        `${prefix}_japanese_history`,
+        `${prefix}_world_history`,
+        `${prefix}_science_common`,
+        `${prefix}_biology`,
+        `${prefix}_physics`
+      );
+    } else if (needsHumanitiesExclusive) {
+      candidateBlockIds.push(`${prefix}_japanese_history`, `${prefix}_world_history`);
+    } else if (needsScienceExclusive) {
+      candidateBlockIds.push(`${prefix}_biology`, `${prefix}_physics`);
+    }
+
+    const presetMap = new Map<MaterialPresetId, MaterialPreset>(
+      presets.map((p) => [p.id, p])
+    );
+    return candidateBlockIds.some((blockId) => {
+      const preset = presetMap.get(blockId);
+      if (!preset) return false;
+      return preset.materialIds.some((mid) => existingSchoolIds.has(mid) && !currentSet.has(mid));
+    });
+  }
+
   return materials.some((m) => {
     if (!isTeacherManagedMaterial(m)) return false;
     if (Array.isArray(m.targetGrades) && m.targetGrades.length > 0) {
-      if (!Number.isFinite(studentGrade) || !m.targetGrades.includes(studentGrade)) return false;
+      if (!m.targetGrades.includes(studentGrade)) return false;
     }
     if (canUserViewMaterialInRecord(m, user)) return false;
 
@@ -450,6 +493,630 @@ export interface UserMaterialCategory {
   materialIds: string[];
   createdAt: string;
   updatedAt: string;
+}
+
+// --- 教材プリセット（共通＋選択 固定16ブロック） & 生徒別表示カスタマイズ ---
+
+export const MATERIAL_PRESET_IDS = [
+  'all_common',
+  'g1_common',
+  'g2_common',
+  'g2_humanities_common',
+  'g2_japanese_history',
+  'g2_world_history',
+  'g2_science_common',
+  'g2_biology',
+  'g2_physics',
+  'g3_common',
+  'g3_humanities_common',
+  'g3_japanese_history',
+  'g3_world_history',
+  'g3_science_common',
+  'g3_biology',
+  'g3_physics',
+] as const;
+
+export type MaterialPresetId = (typeof MATERIAL_PRESET_IDS)[number];
+export type MaterialPresetGradeScope = 'all' | 1 | 2 | 3;
+export type MaterialPresetGroup = 'all' | 'common' | 'humanities' | 'science';
+
+export interface MaterialPresetDefinition {
+  id: MaterialPresetId;
+  grade: MaterialPresetGradeScope;
+  group: MaterialPresetGroup;
+  label: string;
+  shortLabel: string;
+  description: string;
+  electiveId?: 'japanese_history' | 'world_history' | 'biology' | 'physics';
+}
+
+export const MATERIAL_PRESET_DEFINITIONS: readonly MaterialPresetDefinition[] = [
+  {
+    id: 'all_common',
+    grade: 'all',
+    group: 'all',
+    label: '全学年共通',
+    shortLabel: '全学年共通',
+    description: '1〜3年生の全生徒に自動表示 · 通年の単語帳・復習ノートなど',
+  },
+  {
+    id: 'g1_common',
+    grade: 1,
+    group: 'common',
+    label: '1年共通',
+    shortLabel: '1年共通',
+    description: '1年生全員に自動表示 · 国・英・数・生・物・地・歴史総合・公共',
+  },
+  {
+    id: 'g2_common',
+    grade: 2,
+    group: 'common',
+    label: '2年共通',
+    shortLabel: '2年共通',
+    description: '2年生全員（文理共通）に自動表示 · 国語・英語・数学など',
+  },
+  {
+    id: 'g2_humanities_common',
+    grade: 2,
+    group: 'humanities',
+    label: '2年 文系共通',
+    shortLabel: '2年 文系共通',
+    description: '2年・文系の生徒に自動表示 · 化学・政治経済など',
+  },
+  {
+    id: 'g2_japanese_history',
+    grade: 2,
+    group: 'humanities',
+    label: '2年 日本史選択',
+    shortLabel: '2年 日本史',
+    description: '2年・文系で日本史を選択した生徒に自動表示',
+    electiveId: 'japanese_history',
+  },
+  {
+    id: 'g2_world_history',
+    grade: 2,
+    group: 'humanities',
+    label: '2年 世界史選択',
+    shortLabel: '2年 世界史',
+    description: '2年・文系で世界史を選択した生徒に自動表示',
+    electiveId: 'world_history',
+  },
+  {
+    id: 'g2_science_common',
+    grade: 2,
+    group: 'science',
+    label: '2年 理系共通',
+    shortLabel: '2年 理系共通',
+    description: '2年・理系の生徒に自動表示 · 化学・地理など',
+  },
+  {
+    id: 'g2_biology',
+    grade: 2,
+    group: 'science',
+    label: '2年 生物選択',
+    shortLabel: '2年 生物',
+    description: '2年・理系で生物を選択した生徒に自動表示',
+    electiveId: 'biology',
+  },
+  {
+    id: 'g2_physics',
+    grade: 2,
+    group: 'science',
+    label: '2年 物理選択',
+    shortLabel: '2年 物理',
+    description: '2年・理系で物理を選択した生徒に自動表示',
+    electiveId: 'physics',
+  },
+  {
+    id: 'g3_common',
+    grade: 3,
+    group: 'common',
+    label: '3年共通',
+    shortLabel: '3年共通',
+    description: '3年生全員（文理共通）に自動表示 · 国語・英語・数学など',
+  },
+  {
+    id: 'g3_humanities_common',
+    grade: 3,
+    group: 'humanities',
+    label: '3年 文系共通',
+    shortLabel: '3年 文系共通',
+    description: '3年・文系の生徒に自動表示 · 化学・政治経済など',
+  },
+  {
+    id: 'g3_japanese_history',
+    grade: 3,
+    group: 'humanities',
+    label: '3年 日本史選択',
+    shortLabel: '3年 日本史',
+    description: '3年・文系で日本史を選択した生徒に自動表示',
+    electiveId: 'japanese_history',
+  },
+  {
+    id: 'g3_world_history',
+    grade: 3,
+    group: 'humanities',
+    label: '3年 世界史選択',
+    shortLabel: '3年 世界史',
+    description: '3年・文系で世界史を選択した生徒に自動表示',
+    electiveId: 'world_history',
+  },
+  {
+    id: 'g3_science_common',
+    grade: 3,
+    group: 'science',
+    label: '3年 理系共通',
+    shortLabel: '3年 理系共通',
+    description: '3年・理系の生徒に自動表示 · 化学・地理など',
+  },
+  {
+    id: 'g3_biology',
+    grade: 3,
+    group: 'science',
+    label: '3年 生物選択',
+    shortLabel: '3年 生物',
+    description: '3年・理系で生物を選択した生徒に自動表示',
+    electiveId: 'biology',
+  },
+  {
+    id: 'g3_physics',
+    grade: 3,
+    group: 'science',
+    label: '3年 物理選択',
+    shortLabel: '3年 物理',
+    description: '3年・理系で物理を選択した生徒に自動表示',
+    electiveId: 'physics',
+  },
+];
+
+export interface MaterialPreset {
+  id: MaterialPresetId;
+  materialIds: string[];
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+export interface UserMaterialVisibility {
+  userId: string;
+  addedSchoolMaterialIds: string[];
+  hiddenSchoolMaterialIds: string[];
+  updatedAt: string;
+}
+
+export type StudentSchoolMaterialStatus = 'preset' | 'added' | 'hidden_preset' | 'outside';
+
+export interface StudentCoursePattern {
+  id: string;
+  label: string;
+  shortLabel: string;
+  grade: 1 | 2 | 3;
+  track: StudentTrack;
+  electiveSubjects: string[];
+  presetIds: readonly MaterialPresetId[];
+}
+
+export const STUDENT_COURSE_PATTERNS: readonly StudentCoursePattern[] = [
+  {
+    id: 'g1',
+    label: '1年共通',
+    shortLabel: '1年共通',
+    grade: 1,
+    track: 'undecided',
+    electiveSubjects: [],
+    presetIds: ['all_common', 'g1_common'],
+  },
+  {
+    id: 'g2_hum_jh',
+    label: '2年 · 文系 · 日本史選択',
+    shortLabel: '2年 文系·日本史',
+    grade: 2,
+    track: 'humanities',
+    electiveSubjects: ['japanese_history'],
+    presetIds: ['all_common', 'g2_common', 'g2_humanities_common', 'g2_japanese_history'],
+  },
+  {
+    id: 'g2_hum_wh',
+    label: '2年 · 文系 · 世界史選択',
+    shortLabel: '2年 文系·世界史',
+    grade: 2,
+    track: 'humanities',
+    electiveSubjects: ['world_history'],
+    presetIds: ['all_common', 'g2_common', 'g2_humanities_common', 'g2_world_history'],
+  },
+  {
+    id: 'g2_sci_bio',
+    label: '2年 · 理系 · 生物選択',
+    shortLabel: '2年 理系·生物',
+    grade: 2,
+    track: 'science',
+    electiveSubjects: ['biology'],
+    presetIds: ['all_common', 'g2_common', 'g2_science_common', 'g2_biology'],
+  },
+  {
+    id: 'g2_sci_phy',
+    label: '2年 · 理系 · 物理選択',
+    shortLabel: '2年 理系·物理',
+    grade: 2,
+    track: 'science',
+    electiveSubjects: ['physics'],
+    presetIds: ['all_common', 'g2_common', 'g2_science_common', 'g2_physics'],
+  },
+  {
+    id: 'g3_hum_jh',
+    label: '3年 · 文系 · 日本史選択',
+    shortLabel: '3年 文系·日本史',
+    grade: 3,
+    track: 'humanities',
+    electiveSubjects: ['japanese_history'],
+    presetIds: ['all_common', 'g3_common', 'g3_humanities_common', 'g3_japanese_history'],
+  },
+  {
+    id: 'g3_hum_wh',
+    label: '3年 · 文系 · 世界史選択',
+    shortLabel: '3年 文系·世界史',
+    grade: 3,
+    track: 'humanities',
+    electiveSubjects: ['world_history'],
+    presetIds: ['all_common', 'g3_common', 'g3_humanities_common', 'g3_world_history'],
+  },
+  {
+    id: 'g3_sci_bio',
+    label: '3年 · 理系 · 生物選択',
+    shortLabel: '3年 理系·生物',
+    grade: 3,
+    track: 'science',
+    electiveSubjects: ['biology'],
+    presetIds: ['all_common', 'g3_common', 'g3_science_common', 'g3_biology'],
+  },
+  {
+    id: 'g3_sci_phy',
+    label: '3年 · 理系 · 物理選択',
+    shortLabel: '3年 理系·物理',
+    grade: 3,
+    track: 'science',
+    electiveSubjects: ['physics'],
+    presetIds: ['all_common', 'g3_common', 'g3_science_common', 'g3_physics'],
+  },
+];
+
+const MATERIAL_PRESET_ID_SET = new Set<string>(MATERIAL_PRESET_IDS);
+export const MAX_PRESET_MATERIAL_IDS = 200;
+
+export function isMaterialPresetId(value: string): value is MaterialPresetId {
+  return MATERIAL_PRESET_ID_SET.has(value);
+}
+
+export function getMaterialPresetDefinition(id: MaterialPresetId): MaterialPresetDefinition {
+  return (
+    MATERIAL_PRESET_DEFINITIONS.find((d) => d.id === id) || MATERIAL_PRESET_DEFINITIONS[0]
+  );
+}
+
+export function getParentPresetIdsForBlock(presetId: MaterialPresetId): MaterialPresetId[] {
+  if (presetId === 'all_common') return [];
+  if (presetId === 'g1_common' || presetId === 'g2_common' || presetId === 'g3_common') {
+    return ['all_common'];
+  }
+  const def = getMaterialPresetDefinition(presetId);
+  if (def.grade !== 2 && def.grade !== 3) return ['all_common'];
+  const prefix = `g${def.grade}` as 'g2' | 'g3';
+  if (def.electiveId) {
+    if (def.group === 'humanities') {
+      return ['all_common', `${prefix}_common`, `${prefix}_humanities_common`];
+    }
+    if (def.group === 'science') {
+      return ['all_common', `${prefix}_common`, `${prefix}_science_common`];
+    }
+  }
+  return ['all_common', `${prefix}_common`];
+}
+
+export function sanitizeMaterialIdArray(
+  ids?: readonly string[] | null,
+  maxItems = MAX_PRESET_MATERIAL_IDS
+): string[] {
+  if (!Array.isArray(ids)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of ids) {
+    if (typeof raw !== 'string') continue;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 128 || seen.has(trimmed)) continue;
+    seen.add(trimmed);
+    result.push(trimmed);
+    if (result.length >= maxItems) break;
+  }
+  return result;
+}
+
+export function buildEmptyMaterialPresets(): MaterialPreset[] {
+  return MATERIAL_PRESET_IDS.map((id) => ({
+    id,
+    materialIds: [],
+    updatedAt: '',
+  }));
+}
+
+export function mergeSavedMaterialPresets(saved: readonly MaterialPreset[]): MaterialPreset[] {
+  const byId = new Map<MaterialPresetId, MaterialPreset>();
+  for (const item of saved) {
+    if (item && isMaterialPresetId(item.id)) {
+      byId.set(item.id, {
+        id: item.id,
+        materialIds: sanitizeMaterialIdArray(item.materialIds),
+        updatedAt: item.updatedAt || '',
+        ...(item.updatedBy ? { updatedBy: item.updatedBy } : {}),
+      });
+    }
+  }
+  return MATERIAL_PRESET_IDS.map(
+    (id) =>
+      byId.get(id) || {
+        id,
+        materialIds: [],
+        updatedAt: '',
+      }
+  );
+}
+
+/**
+ * 既存教材の旧属性（targetGrades / targetTracks / targetElectiveSubjects）から
+ * 固定16ブロックの初期プリセットを非破壊で算出する。
+ * - targetGrades === []（明示的空配列）は未割当として扱う（新UIで登録直後の教材）
+ * - 発展選択科目（数学III・C / 地学 / 倫理）のみ指定された教材も未割当として扱う
+ */
+export function deriveLegacyMaterialPresets(materials: readonly Material[]): MaterialPreset[] {
+  const buckets = new Map<MaterialPresetId, string[]>();
+  for (const id of MATERIAL_PRESET_IDS) {
+    buckets.set(id, []);
+  }
+
+  const addTo = (presetId: MaterialPresetId, materialId: string) => {
+    const list = buckets.get(presetId);
+    if (list && list.length < MAX_PRESET_MATERIAL_IDS && !list.includes(materialId)) {
+      list.push(materialId);
+    }
+  };
+
+  const extraSet = new Set<string>(SCHOOL_CURRICULUM.extraElectiveIds);
+  const grade1EligibleElectives = new Set<string>([
+    ...SCHOOL_CURRICULUM.grade1.autoElectiveIds,
+    'chemistry',
+  ]);
+
+  for (const m of materials) {
+    if (!m || !m.id || !isTeacherManagedMaterial(m)) continue;
+
+    if (Array.isArray(m.targetGrades) && m.targetGrades.length === 0) {
+      continue;
+    }
+
+    const grades =
+      Array.isArray(m.targetGrades) && m.targetGrades.length > 0
+        ? Array.from(new Set(m.targetGrades.filter((g) => g === 1 || g === 2 || g === 3))).sort(
+            (a, b) => a - b
+          )
+        : [1, 2, 3];
+
+    if (grades.length === 0) continue;
+
+    const tracks = Array.isArray(m.targetTracks)
+      ? m.targetTracks.filter((t): t is MaterialTargetTrack => t === 'humanities' || t === 'science')
+      : [];
+    const isHumOnly = tracks.length === 1 && tracks[0] === 'humanities';
+    const isSciOnly = tracks.length === 1 && tracks[0] === 'science';
+    const isBothTracks = !isHumOnly && !isSciOnly;
+
+    const rawElectives = Array.isArray(m.targetElectiveSubjects)
+      ? m.targetElectiveSubjects.filter((e): e is string => typeof e === 'string' && e.length > 0)
+      : [];
+    const coreElectives = rawElectives.filter((e) => !extraSet.has(e));
+
+    if (rawElectives.length > 0 && coreElectives.length === 0) {
+      continue;
+    }
+
+    if (grades.length === 3 && isBothTracks && coreElectives.length === 0) {
+      addTo('all_common', m.id);
+      continue;
+    }
+
+    for (const g of grades) {
+      if (g === 1) {
+        if (
+          coreElectives.length === 0 ||
+          coreElectives.some((el) => grade1EligibleElectives.has(el))
+        ) {
+          addTo('g1_common', m.id);
+        }
+        continue;
+      }
+
+      const prefix = `g${g}` as 'g2' | 'g3';
+      if (coreElectives.length === 0) {
+        if (isHumOnly) {
+          addTo(`${prefix}_humanities_common`, m.id);
+        } else if (isSciOnly) {
+          addTo(`${prefix}_science_common`, m.id);
+        } else {
+          addTo(`${prefix}_common`, m.id);
+        }
+        continue;
+      }
+
+      for (const el of coreElectives) {
+        if (el === 'japanese_history') {
+          if (!isSciOnly) addTo(`${prefix}_japanese_history`, m.id);
+        } else if (el === 'world_history') {
+          if (!isSciOnly) addTo(`${prefix}_world_history`, m.id);
+        } else if (el === 'biology') {
+          if (!isHumOnly) addTo(`${prefix}_biology`, m.id);
+        } else if (el === 'physics') {
+          if (!isHumOnly) addTo(`${prefix}_physics`, m.id);
+        } else if (el === 'politics_economics') {
+          if (!isSciOnly) addTo(`${prefix}_humanities_common`, m.id);
+        } else if (el === 'geography') {
+          if (!isHumOnly) addTo(`${prefix}_science_common`, m.id);
+        } else if (isHumOnly) {
+          addTo(`${prefix}_humanities_common`, m.id);
+        } else if (isSciOnly) {
+          addTo(`${prefix}_science_common`, m.id);
+        } else {
+          addTo(`${prefix}_common`, m.id);
+        }
+      }
+    }
+  }
+
+  return MATERIAL_PRESET_IDS.map((id) => ({
+    id,
+    materialIds: buckets.get(id) || [],
+    updatedAt: '',
+  }));
+}
+
+export function resolveEffectiveMaterialPresets(
+  savedPresets: readonly MaterialPreset[],
+  hasSaved: boolean,
+  materials: readonly Material[]
+): MaterialPreset[] {
+  if (hasSaved) {
+    return mergeSavedMaterialPresets(savedPresets);
+  }
+  return deriveLegacyMaterialPresets(materials);
+}
+
+export function getMatchingPresetIdsForStudent(
+  user?: Pick<User, 'grade' | 'track' | 'electiveSubjects'> | null
+): MaterialPresetId[] {
+  const result: MaterialPresetId[] = ['all_common'];
+  const grade = Number(user?.grade);
+
+  if (grade === 1) {
+    result.push('g1_common');
+    return result;
+  }
+
+  if (grade === 2 || grade === 3) {
+    const prefix = `g${grade}` as 'g2' | 'g3';
+    result.push(`${prefix}_common`);
+    const effectiveElectives = getEffectiveStudentElectives(user);
+
+    if (user?.track === 'humanities') {
+      result.push(`${prefix}_humanities_common`);
+      if (effectiveElectives.includes('japanese_history')) {
+        result.push(`${prefix}_japanese_history`);
+      }
+      if (effectiveElectives.includes('world_history')) {
+        result.push(`${prefix}_world_history`);
+      }
+    } else if (user?.track === 'science') {
+      result.push(`${prefix}_science_common`);
+      if (effectiveElectives.includes('biology')) {
+        result.push(`${prefix}_biology`);
+      }
+      if (effectiveElectives.includes('physics')) {
+        result.push(`${prefix}_physics`);
+      }
+    }
+  }
+
+  return result;
+}
+
+export function getPresetMaterialIdSetForStudent(
+  user: Pick<User, 'grade' | 'track' | 'electiveSubjects'> | null | undefined,
+  presets: readonly MaterialPreset[]
+): Set<string> {
+  const matching = new Set<MaterialPresetId>(getMatchingPresetIdsForStudent(user));
+  const ids = new Set<string>();
+  for (const preset of presets) {
+    if (!matching.has(preset.id)) continue;
+    for (const mid of preset.materialIds) {
+      ids.add(mid);
+    }
+  }
+  return ids;
+}
+
+export function getPresetsContainingMaterial(
+  materialId: string,
+  presets: readonly MaterialPreset[]
+): MaterialPresetDefinition[] {
+  const byId = new Map(presets.map((p) => [p.id, p]));
+  const defs: MaterialPresetDefinition[] = [];
+  for (const def of MATERIAL_PRESET_DEFINITIONS) {
+    const preset = byId.get(def.id);
+    if (preset && preset.materialIds.includes(materialId)) {
+      defs.push(def);
+    }
+  }
+  return defs;
+}
+
+export function getMaterialPresetGrades(
+  materialId: string,
+  presets: readonly MaterialPreset[]
+): number[] {
+  const defs = getPresetsContainingMaterial(materialId, presets);
+  const grades = new Set<number>();
+  for (const def of defs) {
+    if (def.grade === 'all') {
+      grades.add(1);
+      grades.add(2);
+      grades.add(3);
+    } else {
+      grades.add(def.grade);
+    }
+  }
+  return Array.from(grades).sort((a, b) => a - b);
+}
+
+export function formatMaterialPresetsSummary(
+  materialId: string,
+  presets: readonly MaterialPreset[]
+): { text: string; title: string; isUnassigned: boolean; defs: MaterialPresetDefinition[] } {
+  const defs = getPresetsContainingMaterial(materialId, presets);
+  if (defs.length === 0) {
+    return { text: '未割当', title: '未割当（いずれのプリセットにも未所属）', isUnassigned: true, defs };
+  }
+  const labels = defs.map((d) => d.shortLabel);
+  const title = defs.map((d) => d.label).join(' · ');
+  const text =
+    labels.length <= 2 ? labels.join(' · ') : `${labels.slice(0, 2).join(' · ')} 他+${labels.length - 2}`;
+  return { text, title, isUnassigned: false, defs };
+}
+
+export function normalizeUserMaterialVisibility(
+  userId: string,
+  input?: Partial<Pick<UserMaterialVisibility, 'addedSchoolMaterialIds' | 'hiddenSchoolMaterialIds' | 'updatedAt'>> | null
+): UserMaterialVisibility {
+  const hidden = sanitizeMaterialIdArray(input?.hiddenSchoolMaterialIds);
+  const hiddenSet = new Set(hidden);
+  const added = sanitizeMaterialIdArray(input?.addedSchoolMaterialIds).filter(
+    (id) => !hiddenSet.has(id)
+  );
+  return {
+    userId,
+    addedSchoolMaterialIds: added,
+    hiddenSchoolMaterialIds: hidden,
+    updatedAt: input?.updatedAt || '',
+  };
+}
+
+export function getStudentSchoolMaterialStatus(
+  materialId: string,
+  presetIdSet: ReadonlySet<string>,
+  visibility?: Pick<UserMaterialVisibility, 'addedSchoolMaterialIds' | 'hiddenSchoolMaterialIds'> | null
+): StudentSchoolMaterialStatus {
+  const inPreset = presetIdSet.has(materialId);
+  const isHidden = Boolean(visibility?.hiddenSchoolMaterialIds?.includes(materialId));
+  const isAdded = Boolean(visibility?.addedSchoolMaterialIds?.includes(materialId));
+
+  if (inPreset) {
+    return isHidden ? 'hidden_preset' : 'preset';
+  }
+  return isAdded && !isHidden ? 'added' : 'outside';
 }
 
 export type StudyMethod = 'manual' | 'timer_countup' | 'timer_countdown';

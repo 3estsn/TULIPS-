@@ -17,6 +17,7 @@ import {
   FolderCog,
   GripVertical,
   Info,
+  Library,
   MoreHorizontal,
   Plus,
   Settings,
@@ -46,6 +47,7 @@ import {
   ManageCategoriesModal,
   MaterialCategoryMembershipModal,
 } from './record/CategoryModals.tsx';
+import { SchoolMaterialPickerModal } from './record/SchoolMaterialPickerModal.tsx';
 
 interface CatalogSection {
   filterKey: string;
@@ -121,6 +123,9 @@ export const RecordView: React.FC = () => {
     currentJstDate,
     subjects,
     materials,
+    materialPresets,
+    userMaterialVisibility,
+    saveUserMaterialVisibility,
     userCategories,
     accentColor,
     accentForeground,
@@ -157,6 +162,7 @@ export const RecordView: React.FC = () => {
 
   // モーダル・メニュー状態
   const [isAddMaterialOpen, setIsAddMaterialOpen] = useState<boolean>(false);
+  const [isSchoolPickerOpen, setIsSchoolPickerOpen] = useState<boolean>(false);
   const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState<boolean>(false);
   const [membershipTargetMaterial, setMembershipTargetMaterial] = useState<Material | null>(null);
   const [assignTargetCategory, setAssignTargetCategory] = useState<UserMaterialCategory | null>(null);
@@ -204,16 +210,19 @@ export const RecordView: React.FC = () => {
     return () => window.removeEventListener('click', handleOutside);
   }, [openCardMenuId]);
 
-  // 表示可能な教材（学年・文理・選択科目・個人追加ルールを適用）
+  // 表示可能な教材（固定プリセット＋生徒の追加・非表示差分＋個人追加ルールを適用）
   const visibleMaterials = useMemo(
-    () => materials.filter((m) => canUserViewMaterialInRecord(m, currentUser)),
-    [materials, currentUser]
+    () =>
+      materials.filter((m) =>
+        canUserViewMaterialInRecord(m, currentUser, materialPresets, userMaterialVisibility)
+      ),
+    [materials, currentUser, materialPresets, userMaterialVisibility]
   );
 
-  // 生徒の文理または必須選択科目（2・3年の日本史/世界史、生物/物理など）が未設定のために非表示の教員教材があるか判定
+  // 生徒の文理または必須選択科目（2・3年の日本史/世界史、生物/物理など）が未設定のために未表示の標準教材があるか判定
   const hasConditionalTeacherMaterialsHidden = useMemo(
-    () => needsStudentCurriculumSetup(currentUser, materials),
-    [materials, currentUser]
+    () => needsStudentCurriculumSetup(currentUser, materials, materialPresets),
+    [materials, currentUser, materialPresets]
   );
 
   // タスク管理画面からの遷移インテントを受信して記録シートを開く
@@ -456,10 +465,21 @@ export const RecordView: React.FC = () => {
             <span>新しい教材を追加</span>
           </button>
 
+          {currentUser?.role === 'student' && (
+            <button
+              type="button"
+              onClick={() => setIsSchoolPickerOpen(true)}
+              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Library className="w-3.5 h-3.5" />
+              <span>学校教材を選ぶ</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setIsManageCategoriesOpen(true)}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap shrink-0"
           >
             <FolderCog className="w-3.5 h-3.5" />
             <span>カテゴリ作成・管理</span>
@@ -597,18 +617,32 @@ export const RecordView: React.FC = () => {
               表示できる教材がありません
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              「新しい教材を追加」から参考書・問題集を登録できます。
+              {currentUser?.role === 'student'
+                ? '「学校教材を選ぶ」から学校指定の教材を表示するか、「新しい教材を追加」から市販の参考書・問題集を登録できます。'
+                : '「新しい教材を追加」から参考書・問題集を登録できます。'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsAddMaterialOpen(true)}
-            className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-md text-xs font-bold cursor-pointer"
-            style={{ backgroundColor: accentColor, color: accentForeground }}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>新しい教材を追加</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {currentUser?.role === 'student' && (
+              <button
+                type="button"
+                onClick={() => setIsSchoolPickerOpen(true)}
+                className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+              >
+                <Library className="w-3.5 h-3.5" />
+                <span>学校教材を選ぶ</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsAddMaterialOpen(true)}
+              className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-md text-xs font-bold cursor-pointer whitespace-nowrap"
+              style={{ backgroundColor: accentColor, color: accentForeground }}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>新しい教材を追加</span>
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
@@ -949,6 +983,23 @@ export const RecordView: React.FC = () => {
         onClose={() => setAssignTargetCategory(null)}
         onSaveCategoryMaterials={async (catId, materialIds) => {
           await updateUserCategory(catId, { materialIds });
+        }}
+      />
+      {/* 学校指定教材の表示選択モーダル（生徒向け） */}
+      <SchoolMaterialPickerModal
+        isOpen={isSchoolPickerOpen}
+        user={currentUser}
+        materials={materials}
+        subjects={subjects}
+        presets={materialPresets}
+        visibility={userMaterialVisibility}
+        accentColor={accentColor}
+        accentForeground={accentForeground}
+        onClose={() => setIsSchoolPickerOpen(false)}
+        onSave={async (next) => {
+          await saveUserMaterialVisibility(next);
+          setSuccessMessage('表示する学校指定教材を更新しました');
+          setTimeout(() => setSuccessMessage(''), 4000);
         }}
       />
     </div>
