@@ -1124,20 +1124,10 @@ export const TeacherMaterialStructureEditor: React.FC<
     );
   };
 
-  const isSidePeekOpen = isDrawerOpen && !isStructureEditingEnabled && Boolean(selectedMaterial);
-
   return (
-    <div
-      className={`space-y-4 text-xs sm:text-sm pb-20 lg:pb-6 transition-[padding] duration-200 motion-reduce:transition-none ${
-        isSidePeekOpen ? 'lg:pr-[456px] xl:pr-[536px]' : ''
-      }`}
-    >
+    <div className="space-y-4 text-xs sm:text-sm pb-20 lg:pb-6">
       {/* 1行トップヘッダー */}
-      <div
-        className={`flex flex-col ${
-          isSidePeekOpen ? 'xl:flex-row xl:items-end' : 'sm:flex-row sm:items-end'
-        } sm:justify-between gap-3`}
-      >
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
             教材管理
@@ -1206,17 +1196,9 @@ export const TeacherMaterialStructureEditor: React.FC<
       {/* 全幅単一エレベーション・テーブルビュー */}
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden">
         {/* 水平1行フィルタバー */}
-        <div
-          className={`px-3.5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 flex flex-wrap ${
-            isSidePeekOpen ? '' : 'xl:flex-nowrap'
-          } items-center gap-2`}
-        >
+        <div className="px-3.5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900 flex flex-wrap xl:flex-nowrap items-center gap-2">
           {/* 検索 */}
-          <div
-            className={`relative flex-1 w-full sm:w-auto ${
-              isSidePeekOpen ? 'min-w-[150px]' : 'min-w-[200px]'
-            }`}
-          >
+          <div className="relative flex-1 min-w-[200px] w-full sm:w-auto">
             <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
