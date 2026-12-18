@@ -51,6 +51,7 @@ export type NavTab =
   | 'record'
   | 'stats'
   | 'schedule'
+  | 'ranking'
   | 'settings'
   | 'teacher_stats'
   | 'teacher_tasks'

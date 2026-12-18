@@ -13,6 +13,7 @@ import { HomeView } from './components/student/HomeView.tsx';
 import { RecordView } from './components/student/RecordView.tsx';
 import { StatisticsView } from './components/student/StatisticsView.tsx';
 import { PlannedView } from './components/student/PlannedView.tsx';
+import { RankingView } from './components/student/RankingView.tsx';
 import { SettingsView } from './components/student/SettingsView.tsx';
 import { TeacherDashboardView } from './components/teacher/TeacherDashboardView.tsx';
 import { TeacherTasksView } from './components/teacher/TeacherTasksView.tsx';
@@ -58,6 +59,8 @@ const AppContent: React.FC = () => {
           return <StatisticsView />;
         case 'schedule':
           return <PlannedView />;
+        case 'ranking':
+          return <RankingView />;
         case 'settings':
           return <SettingsView />;
         default:
@@ -91,6 +94,8 @@ const AppContent: React.FC = () => {
         return <StatisticsView />;
       case 'schedule':
         return <PlannedView />;
+      case 'ranking':
+        return <RankingView />;
       case 'teacher_stats':
         return <TeacherDashboardView />;
       case 'teacher_tasks':

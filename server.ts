@@ -29,6 +29,16 @@ import {
   User,
   isFixedSystemAdminEmail,
 } from './src/domain/models/index.ts';
+import {
+  DEMO_STUDENT_IDS,
+  DEMO_STUDENT_NAMES,
+  RankRecordInput,
+  RankStudentInput,
+  buildRankingEntries,
+  getFiscalYearRange,
+  getFiscalYearRangeByYear,
+  isSafeAvatarUrl,
+} from './src/utils/rankCalculator.ts';
 
 import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
 import { initializeApp, getApps } from 'firebase/app';
@@ -1554,6 +1564,83 @@ app.get('/api/students', (_req: Request, res: Response) => {
   });
 
   res.json(students);
+});
+
+app.get('/api/ranking', (req: Request, res: Response) => {
+  const session = getSessionFromRequest(req);
+  if (!session) {
+    res.status(401).json({ error: 'Authentication required' });
+    return;
+  }
+
+  let range = getFiscalYearRange();
+  const rawFiscalYear = req.query.fiscalYear;
+  if (rawFiscalYear !== undefined) {
+    if (typeof rawFiscalYear !== 'string' || !/^\d{4}$/.test(rawFiscalYear.trim())) {
+      res.status(400).json({ error: 'Invalid fiscalYear parameter' });
+      return;
+    }
+    const parsedYear = Number(rawFiscalYear.trim());
+    if (!Number.isInteger(parsedYear) || parsedYear < 2000 || parsedYear > 2100) {
+      res.status(400).json({ error: 'fiscalYear out of supported range' });
+      return;
+    }
+    range = getFiscalYearRangeByYear(parsedYear);
+  }
+
+  const recordUserIds = new Set(db.records.map((r) => r.userId));
+  const safeStudents: RankStudentInput[] = [];
+  const validStudentIds = new Set<string>();
+
+  for (const u of db.users) {
+    if (u.role !== 'student') continue;
+    if (DEMO_STUDENT_IDS.has(u.id) || DEMO_STUDENT_NAMES.has(u.name)) continue;
+    if (u.id === 'student-001' && u.name === '生徒' && !u.email && !recordUserIds.has('student-001')) {
+      continue;
+    }
+    validStudentIds.add(u.id);
+    safeStudents.push({
+      id: u.id,
+      name: u.name || '生徒',
+      grade: typeof u.grade === 'number' && Number.isFinite(u.grade) ? u.grade : undefined,
+      classRoom: u.classRoom || undefined,
+      avatarUrl: isSafeAvatarUrl(u.avatarUrl) ? u.avatarUrl.trim() : undefined,
+    });
+  }
+
+  const safeRecords: RankRecordInput[] = [];
+  const selfRecords: RankRecordInput[] = [];
+  for (const r of db.records) {
+    if (!r || !r.id || !r.userId || typeof r.date !== 'string') continue;
+    if (r.date < range.startDate || r.date > range.endDate) continue;
+    const stripped: RankRecordInput = {
+      id: r.id,
+      userId: r.userId,
+      date: r.date,
+      durationMinutes: Number.isFinite(Number(r.durationMinutes))
+        ? Math.max(0, Math.floor(Number(r.durationMinutes)))
+        : 0,
+      createdAt: r.createdAt || undefined,
+    };
+    if (validStudentIds.has(r.userId)) {
+      safeRecords.push(stripped);
+    } else if (r.userId === session.uid) {
+      selfRecords.push(stripped);
+    }
+  }
+
+  const entries = buildRankingEntries(safeStudents, safeRecords, range);
+
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    fiscalYear: range.fiscalYear,
+    startDate: range.startDate,
+    endDate: range.endDate,
+    students: safeStudents,
+    records: safeRecords,
+    selfRecords,
+    entries,
+  });
 });
 
 app.patch('/api/auth/profile', (req: Request, res: Response) => {

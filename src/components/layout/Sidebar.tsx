@@ -10,6 +10,7 @@ import {
   PlusCircle,
   BarChart3,
   CalendarCheck,
+  Trophy,
   Settings,
   Users,
   ClipboardList,
@@ -48,7 +49,8 @@ export const Sidebar: React.FC = () => {
       activeTab === 'home' ||
       activeTab === 'record' ||
       activeTab === 'stats' ||
-      activeTab === 'schedule'
+      activeTab === 'schedule' ||
+      activeTab === 'ranking'
     ) {
       setSystemMenuScope('student');
     } else if (
@@ -67,6 +69,7 @@ export const Sidebar: React.FC = () => {
     { id: 'record', label: '記録する', icon: PlusCircle },
     { id: 'stats', label: '統計', icon: BarChart3 },
     { id: 'schedule', label: '計画・タスク', icon: CalendarCheck },
+    { id: 'ranking', label: 'ランキング', icon: Trophy },
     { id: 'settings', label: '設定', icon: Settings },
   ];
 

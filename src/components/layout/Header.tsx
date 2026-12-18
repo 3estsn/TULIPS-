@@ -12,6 +12,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   record: '記録する',
   stats: '統計',
   schedule: '計画・タスク',
+  ranking: 'ランキング',
   settings: '設定',
   teacher_stats: '生徒学習統計',
   teacher_tasks: '課題配信',

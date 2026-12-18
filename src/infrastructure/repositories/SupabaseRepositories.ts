@@ -231,7 +231,16 @@ export class SupabaseStudyRecordRepository implements IStudyRecordRepository {
         console.warn('[Supabase] delete record error:', err);
       }
     }
-    return this.fallback.deleteRecord(id);
+    const deleted = await this.fallback.deleteRecord(id);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('tulips:record_deleted', { detail: { id } }));
+      try {
+        const bc = new BroadcastChannel('tulips_sync');
+        bc.postMessage({ type: 'record_deleted', id });
+        bc.close();
+      } catch {}
+    }
+    return deleted;
   }
 
   async calculateStatistics(userId: string, targetDate?: string): Promise<ComprehensiveStatistics> {
