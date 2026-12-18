@@ -3,30 +3,73 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
+  ChevronDown,
   Clock,
   TrendingUp,
   PieChart,
   ListFilter,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { StudyRecord } from '../../domain/models/index.ts';
+import {
+  StudyRecord,
+  Subject,
+  canUserViewMaterialInRecord,
+  getMaterialCategory,
+  isTeacherManagedMaterial,
+} from '../../domain/models/index.ts';
 import { services } from '../../infrastructure/ServiceContainer.ts';
 import { formatMinutes } from '../../utils/timeFormat.ts';
+import { MaterialCover } from './record/MaterialCover.tsx';
+import {
+  MaterialStatsModal,
+  buildSubjectMaterialSummaries,
+} from './MaterialStatsModal.tsx';
 
 export const StatisticsView: React.FC = () => {
-  const { stats, currentUser, refreshData } = useApp();
+  const {
+    stats,
+    currentUser,
+    currentJstDate,
+    subjects,
+    materials,
+    materialPresets,
+    userMaterialVisibility,
+    accentColor,
+    accentForeground,
+    setActiveTab,
+    setPendingRecordContext,
+    refreshData,
+  } = useApp();
   const [records, setRecords] = useState<StudyRecord[]>([]);
   const [selectedSubjectFilter, setSelectedSubjectFilter] = useState<string>('all');
+  const [selectedBreakdownSubjectId, setSelectedBreakdownSubjectId] = useState<string | null>(null);
+  const [selectedMaterialKey, setSelectedMaterialKey] = useState<string | null>(null);
+  const materialShelfRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (currentUser) {
-      services.studyRecordRepository.getRecordsByUser(currentUser.id).then((recs) => {
-        setRecords(recs);
-      });
+    setSelectedBreakdownSubjectId(null);
+    setSelectedMaterialKey(null);
+  }, [currentUser?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentUser) {
+      setRecords([]);
+      return;
     }
+    services.studyRecordRepository.getRecordsByUser(currentUser.id).then((recs) => {
+      if (!cancelled) {
+        setRecords(recs);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [currentUser, stats]);
 
   const handleDeleteRecord = async (id: string) => {
@@ -34,13 +77,84 @@ export const StatisticsView: React.FC = () => {
     await refreshData();
   };
 
+  const subjectMap = useMemo<Map<string, Subject>>(
+    () => new Map(subjects.map((s) => [s.id, s])),
+    [subjects]
+  );
+
+  const visibleMaterialIds = useMemo(
+    () =>
+      new Set(
+        materials
+          .filter((m) =>
+            canUserViewMaterialInRecord(m, currentUser, materialPresets, userMaterialVisibility)
+          )
+          .map((m) => m.id)
+      ),
+    [materials, currentUser, materialPresets, userMaterialVisibility]
+  );
+
+  const subjectBreakdown = useMemo(() => {
+    if (stats?.subjectBreakdown && stats.subjectBreakdown.length > 0) {
+      return stats.subjectBreakdown;
+    }
+    return subjects.map((sub) => ({
+      subjectId: sub.id,
+      subjectName: sub.name,
+      color: sub.color,
+      minutes: 0,
+      percentage: 0,
+    }));
+  }, [stats?.subjectBreakdown, subjects]);
+
+  const selectedBreakdownSubject = useMemo(
+    () => subjectBreakdown.find((s) => s.subjectId === selectedBreakdownSubjectId) || null,
+    [subjectBreakdown, selectedBreakdownSubjectId]
+  );
+
+  const selectedSubjectMaterials = useMemo(() => {
+    if (!selectedBreakdownSubjectId) return [];
+    return buildSubjectMaterialSummaries({
+      subjectId: selectedBreakdownSubjectId,
+      allMaterials: materials,
+      visibleMaterialIds,
+      allRecords: records,
+      subjects,
+      todayIso: currentJstDate,
+    });
+  }, [
+    selectedBreakdownSubjectId,
+    materials,
+    visibleMaterialIds,
+    records,
+    subjects,
+    currentJstDate,
+  ]);
+
+  const selectedMaterialSummary = useMemo(
+    () => selectedSubjectMaterials.find((item) => item.key === selectedMaterialKey) || null,
+    [selectedSubjectMaterials, selectedMaterialKey]
+  );
+
+  const handleSelectBreakdownSubject = (subjectId: string) => {
+    setSelectedMaterialKey(null);
+    if (selectedBreakdownSubjectId === subjectId) {
+      setSelectedBreakdownSubjectId(null);
+      return;
+    }
+    setSelectedBreakdownSubjectId(subjectId);
+    window.requestAnimationFrame(() => {
+      materialShelfRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
+
   const filteredRecords =
     selectedSubjectFilter === 'all'
       ? records
-      : records.filter((r) => r.subjectId === selectedSubjectFilter);
+      : records.filter((r) => (r.subjectId || 'other') === selectedSubjectFilter);
 
   return (
-    <div className="space-y-4 text-xs sm:text-sm">
+    <div className="space-y-4 text-xs sm:text-sm pb-8">
       {/* タイトルヘッダー */}
       <div>
         <h1 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100">
@@ -184,55 +298,209 @@ export const StatisticsView: React.FC = () => {
         </div>
       </div>
 
-      {/* 教科別学習時間の内訳 */}
+      {/* 教科別 総勉強時間・割合 */}
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 space-y-3.5">
-        <div className="flex items-center space-x-2">
-          <PieChart className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
-          <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
-            教科別 学習時間の割合
-          </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center space-x-2">
+            <PieChart className="w-4 h-4 text-zinc-600 dark:text-zinc-400" />
+            <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+              教科別 総勉強時間・割合
+            </h2>
+          </div>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            教科を押すと教材一覧を表示
+          </span>
         </div>
 
-        <div className="h-2.5 rounded-full overflow-hidden flex bg-zinc-100 dark:bg-zinc-800">
-          {(stats?.subjectBreakdown || [])
+        <div className="h-3 rounded-full overflow-hidden flex bg-zinc-100 dark:bg-zinc-800">
+          {subjectBreakdown
             .filter((sub) => sub.percentage > 0)
-            .map((sub) => (
-              <div
-                key={sub.subjectId}
-                title={`${sub.subjectName}: ${sub.percentage}%`}
-                style={{
-                  width: `${sub.percentage}%`,
-                  backgroundColor: sub.color,
-                }}
-              />
-            ))}
+            .map((sub) => {
+              const isDimmed =
+                selectedBreakdownSubjectId !== null &&
+                selectedBreakdownSubjectId !== sub.subjectId;
+              return (
+                <button
+                  key={sub.subjectId}
+                  type="button"
+                  onClick={() => handleSelectBreakdownSubject(sub.subjectId)}
+                  title={`${sub.subjectName}: ${formatMinutes(sub.minutes)} (${sub.percentage}%)`}
+                  aria-label={`${sub.subjectName} ${formatMinutes(sub.minutes)}（${sub.percentage}%）`}
+                  className={`h-full transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-zinc-900 dark:focus-visible:outline-zinc-100 ${
+                    isDimmed ? 'opacity-35 hover:opacity-75' : 'opacity-100'
+                  }`}
+                  style={{
+                    width: `${sub.percentage}%`,
+                    backgroundColor: sub.color,
+                  }}
+                />
+              );
+            })}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 font-mono tabular-nums">
-          {(stats?.subjectBreakdown || []).map((sub) => (
-            <div
-              key={sub.subjectId}
-              className="px-3 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2"
-            >
-              <div className="flex items-center space-x-2 min-w-0 font-sans">
-                <span
-                  className="w-2 h-2 rounded-xs shrink-0"
-                  style={{ backgroundColor: sub.color }}
-                />
-                <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
-                  {sub.subjectName}
-                </span>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                  {formatMinutes(sub.minutes)}
-                </span>
-                <span className="text-[11px] text-zinc-400 ml-1">({sub.percentage}%)</span>
-              </div>
-            </div>
-          ))}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          {subjectBreakdown.map((sub) => {
+            const isSelected = selectedBreakdownSubjectId === sub.subjectId;
+            return (
+              <button
+                key={sub.subjectId}
+                type="button"
+                aria-expanded={isSelected}
+                onClick={() => handleSelectBreakdownSubject(sub.subjectId)}
+                className={`min-h-[60px] px-3 py-2.5 rounded-md border text-left flex flex-col justify-between gap-1.5 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-zinc-500 ${
+                  isSelected
+                    ? 'border-zinc-900 dark:border-zinc-100 bg-zinc-50 dark:bg-zinc-800/80'
+                    : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-zinc-400 dark:hover:border-zinc-600 hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 w-full">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-xs shrink-0"
+                      style={{ backgroundColor: sub.color }}
+                    />
+                    <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                      {sub.subjectName}
+                    </span>
+                  </div>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform ${
+                      isSelected ? 'rotate-180 text-zinc-700 dark:text-zinc-200' : ''
+                    }`}
+                  />
+                </div>
+                <div className="flex items-baseline gap-1 font-mono tabular-nums min-w-0">
+                  <span className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+                    {formatMinutes(sub.minutes)}
+                  </span>
+                  <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0">
+                    ({sub.percentage}%)
+                  </span>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
+
+      {/* 選択した教科の教材一覧（「記録する」と同じカードグリッド） */}
+      {selectedBreakdownSubject && (
+        <section
+          ref={materialShelfRef}
+          aria-label={`${selectedBreakdownSubject.subjectName}の教材一覧`}
+          className="space-y-3 pt-1"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-zinc-200 dark:border-zinc-800">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+              <span
+                className="w-2.5 h-2.5 rounded-xs shrink-0"
+                style={{ backgroundColor: selectedBreakdownSubject.color }}
+              />
+              <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                {selectedBreakdownSubject.subjectName}の教材
+              </h3>
+              <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                {selectedSubjectMaterials.length}冊
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="font-sans">合計</span>{' '}
+                {formatMinutes(selectedBreakdownSubject.minutes)}
+              </span>
+              <span className="hidden sm:inline text-[11px] text-zinc-500 dark:text-zinc-400">
+                <span className="mr-1.5" aria-hidden="true">·</span>
+                教材を押すと総勉強時間の詳細を表示
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedBreakdownSubjectId(null);
+                setSelectedMaterialKey(null);
+              }}
+              className="min-h-[36px] px-2.5 rounded-md text-xs font-semibold text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>閉じる</span>
+            </button>
+          </div>
+
+          {selectedSubjectMaterials.length === 0 ? (
+            <div className="bg-white dark:bg-zinc-900 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg p-6 text-center space-y-2">
+              <BookOpen className="w-6 h-6 text-zinc-400 mx-auto" />
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                {selectedBreakdownSubject.subjectName}に表示できる教材・学習記録はまだありません。
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              {selectedSubjectMaterials.map((item) => {
+                const coverSubject =
+                  subjectMap.get(item.material.subjectId) ||
+                  subjectMap.get(selectedBreakdownSubject.subjectId);
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setSelectedMaterialKey(item.key)}
+                    className="group bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 rounded-lg p-3 flex flex-col justify-between gap-2.5 text-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-zinc-500"
+                  >
+                    <div className="py-1 w-full">
+                      <MaterialCover material={item.material} subject={coverSubject} size="md" />
+                    </div>
+
+                    <div className="space-y-1 w-full">
+                      <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100 leading-snug line-clamp-2 min-h-[2rem]">
+                        {item.material.name}
+                      </div>
+                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                        <span>
+                          {getMaterialCategory(item.material) === 'textbook' ? '教科書' : '演習'}
+                        </span>
+                        {!item.isDeleted &&
+                          !item.isHidden &&
+                          !item.movedToSubjectName &&
+                          isTeacherManagedMaterial(item.material) && (
+                            <>
+                              <span className="mx-1" aria-hidden="true">·</span>
+                              <span>標準</span>
+                            </>
+                          )}
+                        {item.isDeleted && (
+                          <>
+                            <span className="mx-1" aria-hidden="true">·</span>
+                            <span>削除済み</span>
+                          </>
+                        )}
+                        {item.isHidden && (
+                          <>
+                            <span className="mx-1" aria-hidden="true">·</span>
+                            <span>非表示</span>
+                          </>
+                        )}
+                        {item.movedToSubjectName && (
+                          <>
+                            <span className="mx-1" aria-hidden="true">·</span>
+                            <span>{item.movedToSubjectName}</span>
+                          </>
+                        )}
+                      </div>
+                      <div
+                        className={`pt-1 border-t border-zinc-100 dark:border-zinc-800 font-mono tabular-nums text-xs ${
+                          item.totalMinutes > 0
+                            ? 'font-bold text-zinc-900 dark:text-zinc-100'
+                            : 'font-medium text-zinc-400 dark:text-zinc-500'
+                        }`}
+                      >
+                        {formatMinutes(item.totalMinutes)}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* 詳細な学習記録履歴テーブル */}
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden">
@@ -320,6 +588,34 @@ export const StatisticsView: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* 教材別の総勉強時間モーダル */}
+      <MaterialStatsModal
+        isOpen={Boolean(selectedMaterialSummary && selectedBreakdownSubject)}
+        summary={selectedMaterialSummary}
+        subject={
+          selectedMaterialSummary
+            ? subjectMap.get(selectedMaterialSummary.material.subjectId) ||
+              (selectedBreakdownSubject
+                ? subjectMap.get(selectedBreakdownSubject.subjectId)
+                : undefined)
+            : undefined
+        }
+        subjectName={selectedBreakdownSubject?.subjectName || ''}
+        subjectColor={selectedBreakdownSubject?.color || '#64748b'}
+        subjectTotalMinutes={selectedBreakdownSubject?.minutes || 0}
+        accentColor={accentColor}
+        accentForeground={accentForeground}
+        onClose={() => setSelectedMaterialKey(null)}
+        onStartRecord={(mat) => {
+          setSelectedMaterialKey(null);
+          setPendingRecordContext({
+            subjectId: mat.subjectId || 'other',
+            materialId: mat.id,
+          });
+          setActiveTab('record');
+        }}
+      />
     </div>
   );
 };
