@@ -41,7 +41,7 @@ interface RankSquareBadgeProps {
 
 /**
  * 段位名を四角で囲んだアイコン。
- * 初心・級位・段位・刻励位を落ち着いたモノクロの枠とコントラストで表現する。
+ * 原点・初志・級位・段位・刻励位を落ち着いたモノクロの枠とコントラストで表現する。
  */
 const RankSquareBadge: React.FC<RankSquareBadgeProps> = ({ rank, size, accentColor }) => {
   const isThreeChars = rank.name.length >= 3;
@@ -724,7 +724,7 @@ export const RankingView: React.FC = () => {
                 </p>
                 <p>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">集計期間:</span>{' '}
-                  4月1日〜翌年3月31日を1期とし、翌年度に入ると段位・ポイントは初心（0pt）にリセットされます。
+                  4月1日〜翌年3月31日を1期とし、翌年度に入ると段位・ポイントは原点（0pt）にリセットされます。
                 </p>
                 <p>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">記録の取り消し:</span>{' '}

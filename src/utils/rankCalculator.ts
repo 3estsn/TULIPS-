@@ -23,37 +23,39 @@ export interface RankTier {
 }
 
 /**
- * 21段階の段位テーブル（昇順: 初心 -> 刻励位）
+ * 23段階の段位テーブル（昇順: 原点 -> 刻励位）
  * 1期（4月1日〜翌年3月31日）ごとにリセットされる。
  */
 export const RANK_TIERS: readonly RankTier[] = [
-  { id: 'shoshin', order: 0, name: '初心', bonus: 1, bonusTenths: 10, minHours: 0, minPoints: 0, group: 'novice' },
-  { id: 'kyu_9', order: 1, name: '九級', bonus: 1.1, bonusTenths: 11, minHours: 20, minPoints: 1200, group: 'kyu' },
-  { id: 'kyu_8', order: 2, name: '八級', bonus: 1.3, bonusTenths: 13, minHours: 40, minPoints: 2520, group: 'kyu' },
-  { id: 'kyu_7', order: 3, name: '七級', bonus: 1.5, bonusTenths: 15, minHours: 60, minPoints: 4080, group: 'kyu' },
-  { id: 'kyu_6', order: 4, name: '六級', bonus: 1.7, bonusTenths: 17, minHours: 90, minPoints: 6780, group: 'kyu' },
-  { id: 'kyu_5', order: 5, name: '五級', bonus: 2, bonusTenths: 20, minHours: 120, minPoints: 9840, group: 'kyu' },
-  { id: 'kyu_4', order: 6, name: '四級', bonus: 2.5, bonusTenths: 25, minHours: 150, minPoints: 13440, group: 'kyu' },
-  { id: 'kyu_3', order: 7, name: '三級', bonus: 3, bonusTenths: 30, minHours: 190, minPoints: 19440, group: 'kyu' },
-  { id: 'kyu_2', order: 8, name: '二級', bonus: 3.5, bonusTenths: 35, minHours: 240, minPoints: 28440, group: 'kyu' },
-  { id: 'kyu_1', order: 9, name: '一級', bonus: 4, bonusTenths: 40, minHours: 280, minPoints: 36840, group: 'kyu' },
-  { id: 'dan_1', order: 10, name: '初段', bonus: 5, bonusTenths: 50, minHours: 330, minPoints: 48840, group: 'dan' },
-  { id: 'dan_2', order: 11, name: '二段', bonus: 6, bonusTenths: 60, minHours: 380, minPoints: 63840, group: 'dan' },
-  { id: 'dan_3', order: 12, name: '三段', bonus: 7, bonusTenths: 70, minHours: 430, minPoints: 81840, group: 'dan' },
-  { id: 'dan_4', order: 13, name: '四段', bonus: 8, bonusTenths: 80, minHours: 490, minPoints: 107040, group: 'dan' },
-  { id: 'dan_5', order: 14, name: '五段', bonus: 9, bonusTenths: 90, minHours: 550, minPoints: 135840, group: 'dan' },
-  { id: 'dan_6', order: 15, name: '六段', bonus: 10, bonusTenths: 100, minHours: 610, minPoints: 168240, group: 'dan' },
-  { id: 'dan_7', order: 16, name: '七段', bonus: 15, bonusTenths: 150, minHours: 680, minPoints: 210240, group: 'dan' },
-  { id: 'dan_8', order: 17, name: '八段', bonus: 20, bonusTenths: 200, minHours: 750, minPoints: 273240, group: 'dan' },
-  { id: 'dan_9', order: 18, name: '九段', bonus: 30, bonusTenths: 300, minHours: 820, minPoints: 357240, group: 'dan' },
-  { id: 'dan_10', order: 19, name: '十段', bonus: 40, bonusTenths: 400, minHours: 890, minPoints: 483240, group: 'dan' },
-  { id: 'kokureii', order: 20, name: '刻励位', bonus: 50, bonusTenths: 500, minHours: 1000, minPoints: 747240, group: 'master' },
+  { id: 'genten', order: 0, name: '原点', bonus: 1, bonusTenths: 10, minHours: 0, minPoints: 0, group: 'novice' },
+  { id: 'shoshi', order: 1, name: '初志', bonus: 1, bonusTenths: 10, minHours: 10, minPoints: 600, group: 'novice' },
+  { id: 'kyu_10', order: 2, name: '十級', bonus: 1, bonusTenths: 10, minHours: 20, minPoints: 1200, group: 'kyu' },
+  { id: 'kyu_9', order: 3, name: '九級', bonus: 1.1, bonusTenths: 11, minHours: 40, minPoints: 2400, group: 'kyu' },
+  { id: 'kyu_8', order: 4, name: '八級', bonus: 1.3, bonusTenths: 13, minHours: 80, minPoints: 5040, group: 'kyu' },
+  { id: 'kyu_7', order: 5, name: '七級', bonus: 1.5, bonusTenths: 15, minHours: 120, minPoints: 8160, group: 'kyu' },
+  { id: 'kyu_6', order: 6, name: '六級', bonus: 1.7, bonusTenths: 17, minHours: 180, minPoints: 13560, group: 'kyu' },
+  { id: 'kyu_5', order: 7, name: '五級', bonus: 2, bonusTenths: 20, minHours: 240, minPoints: 19680, group: 'kyu' },
+  { id: 'kyu_4', order: 8, name: '四級', bonus: 2.5, bonusTenths: 25, minHours: 300, minPoints: 26880, group: 'kyu' },
+  { id: 'kyu_3', order: 9, name: '三級', bonus: 3, bonusTenths: 30, minHours: 380, minPoints: 38880, group: 'kyu' },
+  { id: 'kyu_2', order: 10, name: '二級', bonus: 3.5, bonusTenths: 35, minHours: 480, minPoints: 56880, group: 'kyu' },
+  { id: 'kyu_1', order: 11, name: '一級', bonus: 4, bonusTenths: 40, minHours: 560, minPoints: 73680, group: 'kyu' },
+  { id: 'dan_1', order: 12, name: '初段', bonus: 5, bonusTenths: 50, minHours: 660, minPoints: 97680, group: 'dan' },
+  { id: 'dan_2', order: 13, name: '二段', bonus: 6, bonusTenths: 60, minHours: 760, minPoints: 127680, group: 'dan' },
+  { id: 'dan_3', order: 14, name: '三段', bonus: 7, bonusTenths: 70, minHours: 860, minPoints: 163680, group: 'dan' },
+  { id: 'dan_4', order: 15, name: '四段', bonus: 8, bonusTenths: 80, minHours: 980, minPoints: 214080, group: 'dan' },
+  { id: 'dan_5', order: 16, name: '五段', bonus: 9, bonusTenths: 90, minHours: 1100, minPoints: 271680, group: 'dan' },
+  { id: 'dan_6', order: 17, name: '六段', bonus: 10, bonusTenths: 100, minHours: 1220, minPoints: 336480, group: 'dan' },
+  { id: 'dan_7', order: 18, name: '七段', bonus: 15, bonusTenths: 150, minHours: 1360, minPoints: 420480, group: 'dan' },
+  { id: 'dan_8', order: 19, name: '八段', bonus: 20, bonusTenths: 200, minHours: 1500, minPoints: 546480, group: 'dan' },
+  { id: 'dan_9', order: 20, name: '九段', bonus: 30, bonusTenths: 300, minHours: 1640, minPoints: 714480, group: 'dan' },
+  { id: 'dan_10', order: 21, name: '十段', bonus: 40, bonusTenths: 400, minHours: 1780, minPoints: 966480, group: 'dan' },
+  { id: 'kokureii', order: 22, name: '刻励位', bonus: 50, bonusTenths: 500, minHours: 2000, minPoints: 1494480, group: 'master' },
 ];
 
 export const HIGHEST_RANK_TIER: RankTier = RANK_TIERS[RANK_TIERS.length - 1];
 export const INITIAL_RANK_TIER: RankTier = RANK_TIERS[0];
 
-/** 表示用の降順段位テーブル（刻励位 -> 初心） */
+/** 表示用の降順段位テーブル（刻励位 -> 原点） */
 export const RANK_TIERS_DESC: readonly RankTier[] = [...RANK_TIERS].reverse();
 
 export interface FiscalYearRange {
