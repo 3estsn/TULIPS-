@@ -71,9 +71,11 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     currentUser,
     currentJstDate,
     subjects,
+    materials,
     userCategories,
     studentTasks,
     setActiveTab,
+    setPendingRecordContext,
     accentColor,
     accentForeground,
     refreshData,
@@ -90,9 +92,11 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
     setTargetMinutes,
     countdownRemaining,
     countdownFinished,
+    hasActiveTimer,
     toggleTimer,
     resetTimer,
-    setSelectedMaterialId: setGlobalTimerMaterialId,
+    selectedMaterialId: boundTimerMaterialId,
+    bindMaterial,
   } = globalTimer;
 
   const { inputMode, recordDate, durationHoursInput, durationMinutesInput, notes } = draft;
@@ -100,10 +104,12 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
   const [submitErrorMsg, setSubmitErrorMsg] = useState<string>('');
   const dateInputRef = useRef<HTMLInputElement | null>(null);
 
-  // タイマーが参照する現在教材IDを同期
-  useEffect(() => {
-    setGlobalTimerMaterialId(material.id);
-  }, [material.id, setGlobalTimerMaterialId]);
+  const isBoundToOtherMaterial = Boolean(
+    hasActiveTimer && boundTimerMaterialId && boundTimerMaterialId !== material.id
+  );
+  const boundTimerMaterial = isBoundToOtherMaterial
+    ? materials.find((m) => m.id === boundTimerMaterialId)
+    : undefined;
 
   // Esc キーで閉じる
   useEffect(() => {
@@ -501,6 +507,52 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
             ) : (
               /* タイマー（ストップウォッチ）モード */
               <div className="px-4 py-5 space-y-4">
+                {isBoundToOtherMaterial && (
+                  <div className="px-3 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
+                    <span className="text-zinc-700 dark:text-zinc-200 min-w-0 truncate">
+                      {boundTimerMaterial
+                        ? `「${boundTimerMaterial.name}」のタイマーを${
+                            countdownFinished
+                              ? '完了（未保存）'
+                              : isRunning
+                              ? '計測中'
+                              : '一時停止中'
+                          }です`
+                        : `別の教材のタイマーを${
+                            countdownFinished
+                              ? '完了（未保存）'
+                              : isRunning
+                              ? '計測中'
+                              : '一時停止中'
+                          }です`}
+                    </span>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {boundTimerMaterial && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPendingRecordContext({
+                              subjectId: boundTimerMaterial.subjectId || 'other',
+                              materialId: boundTimerMaterial.id,
+                              initialInputMode: 'timer',
+                            })
+                          }
+                          className="min-h-[34px] px-2.5 rounded-md border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                        >
+                          元の教材を開く
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => bindMaterial(material.id, material.subjectId || 'other')}
+                        className="min-h-[34px] px-2.5 rounded-md border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 text-[11px] font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer whitespace-nowrap"
+                      >
+                        この教材に切替
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex justify-center">
                   <div className="inline-flex rounded-md bg-zinc-100 dark:bg-zinc-800 p-1">
                     <button
@@ -600,13 +652,27 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                       ? `目標: ${targetMinutes}分`
                       : `目標: ${targetMinutes}分（開始でカウントダウン）`}
                   </div>
+                  {isRunning && (
+                    <div className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
+                      画面を閉じても開始時刻から計測が続きます
+                    </div>
+                  )}
                 </div>
 
                 {/* 操作ボタン */}
                 <div className="flex items-center justify-center gap-3">
                   <button
                     type="button"
-                    onClick={toggleTimer}
+                    onClick={() => {
+                      if (!isRunning && (!hasActiveTimer || !boundTimerMaterialId || countdownFinished)) {
+                        toggleTimer({
+                          materialId: material.id,
+                          subjectId: material.subjectId || 'other',
+                        });
+                      } else {
+                        toggleTimer();
+                      }
+                    }}
                     className="min-h-[44px] px-6 py-2.5 rounded-lg font-bold text-sm flex items-center gap-2 transition-opacity hover:opacity-95 active:scale-95 cursor-pointer whitespace-nowrap"
                     style={{ backgroundColor: accentColor, color: accentForeground }}
                   >
@@ -618,7 +684,13 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({
                     ) : (
                       <>
                         <Play className="w-4 h-4 fill-current" />
-                        <span>{timerElapsedSeconds > 0 ? '再開' : '計測開始'}</span>
+                        <span>
+                          {countdownFinished
+                            ? 'もう一度計測'
+                            : timerElapsedSeconds > 0
+                            ? '再開'
+                            : '計測開始'}
+                        </span>
                       </>
                     )}
                   </button>

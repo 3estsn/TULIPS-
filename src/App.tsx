@@ -8,6 +8,7 @@ import { AppProvider, useApp } from './context/AppContext.tsx';
 import { Sidebar } from './components/layout/Sidebar.tsx';
 import { BottomNav } from './components/layout/BottomNav.tsx';
 import { Header } from './components/layout/Header.tsx';
+import { ActiveTimerBar } from './components/layout/ActiveTimerBar.tsx';
 import { HomeView } from './components/student/HomeView.tsx';
 import { RecordView } from './components/student/RecordView.tsx';
 import { StatisticsView } from './components/student/StatisticsView.tsx';
@@ -124,6 +125,7 @@ const AppContent: React.FC = () => {
               : 'max-w-6xl'
           }`}
         >
+          {!isRecordSheetOpen && <ActiveTimerBar />}
           {renderContent()}
         </main>
       </div>

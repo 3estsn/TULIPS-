@@ -146,6 +146,8 @@ export const RecordView: React.FC = () => {
     setPendingRecordContext,
     lastRecordedSubjectId,
     setIsRecordSheetOpen,
+    isLoading,
+    globalTimer,
   } = useApp();
 
   // フィルター & 並び替え状態
@@ -231,9 +233,10 @@ export const RecordView: React.FC = () => {
     [materials, currentUser, materialPresets]
   );
 
-  // タスク管理画面からの遷移インテントを受信して記録シートを開く
+  // タスク管理画面・統計画面・タイマーバーからの遷移インテントを受信して記録シートを開く
   useEffect(() => {
     if (!pendingRecordContext) return;
+    if (isLoading && materials.length === 0) return;
     const targetMat =
       visibleMaterials.find((m) => m.id === pendingRecordContext.materialId) ||
       materials.find((m) => m.id === pendingRecordContext.materialId) ||
@@ -241,6 +244,7 @@ export const RecordView: React.FC = () => {
     if (targetMat) {
       setRecordDraft({
         ...createInitialRecordDraft(),
+        inputMode: pendingRecordContext.initialInputMode || 'manual',
         notes: pendingRecordContext.suggestedNote || '',
       });
       setSourceTaskTitle(pendingRecordContext.sourceTaskTitle || '');
@@ -248,7 +252,7 @@ export const RecordView: React.FC = () => {
       setIsSelectingMaterialToChange(false);
     }
     setPendingRecordContext(null);
-  }, [pendingRecordContext, visibleMaterials, materials, setPendingRecordContext]);
+  }, [pendingRecordContext, isLoading, visibleMaterials, materials, setPendingRecordContext]);
 
   const subjectMap = useMemo(
     () => new Map(subjects.map((s) => [s.id, s])),
@@ -373,11 +377,19 @@ export const RecordView: React.FC = () => {
 
   const handleOpenMaterialCard = (mat: Material) => {
     if (isSelectingMaterialToChange) {
+      if (recordDraft.inputMode === 'timer' && globalTimer.hasActiveTimer) {
+        globalTimer.bindMaterial(mat.id, mat.subjectId || 'other');
+      }
       setActiveSheetMaterial(mat);
       setIsSelectingMaterialToChange(false);
       return;
     }
-    setRecordDraft(createInitialRecordDraft());
+    const shouldResumeTimerTab =
+      globalTimer.hasActiveTimer && globalTimer.selectedMaterialId === mat.id;
+    setRecordDraft({
+      ...createInitialRecordDraft(),
+      inputMode: shouldResumeTimerTab ? 'timer' : 'manual',
+    });
     setSourceTaskTitle('');
     setActiveSheetMaterial(mat);
   };

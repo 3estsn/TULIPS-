@@ -30,6 +30,21 @@ import { auth } from '../infrastructure/firebase.ts';
 import { subscribeToSupabaseRealtime, syncSupabaseConfigFromServer } from '../infrastructure/supabase.ts';
 import { useSupabaseRealtime } from '../hooks/useSupabaseRealtime.ts';
 import { getJstTodayIso, getMsUntilNextJstMidnight } from '../utils/jstDate.ts';
+import {
+  PersistedTimerState,
+  TimerSnapshot,
+  clampTargetMinutes,
+  createIdleTimerState,
+  deriveTimerSnapshot,
+  getTimerStorageKey,
+  isSameTimerSnapshot,
+  parsePersistedTimerState,
+  pauseTimerState,
+  readPersistedTimerState,
+  reconcileTimerState,
+  startTimerState,
+  writePersistedTimerState,
+} from '../utils/timerPersistence.ts';
 
 export type NavTab =
   | 'home'
@@ -74,6 +89,7 @@ export interface PendingRecordContext {
   suggestedNote?: string;
   sourceTaskId?: string;
   sourceTaskTitle?: string;
+  initialInputMode?: 'manual' | 'timer';
 }
 
 export interface MaterialEditorIntent {
@@ -168,24 +184,28 @@ interface AppContextType {
   isRecordSheetOpen: boolean;
   setIsRecordSheetOpen: (open: boolean) => void;
 
-  // タイマー状態（ページ遷移してもリセットされないグローバル保持）
+  // タイマー状態（開始時刻ベースの差分計算＋端末保存で画面終了・再起動後も継続）
   globalTimer: {
     timerType: 'countup' | 'countdown';
     setTimerType: (type: 'countup' | 'countdown') => void;
     timerSeconds: number;
     setTimerSeconds: React.Dispatch<React.SetStateAction<number>>;
     isRunning: boolean;
-    setIsRunning: (running: boolean) => void;
+    setIsRunning: (running: boolean, binding?: { materialId?: string; subjectId?: string }) => void;
     targetMinutes: number;
     setTargetMinutes: (min: number) => void;
     countdownRemaining: number;
     setCountdownRemaining: React.Dispatch<React.SetStateAction<number>>;
     countdownFinished: boolean;
     setCountdownFinished: (finished: boolean) => void;
-    toggleTimer: () => void;
+    elapsedSeconds: number;
+    hasActiveTimer: boolean;
+    toggleTimer: (binding?: { materialId?: string; subjectId?: string }) => void;
     resetTimer: () => void;
     selectedMaterialId: string;
+    selectedSubjectId: string;
     setSelectedMaterialId: (id: string) => void;
+    bindMaterial: (materialId: string, subjectId: string) => void;
   };
 }
 
@@ -311,110 +331,315 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } catch {}
   }, []);
 
-  // グローバルタイマー管理（画面遷移してもタイマーが継続動作）
-  const [timerType, setTimerTypeState] = useState<'countup' | 'countdown'>('countup');
-  const [timerSeconds, setTimerSeconds] = useState<number>(0);
-  const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [targetMinutes, setTargetMinutesState] = useState<number>(25);
-  const [countdownRemaining, setCountdownRemaining] = useState<number>(25 * 60);
-  const [countdownFinished, setCountdownFinished] = useState<boolean>(false);
-  const [timerSelectedMaterialId, setTimerSelectedMaterialId] = useState<string>('');
+  // グローバルタイマー管理（開始時刻からの差分計算＋ユーザー別 localStorage 永続化）
+  const currentUserIdRef = React.useRef<string>('');
+  const timerStateRef = React.useRef<PersistedTimerState>(createIdleTimerState());
+  const [timerSnapshot, setTimerSnapshot] = useState<TimerSnapshot>(() =>
+    deriveTimerSnapshot(timerStateRef.current)
+  );
 
-  const timerRef = React.useRef<any>(null);
+  const commitTimerState = React.useCallback(
+    (nextState: PersistedTimerState, options?: { persist?: boolean; nowMs?: number }) => {
+      const nowMs = options?.nowMs ?? Date.now();
+      const { state: reconciled } = reconcileTimerState(nextState, nowMs);
+      timerStateRef.current = reconciled;
+      if (options?.persist !== false && currentUserIdRef.current) {
+        writePersistedTimerState(currentUserIdRef.current, reconciled);
+      }
+      const nextSnapshot = deriveTimerSnapshot(reconciled, nowMs);
+      setTimerSnapshot((prev) => (isSameTimerSnapshot(prev, nextSnapshot) ? prev : nextSnapshot));
+    },
+    []
+  );
 
-  const setTargetMinutes = React.useCallback((minutes: number) => {
-    const safeMinutes = Math.max(1, Math.floor(minutes));
-    setTargetMinutesState(safeMinutes);
-    setCountdownRemaining(safeMinutes * 60);
-    setCountdownFinished(false);
+  const syncTimerNow = React.useCallback(() => {
+    const nowMs = Date.now();
+    const { state: reconciled, changed } = reconcileTimerState(timerStateRef.current, nowMs);
+    if (changed) {
+      timerStateRef.current = reconciled;
+      if (currentUserIdRef.current) {
+        writePersistedTimerState(currentUserIdRef.current, reconciled);
+      }
+    }
+    const nextSnapshot = deriveTimerSnapshot(reconciled, nowMs);
+    setTimerSnapshot((prev) => (isSameTimerSnapshot(prev, nextSnapshot) ? prev : nextSnapshot));
   }, []);
+
+  // アカウント切替・初回ログイン時にユーザー別のタイマー状態を復元
+  useEffect(() => {
+    const nextUserId = currentUser?.id || '';
+    currentUserIdRef.current = nextUserId;
+    if (!nextUserId) {
+      commitTimerState(createIdleTimerState(), { persist: false });
+      return;
+    }
+    const nowMs = Date.now();
+    const loaded = readPersistedTimerState(nextUserId);
+    const { state: reconciled, changed } = reconcileTimerState(loaded, nowMs);
+    timerStateRef.current = reconciled;
+    if (changed) {
+      writePersistedTimerState(nextUserId, reconciled);
+    }
+    const nextSnapshot = deriveTimerSnapshot(reconciled, nowMs);
+    setTimerSnapshot((prev) => (isSameTimerSnapshot(prev, nextSnapshot) ? prev : nextSnapshot));
+  }, [currentUser?.id, commitTimerState]);
+
+  // 稼働中のみ軽量ポーリング（秒や状態が変化した時だけ再描画）
+  useEffect(() => {
+    if (!timerSnapshot.isRunning) return;
+    syncTimerNow();
+    const intervalId = window.setInterval(syncTimerNow, 250);
+    return () => window.clearInterval(intervalId);
+  }, [timerSnapshot.isRunning, syncTimerNow]);
+
+  // 画面復帰・bfcache復元・フォーカス復帰・別タブ変更時に即座に再計算
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncTimerNow();
+      }
+    };
+    const handleWake = () => {
+      syncTimerNow();
+    };
+    const handleStorage = (event: StorageEvent) => {
+      const uid = currentUserIdRef.current;
+      if (!uid) return;
+      if (event.key !== null && event.key !== getTimerStorageKey(uid)) return;
+      const nowMs = Date.now();
+      const loaded =
+        event.key === null
+          ? readPersistedTimerState(uid)
+          : parsePersistedTimerState(event.newValue) || createIdleTimerState();
+      commitTimerState(loaded, { persist: false, nowMs });
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', handleWake);
+    window.addEventListener('focus', handleWake);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', handleWake);
+      window.removeEventListener('focus', handleWake);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, [syncTimerNow, commitTimerState]);
+
+  const setTargetMinutes = React.useCallback(
+    (minutes: number) => {
+      const nowMs = Date.now();
+      const prev = timerStateRef.current;
+      const safeMinutes = clampTargetMinutes(minutes);
+      commitTimerState(
+        {
+          ...prev,
+          targetMinutes: safeMinutes,
+          isRunning: false,
+          accumulatedMs: 0,
+          startedAtMs: null,
+          updatedAtMs: nowMs,
+        },
+        { nowMs }
+      );
+    },
+    [commitTimerState]
+  );
 
   const setTimerType = React.useCallback(
     (nextType: 'countup' | 'countdown') => {
-      setTimerTypeState(nextType);
-      setIsRunning(false);
-      setTimerSeconds(0);
-      setCountdownRemaining(targetMinutes * 60);
-      setCountdownFinished(false);
+      const nowMs = Date.now();
+      const prev = timerStateRef.current;
+      commitTimerState(
+        {
+          ...prev,
+          timerType: nextType,
+          isRunning: false,
+          accumulatedMs: 0,
+          startedAtMs: null,
+          materialId: '',
+          subjectId: '',
+          updatedAtMs: nowMs,
+        },
+        { nowMs }
+      );
     },
-    [targetMinutes]
+    [commitTimerState]
   );
 
-  useEffect(() => {
-    if (isRunning) {
-      timerRef.current = setInterval(() => {
-        if (timerType === 'countup') {
-          setTimerSeconds((prev) => prev + 1);
-        } else {
-          setCountdownRemaining((prev) => {
-            if (prev <= 1) {
-              clearInterval(timerRef.current);
-              setIsRunning(false);
-              setCountdownFinished(true);
-              return 0;
-            }
-            return prev - 1;
-          });
-        }
-      }, 1000);
-    } else {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    }
+  const setIsRunning = React.useCallback(
+    (running: boolean, binding?: { materialId?: string; subjectId?: string }) => {
+      const nowMs = Date.now();
+      const prev = timerStateRef.current;
+      const next = running ? startTimerState(prev, nowMs, binding) : pauseTimerState(prev, nowMs);
+      commitTimerState(next, { nowMs });
+    },
+    [commitTimerState]
+  );
 
-    return () => {
-      if (timerRef.current) {
-        clearInterval(timerRef.current);
-      }
-    };
-  }, [isRunning, timerType]);
-
-  const toggleTimer = React.useCallback(() => {
-    setIsRunning((prev) => !prev);
-  }, []);
+  const toggleTimer = React.useCallback(
+    (binding?: { materialId?: string; subjectId?: string }) => {
+      const nowMs = Date.now();
+      const { state: reconciled } = reconcileTimerState(timerStateRef.current, nowMs);
+      const next = reconciled.isRunning
+        ? pauseTimerState(reconciled, nowMs)
+        : startTimerState(reconciled, nowMs, binding);
+      commitTimerState(next, { nowMs });
+    },
+    [commitTimerState]
+  );
 
   const resetTimer = React.useCallback(() => {
-    setIsRunning(false);
-    if (timerType === 'countup') {
-      setTimerSeconds(0);
-    } else {
-      setCountdownRemaining(targetMinutes * 60);
-      setCountdownFinished(false);
-    }
-  }, [timerType, targetMinutes]);
+    const nowMs = Date.now();
+    const prev = timerStateRef.current;
+    commitTimerState(
+      createIdleTimerState({ timerType: prev.timerType, targetMinutes: prev.targetMinutes }, nowMs),
+      { nowMs }
+    );
+  }, [commitTimerState]);
+
+  const bindMaterial = React.useCallback(
+    (materialId: string, subjectId: string) => {
+      const nowMs = Date.now();
+      const prev = timerStateRef.current;
+      if (prev.materialId === materialId && prev.subjectId === subjectId) return;
+      commitTimerState(
+        {
+          ...prev,
+          materialId,
+          subjectId,
+          updatedAtMs: nowMs,
+        },
+        { nowMs }
+      );
+    },
+    [commitTimerState]
+  );
+
+  const setTimerSelectedMaterialId = React.useCallback(
+    (id: string) => {
+      const prev = timerStateRef.current;
+      if (prev.materialId === id) return;
+      const matched = materials.find((m) => m.id === id);
+      bindMaterial(id, matched?.subjectId || '');
+    },
+    [materials, bindMaterial]
+  );
+
+  const setTimerSeconds = React.useCallback<React.Dispatch<React.SetStateAction<number>>>(
+    (value) => {
+      const nowMs = Date.now();
+      const prev = timerStateRef.current;
+      const currentSnap = deriveTimerSnapshot(prev, nowMs);
+      const nextSec = Math.max(
+        0,
+        Math.floor(typeof value === 'function' ? value(currentSnap.timerSeconds) : value)
+      );
+      commitTimerState(
+        {
+          ...prev,
+          timerType: 'countup',
+          accumulatedMs: nextSec * 1000,
+          startedAtMs: prev.isRunning ? nowMs : null,
+          updatedAtMs: nowMs,
+        },
+        { nowMs }
+      );
+    },
+    [commitTimerState]
+  );
+
+  const setCountdownRemaining = React.useCallback<React.Dispatch<React.SetStateAction<number>>>(
+    (value) => {
+      const nowMs = Date.now();
+      const prev = timerStateRef.current;
+      const currentSnap = deriveTimerSnapshot(prev, nowMs);
+      const targetSec = clampTargetMinutes(prev.targetMinutes) * 60;
+      const nextRem = Math.min(
+        targetSec,
+        Math.max(
+          0,
+          Math.floor(typeof value === 'function' ? value(currentSnap.countdownRemaining) : value)
+        )
+      );
+      const nextElapsedMs = (targetSec - nextRem) * 1000;
+      commitTimerState(
+        {
+          ...prev,
+          timerType: 'countdown',
+          accumulatedMs: nextElapsedMs,
+          isRunning: prev.isRunning && nextRem > 0,
+          startedAtMs: prev.isRunning && nextRem > 0 ? nowMs : null,
+          updatedAtMs: nowMs,
+        },
+        { nowMs }
+      );
+    },
+    [commitTimerState]
+  );
+
+  const setCountdownFinished = React.useCallback(
+    (finished: boolean) => {
+      const nowMs = Date.now();
+      const prev = timerStateRef.current;
+      const targetMs = clampTargetMinutes(prev.targetMinutes) * 60 * 1000;
+      commitTimerState(
+        finished
+          ? {
+              ...prev,
+              timerType: 'countdown',
+              isRunning: false,
+              accumulatedMs: targetMs,
+              startedAtMs: null,
+              updatedAtMs: nowMs,
+            }
+          : {
+              ...prev,
+              accumulatedMs: prev.accumulatedMs >= targetMs ? 0 : prev.accumulatedMs,
+              startedAtMs: prev.isRunning ? nowMs : null,
+              updatedAtMs: nowMs,
+            },
+        { nowMs }
+      );
+    },
+    [commitTimerState]
+  );
 
   const globalTimer = useMemo(
     () => ({
-      timerType,
+      timerType: timerSnapshot.timerType,
       setTimerType,
-      timerSeconds,
+      timerSeconds: timerSnapshot.timerSeconds,
       setTimerSeconds,
-      isRunning,
+      isRunning: timerSnapshot.isRunning,
       setIsRunning,
-      targetMinutes,
+      targetMinutes: timerSnapshot.targetMinutes,
       setTargetMinutes,
-      countdownRemaining,
+      countdownRemaining: timerSnapshot.countdownRemaining,
       setCountdownRemaining,
-      countdownFinished,
+      countdownFinished: timerSnapshot.countdownFinished,
+      setCountdownFinished,
+      elapsedSeconds: timerSnapshot.elapsedSeconds,
+      hasActiveTimer: timerSnapshot.hasActiveTimer,
+      toggleTimer,
+      resetTimer,
+      selectedMaterialId: timerSnapshot.selectedMaterialId,
+      selectedSubjectId: timerSnapshot.selectedSubjectId,
+      setSelectedMaterialId: setTimerSelectedMaterialId,
+      bindMaterial,
+    }),
+    [
+      timerSnapshot,
+      setTimerType,
+      setTimerSeconds,
+      setIsRunning,
+      setTargetMinutes,
+      setCountdownRemaining,
       setCountdownFinished,
       toggleTimer,
       resetTimer,
-      selectedMaterialId: timerSelectedMaterialId,
-      setSelectedMaterialId: setTimerSelectedMaterialId,
-    }),
-    [
-      timerType,
-      setTimerType,
-      timerSeconds,
-      isRunning,
-      targetMinutes,
-      setTargetMinutes,
-      countdownRemaining,
-      countdownFinished,
-      toggleTimer,
-      resetTimer,
-      timerSelectedMaterialId,
+      setTimerSelectedMaterialId,
+      bindMaterial,
     ]
   );
 
