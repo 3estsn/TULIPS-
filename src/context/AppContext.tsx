@@ -745,7 +745,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!currentUser) return;
     if (currentUser.role === 'student') {
-      const allowed: NavTab[] = ['home', 'record', 'stats', 'schedule', 'settings'];
+      const allowed: NavTab[] = ['home', 'record', 'stats', 'schedule', 'ranking', 'settings'];
       if (!allowed.includes(activeTab)) {
         setActiveTab('home');
       }
