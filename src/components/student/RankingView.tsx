@@ -33,7 +33,7 @@ function formatGradeClass(grade?: number, classRoom?: string): string {
   return '学年・クラス未設定';
 }
 
-interface RankSquareBadgeProps {
+export interface RankSquareBadgeProps {
   rank: RankTier;
   size: 'sm' | 'md' | 'lg';
   accentColor: string;
@@ -43,7 +43,7 @@ interface RankSquareBadgeProps {
  * 段位名を四角で囲んだアイコン。
  * 原点・初志・級位・段位・刻励位を落ち着いたモノクロの枠とコントラストで表現する。
  */
-const RankSquareBadge: React.FC<RankSquareBadgeProps> = ({ rank, size, accentColor }) => {
+export const RankSquareBadge: React.FC<RankSquareBadgeProps> = ({ rank, size, accentColor }) => {
   const isThreeChars = rank.name.length >= 3;
 
   const sizeClasses =

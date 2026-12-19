@@ -22,6 +22,7 @@ import { LoginModal } from './components/auth/LoginModal.tsx';
 import { FirstLoginProfileModal } from './components/auth/FirstLoginProfileModal.tsx';
 import { SystemPortalView } from './components/system/SystemPortalView.tsx';
 import { UserManagementView } from './components/system/UserManagementView.tsx';
+import { RankUpAnimationProposalsView } from './components/system/RankUpAnimationProposalsView.tsx';
 
 const AppContent: React.FC = () => {
   const {
@@ -106,6 +107,8 @@ const AppContent: React.FC = () => {
         return <SystemPortalView />;
       case 'system_users':
         return <UserManagementView />;
+      case 'system_rank_animations':
+        return <RankUpAnimationProposalsView />;
       case 'settings':
         return <SettingsView />;
       default:

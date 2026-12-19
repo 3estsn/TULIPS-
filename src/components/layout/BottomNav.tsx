@@ -34,11 +34,16 @@ export const BottomNav: React.FC = () => {
         <button
           onClick={() => setActiveTab('system_portal')}
           className={`flex flex-col items-center py-1 px-2 rounded-md text-xs font-medium transition-colors cursor-pointer ${
-            activeTab === 'system_portal'
+            activeTab === 'system_portal' || activeTab === 'system_rank_animations'
               ? 'text-zinc-900 dark:text-zinc-100 font-bold'
               : 'text-zinc-500 dark:text-zinc-400'
           }`}
-          style={{ color: activeTab === 'system_portal' ? accentColor : undefined }}
+          style={{
+            color:
+              activeTab === 'system_portal' || activeTab === 'system_rank_animations'
+                ? accentColor
+                : undefined,
+          }}
         >
           <ShieldCheck className="w-5 h-5 mb-0.5" />
           <span className="text-[10px]">システム</span>

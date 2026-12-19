@@ -57,7 +57,8 @@ export type NavTab =
   | 'teacher_tasks'
   | 'teacher_materials'
   | 'system_portal'
-  | 'system_users';
+  | 'system_users'
+  | 'system_rank_animations';
 
 export const LIGHT_DEFAULT_ACCENT = '#219134';
 export const DARK_DEFAULT_ACCENT = '#e3fff2';

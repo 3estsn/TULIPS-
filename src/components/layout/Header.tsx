@@ -19,6 +19,7 @@ const TAB_LABELS: Record<NavTab, string> = {
   teacher_materials: '教材管理',
   system_portal: 'システム管理',
   system_users: 'アカウント管理',
+  system_rank_animations: '昇段演出案',
 };
 
 export const Header: React.FC = () => {

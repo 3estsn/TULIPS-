@@ -18,6 +18,7 @@ import {
   Layers,
   ShieldCheck,
   UserCog,
+  Sparkles,
   type LucideIcon,
 } from 'lucide-react';
 import { NavTab, useApp } from '../../context/AppContext.tsx';
@@ -59,7 +60,11 @@ export const Sidebar: React.FC = () => {
       activeTab === 'teacher_materials'
     ) {
       setSystemMenuScope('teacher');
-    } else if (activeTab === 'system_users' || activeTab === 'system_portal') {
+    } else if (
+      activeTab === 'system_users' ||
+      activeTab === 'system_portal' ||
+      activeTab === 'system_rank_animations'
+    ) {
       setSystemMenuScope('admin');
     }
   }, [isSystem, activeTab]);
@@ -83,6 +88,7 @@ export const Sidebar: React.FC = () => {
   const systemAdminMenuItems: { id: NavTab; label: string; icon: LucideIcon }[] = [
     { id: 'system_users', label: 'アカウント管理', icon: UserCog },
     { id: 'system_portal', label: 'システム管理', icon: ShieldCheck },
+    { id: 'system_rank_animations', label: '昇段演出案', icon: Sparkles },
     { id: 'settings', label: '設定', icon: Settings },
   ];
 

@@ -17,6 +17,8 @@ import {
   Copy,
   Check,
   ExternalLink,
+  Sparkles,
+  ArrowRight,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import {
@@ -29,7 +31,7 @@ import {
 import { useSupabaseRealtime } from '../../hooks/useSupabaseRealtime.ts';
 
 export const SystemPortalView: React.FC = () => {
-  const { currentUser, refreshData } = useApp();
+  const { currentUser, refreshData, setActiveTab } = useApp();
   const initialSupabase = getStoredSupabaseConfig();
   const [supabaseUrl, setSupabaseUrl] = useState<string>(initialSupabase.url);
   const [supabaseAnonKey, setSupabaseAnonKey] = useState<string>(initialSupabase.anonKey);
@@ -115,6 +117,28 @@ export const SystemPortalView: React.FC = () => {
           管理者: {currentUser?.name || 'システム管理者'} ({currentUser?.email || '未設定'})
         </div>
       </div>
+
+      {/* 昇段アニメーション演出案（システム管理者限定プレビュー）への導線 */}
+      <button
+        type="button"
+        onClick={() => setActiveTab('system_rank_animations')}
+        className="w-full text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 rounded-lg p-4 sm:p-5 flex items-center justify-between gap-4 transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-9 h-9 rounded-md bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-800 dark:text-zinc-200 shrink-0">
+            <Sparkles className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+              システム管理者限定 · 内部プレビュー
+            </div>
+            <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
+              昇段アニメーション演出案（全5案を比較・再生）
+            </div>
+          </div>
+        </div>
+        <ArrowRight className="w-4 h-4 text-zinc-400 shrink-0" />
+      </button>
 
       {/* Supabase リアルタイム同期テスト欄 */}
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-5 sm:p-6 space-y-4">
